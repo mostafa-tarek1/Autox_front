@@ -9,13 +9,15 @@ import EditIcon from '@/assets/icons/pencil-edit-02--solid-rounded.svg'
 import ViewIcon from '@/assets/icons/view--solid-rounded.svg'
 import AccountCard from '@/components/account/AccountCard.vue'
 import AccountDetailList from '@/components/account/AccountDetailList.vue'
-import CompanyInfoForm, { type CompanyFormValues } from '@/components/account/CompanyInfoForm.vue'
+import CompanyInfoForm from '@/components/account/CompanyInfoForm.vue'
 import { useAccountState } from '@/components/account/useAccountState'
+import ResultDialog from '@/components/shop/ResultDialog.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 
 const { t } = useI18n()
-const { state, updateCompany } = useAccountState()
+const { state } = useAccountState()
 const isEditing = ref(false)
+const isSentOpen = ref(false)
 
 const details = computed(() => [
   { label: t('account.company.name'), value: state.company.name },
@@ -24,9 +26,10 @@ const details = computed(() => [
   { label: t('account.company.nationalAddress'), value: state.company.nationalAddress },
 ])
 
-function save(values: CompanyFormValues): void {
-  updateCompany(values)
+/** Company changes need the admin's approval, so they are sent for review, not applied here. */
+function save(): void {
   isEditing.value = false
+  isSentOpen.value = true
 }
 </script>
 
@@ -90,7 +93,7 @@ function save(values: CompanyFormValues): void {
 
   <BaseModal
     tone="surface"
-    panel-class="max-w-[582px] px-5 pt-14 pb-[21px] sm:px-10"
+    panel-class="max-w-[582px] px-5 pt-14 pb-8 sm:px-10"
     title-class="mb-6 text-h2"
     close-class="top-3 start-2.5"
     v-model:open="isEditing"
@@ -98,4 +101,12 @@ function save(values: CompanyFormValues): void {
   >
     <CompanyInfoForm v-if="isEditing" :company="state.company" @save="save" />
   </BaseModal>
+
+  <ResultDialog
+    v-model:open="isSentOpen"
+    :message="t('account.review.title')"
+    :description="t('account.review.subtitle')"
+    :action-label="t('account.review.ok')"
+    @action="isSentOpen = false"
+  />
 </template>

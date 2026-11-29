@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import CouponIcon from '@/assets/icons/coupon-01--stroke-rounded.svg'
 import DashboardDrawer from '@/components/dashboard/shared/DashboardDrawer.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
 import { drawerOfferedPrice, type SupplierQuote } from '@/mocks/dashboard-quotes'
 
@@ -12,11 +13,14 @@ import QuoteStatusChip from './QuoteStatusChip.vue'
 
 /**
  * "تفاصيل العرض" side panel (Figma 780:10870 / 910:16321). Customer details only appear once the
- * trader has accepted the offer.
+ * trader has accepted the offer. Before the supplier prices a request it is "طلب عرض سعر" with the
+ * customer's parts and "اضافة عرض سعر" (Figma 1167:15633).
  */
 const props = defineProps<{ quote: SupplierQuote | null }>()
 const open = defineModel<boolean>('open', { default: false })
 const { t } = useI18n()
+
+const isRequest = computed(() => props.quote?.status === 'awaitingOffer')
 
 const showsCustomer = computed(
   () => props.quote?.status === 'accepted' || props.quote?.status === 'approved',
@@ -24,14 +28,27 @@ const showsCustomer = computed(
 </script>
 
 <template>
-  <DashboardDrawer v-model:open="open" :title="t('dashboard.quotes.details.title')">
+  <DashboardDrawer
+    v-model:open="open"
+    :title="
+      isRequest ? t('dashboard.quotes.details.requestTitle') : t('dashboard.quotes.details.title')
+    "
+  >
     <template v-if="quote" #header-end>
-      <QuoteStatusChip :status="quote.status" />
+      <BaseButton
+        v-if="isRequest"
+        :to="{ name: 'dashboard-quote-offer', params: { id: quote.id } }"
+        class="shrink-0"
+      >
+        {{ t('dashboard.quotes.details.addOffer') }}
+      </BaseButton>
+      <QuoteStatusChip v-else :status="quote.status" />
     </template>
 
     <div v-if="quote" class="flex flex-col">
       <section
-        class="flex flex-col gap-4 border-b border-line px-6 py-4"
+        class="flex flex-col gap-4 px-6 py-4"
+        :class="!isRequest && 'border-b border-line'"
         aria-labelledby="quote-requests-title"
       >
         <h3 id="quote-requests-title" class="rounded-lg bg-surface p-3 text-h4 text-ink">
@@ -44,7 +61,11 @@ const showsCustomer = computed(
         </ul>
       </section>
 
-      <section class="flex flex-col gap-4 px-6 py-4" aria-labelledby="quote-offered-title">
+      <section
+        v-if="!isRequest"
+        class="flex flex-col gap-4 px-6 py-4"
+        aria-labelledby="quote-offered-title"
+      >
         <h3 id="quote-offered-title" class="rounded-lg bg-surface p-3 text-h4 text-ink">
           {{ t('dashboard.quotes.details.offered') }}
         </h3>

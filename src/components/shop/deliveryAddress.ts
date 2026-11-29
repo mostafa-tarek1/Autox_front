@@ -7,6 +7,17 @@ export type DeliveryAddressErrors = Partial<
 /** Saudi mobile without the leading zero: 9 digits starting with 5 (the +966 prefix is shown). */
 const SAUDI_MOBILE = /^5\d{8}$/
 
+/**
+ * "عنوانك بالتفصيل" is filled from the fields above it (Figma comment on the cart: city, district,
+ * street and building joined), as the design's placeholder "المنطقة, الشارع, المبني" shows.
+ */
+export function composeAddressDetails(parts: Array<string | null | undefined>): string {
+  return parts
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(', ')
+}
+
 /** The design marks the city as required; name and mobile are needed to deliver at all. */
 export function validateDeliveryAddress(address: DeliveryAddress): DeliveryAddressErrors {
   const errors: DeliveryAddressErrors = {}

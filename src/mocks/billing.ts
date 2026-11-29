@@ -37,6 +37,15 @@ export interface InstallmentRequest {
   provider: InstallmentProvider
 }
 
+/**
+ * Installment fee rate per provider, shown in the voucher summary ("الرسوم"). Placeholder values
+ * for the UI phase; the API returns the real fee for each voucher.
+ */
+export const installmentFeeRates: Record<InstallmentProvider, number> = {
+  tabby: 0.05,
+  tamara: 0.05,
+}
+
 export const providerLogos: Record<InstallmentProvider, string> = {
   tabby: tabbyLogo,
   tamara: tamaraLogo,

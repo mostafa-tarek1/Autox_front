@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
 import SearchIcon from '@/assets/icons/search-01--stroke-standard.svg'
+import AddOfferDrawer from '@/components/dashboard/products/AddOfferDrawer.vue'
 import AddProductsCard from '@/components/dashboard/products/AddProductsCard.vue'
 import AlternativesDrawer from '@/components/dashboard/products/AlternativesDrawer.vue'
 import ConfirmDeleteModal from '@/components/dashboard/products/ConfirmDeleteModal.vue'
@@ -11,10 +12,12 @@ import ExcelUploadModal from '@/components/dashboard/products/ExcelUploadModal.v
 import ProductsSortSelect, {
   type ProductSort,
 } from '@/components/dashboard/products/ProductsSortSelect.vue'
+import ProductsSuccessModal from '@/components/dashboard/products/ProductsSuccessModal.vue'
 import ProductsTable from '@/components/dashboard/products/ProductsTable.vue'
 import { useSupplierProducts } from '@/components/dashboard/products/useSupplierProducts'
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
+import type { ProductOffer } from '@/mocks/dashboard-products'
 
 /** Supplier spare parts (754:15902). */
 const { t } = useI18n()
@@ -31,6 +34,10 @@ const isExcelOpen = ref(false)
 const deleteId = ref<string | null>(null)
 const alternativesId = ref<string | null>(null)
 const isAlternativesOpen = ref(false)
+const offerId = ref<string | null>(null)
+const isOfferOpen = ref(false)
+const isOfferApplied = ref(false)
+const offerProduct = computed(() => (offerId.value ? (store.find(offerId.value) ?? null) : null))
 
 const filtered = computed(() => {
   const term = query.value.trim().toLowerCase()
@@ -80,6 +87,18 @@ function addAlternative(method: 'manual' | 'catalog'): void {
   router.push({ name: target, query: { alternativeFor: alternativesId.value ?? undefined } })
 }
 
+function openOffer(id: string): void {
+  offerId.value = id
+  isOfferOpen.value = true
+}
+
+function applyOffer(offer: ProductOffer): void {
+  if (offerId.value) {
+    store.setOffer(offerId.value, offer)
+    isOfferApplied.value = true
+  }
+}
+
 function onExcelUploaded(file: File): void {
   router.push({ name: 'dashboard-excel-review', query: { file: file.name } })
 }
@@ -115,7 +134,9 @@ function onExcelUploaded(file: File): void {
         :products="visible"
         @edit="router.push({ name: 'dashboard-product-new', query: { id: $event } })"
         @alternatives="openAlternatives"
+        @offer="openOffer"
         @delete="deleteId = $event"
+        @availability="(id, available) => store.setAvailable(id, available)"
       />
 
       <BasePagination v-model="page" :total="totalPages" class="self-center" />
@@ -123,6 +144,11 @@ function onExcelUploaded(file: File): void {
 
     <ExcelUploadModal v-model:open="isExcelOpen" @upload="onExcelUploaded" />
     <ConfirmDeleteModal v-model:open="isDeleteOpen" @confirm="confirmDelete" />
+    <AddOfferDrawer v-model:open="isOfferOpen" :product="offerProduct" @apply="applyOffer" />
+    <ProductsSuccessModal
+      v-model:open="isOfferApplied"
+      :message="t('dashboard.products.offer.applied')"
+    />
     <AlternativesDrawer
       v-model:open="isAlternativesOpen"
       :product-id="alternativesId"

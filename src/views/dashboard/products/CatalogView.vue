@@ -83,6 +83,7 @@ function submit(): void {
         name: entry.name,
         origin: entry.origin,
         brandId: 'toyota',
+        countryId: 'taiwan',
         price: entry.price,
       })
     }

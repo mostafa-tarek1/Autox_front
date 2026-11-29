@@ -35,6 +35,9 @@ const form = reactive({
   companyName: '',
   unifiedNumber: '',
   cityId: null as string | null,
+  district: '',
+  street: '',
+  building: '',
 })
 
 const cityOptions = computed(() =>
@@ -171,6 +174,24 @@ async function submit(): Promise<void> {
           :label="t('auth.fields.city')"
           :placeholder="t('auth.placeholders.city')"
           :error="errors.city"
+        />
+        <TextField
+          v-model="form.district"
+          :label="t('auth.fields.district')"
+          :placeholder="t('auth.placeholders.district')"
+          autocomplete="address-level3"
+        />
+        <TextField
+          v-model="form.street"
+          :label="t('auth.fields.street')"
+          :placeholder="t('auth.placeholders.street')"
+          autocomplete="address-line1"
+        />
+        <TextField
+          v-model="form.building"
+          :label="t('auth.fields.building')"
+          :placeholder="t('auth.placeholders.building')"
+          inputmode="numeric"
         />
       </div>
 

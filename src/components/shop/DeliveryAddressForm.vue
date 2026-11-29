@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import PhoneField from '@/components/form/PhoneField.vue'
@@ -8,7 +8,7 @@ import TextField from '@/components/form/TextField.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
 import { deliveryCities } from '@/mocks/shop'
 
-import { validateDeliveryAddress } from './deliveryAddress'
+import { composeAddressDetails, validateDeliveryAddress } from './deliveryAddress'
 import ShopCard from './ShopCard.vue'
 import type { DeliveryAddress } from './types'
 
@@ -19,6 +19,18 @@ const { t } = useI18n()
 const localized = useLocalizedText()
 const cityOptions = computed(() =>
   deliveryCities.map((city) => ({ value: city.value, label: localized(city.label) })),
+)
+
+const cityLabel = computed(
+  () => cityOptions.value.find((option) => option.value === address.value.city)?.label,
+)
+
+/** Editing city, district, street or building rewrites "عنوانك بالتفصيل" from them. */
+watch(
+  () => [cityLabel.value, address.value.district, address.value.street, address.value.building],
+  (parts) => {
+    address.value.details = composeAddressDetails(parts)
+  },
 )
 
 const errors = computed(() => (props.showErrors ? validateDeliveryAddress(address.value) : {}))

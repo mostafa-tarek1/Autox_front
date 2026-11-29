@@ -10,15 +10,19 @@ import {
   useSupplierProducts,
   type ProductDraft,
 } from '@/components/dashboard/products/useSupplierProducts'
+import { catalogEntries } from '@/mocks/dashboard-products'
 
 /**
- * "اضافة قطعة جديدة" (884:15299). Also edits a part (`?id=`) and adds an alternative (`?alternativeFor=`).
+ * "اضافة قطعة جديدة" (884:15299). Also edits a part (`?id=`, Figma "تعديل" 1262:14485) and adds an
+ * alternative (`?alternativeFor=`). A new part number that is not in the catalog goes to the admin
+ * first ("هذا المنتج غير موجود بالكتالوج", Figma 1292:13033).
  */
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const store = useSupplierProducts()
 const isSuccessOpen = ref(false)
+const needsReview = ref(false)
 
 const editId = computed(() => (typeof route.query.id === 'string' ? route.query.id : null))
 const alternativeFor = computed(() =>
@@ -36,6 +40,11 @@ const title = computed(() => {
 })
 
 function save(draft: ProductDraft): void {
+  needsReview.value =
+    !editing.value &&
+    !catalogEntries.some(
+      (entry) => entry.partNumber.toLowerCase() === draft.partNumber.toLowerCase(),
+    )
   if (editing.value) {
     store.update(editing.value.id, draft)
   } else if (alternativeFor.value) {
@@ -54,11 +63,21 @@ function save(draft: ProductDraft): void {
       <ProductForm
         :key="editId ?? 'new'"
         :initial="editing"
-        :submit-label="editing ? t('dashboard.products.save') : t('dashboard.products.add')"
+        :submit-label="editing ? t('dashboard.products.edit') : t('dashboard.products.add')"
         @submit="save"
       />
     </div>
     <ProductsSuccessModal
+      v-if="needsReview"
+      v-model:open="isSuccessOpen"
+      tone="review"
+      :duration="2600"
+      :message="t('dashboard.products.notInCatalog')"
+      :description="t('dashboard.products.notInCatalogHint')"
+      @closed="router.push({ name: 'dashboard-products' })"
+    />
+    <ProductsSuccessModal
+      v-else
       v-model:open="isSuccessOpen"
       :message="
         editing ? t('dashboard.products.savedSuccess') : t('dashboard.products.addedSuccess')

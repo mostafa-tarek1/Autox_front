@@ -6,7 +6,10 @@ import type { LegalSection } from '@/mocks/public'
 
 import RichText from './RichText.vue'
 
-const props = defineProps<{ sections: LegalSection[] }>()
+/** `embedded`: inside the supplier dashboard, which already pads its content (Figma 1314:13662). */
+const props = withDefaults(defineProps<{ sections: LegalSection[]; embedded?: boolean }>(), {
+  embedded: false,
+})
 const { t } = useI18n()
 
 const activeId = ref(props.sections[0]?.id ?? '')
@@ -45,7 +48,10 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <div class="page-container flex flex-col gap-8 pt-10 lg:flex-row lg:items-start">
+  <div
+    class="flex flex-col gap-8 lg:flex-row lg:items-start"
+    :class="embedded ? 'w-full' : 'page-container pt-10'"
+  >
     <nav
       :aria-label="t('public.legal.contents')"
       class="rounded-2xl bg-white py-2 shadow-card lg:sticky lg:top-24 lg:w-[282px] lg:shrink-0"

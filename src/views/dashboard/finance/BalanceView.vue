@@ -64,6 +64,7 @@ function downloadExcel(): void {
 
 <template>
   <div class="flex flex-col gap-8">
+    <!-- Figma 799:8040 (Nov 2026): total, pending, then the withdrawable balance with its button. -->
     <section
       class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 xl:gap-6"
       :aria-label="t('dashboard.finance.balance.label')"
@@ -74,22 +75,10 @@ function downloadExcel(): void {
         :icon="WalletDoneIcon"
       />
       <BalanceCard
-        :label="t('dashboard.finance.balance.withdrawable')"
-        :amount="supplierBalance.withdrawable"
-        :icon="WalletDoneIcon"
-      >
-        <template #aside>
-          <BaseButton :disabled="supplierBalance.withdrawable <= 0" @click="isWithdrawOpen = true">
-            {{ t('dashboard.finance.balance.withdraw') }}
-          </BaseButton>
-        </template>
-      </BalanceCard>
-      <BalanceCard
         :label="t('dashboard.finance.balance.pending')"
         :amount="supplierBalance.pending"
         :icon="WalletRemoveIcon"
         icon-class="text-orange"
-        class="md:col-span-2 xl:col-span-1"
       >
         <template #aside>
           <InfoHint
@@ -97,6 +86,18 @@ function downloadExcel(): void {
             :text="t('dashboard.finance.balance.pendingHint')"
             :label="t('dashboard.finance.balance.pendingHintLabel')"
           />
+        </template>
+      </BalanceCard>
+      <BalanceCard
+        :label="t('dashboard.finance.balance.withdrawable')"
+        :amount="supplierBalance.withdrawable"
+        :icon="WalletDoneIcon"
+        class="md:col-span-2 xl:col-span-1"
+      >
+        <template #aside>
+          <BaseButton :disabled="supplierBalance.withdrawable <= 0" @click="isWithdrawOpen = true">
+            {{ t('dashboard.finance.balance.withdraw') }}
+          </BaseButton>
         </template>
       </BalanceCard>
     </section>

@@ -36,6 +36,21 @@ export const partNames = {
     en: 'Isuzu petrol piston, original',
     ur: 'اسوزو پیٹرول پسٹن، اوریجنل',
   },
+  rearRightLamp: {
+    ar: 'فانوس خلفي يمين',
+    en: 'Rear right lamp',
+    ur: 'پچھلی دائیں لائٹ',
+  },
+  toyotaFrontRightLamp: {
+    ar: 'فانوس امامي يمين تويوتا',
+    en: 'Toyota front right lamp',
+    ur: 'ٹویوٹا اگلی دائیں لائٹ',
+  },
+  nissanBattery: {
+    ar: 'بطارية سيارة نيسان',
+    en: 'Nissan car battery',
+    ur: 'نسان گاڑی کی بیٹری',
+  },
   elantraControlArm: {
     ar: 'مقص امامي يسار النترا 2020',
     en: 'Front left control arm, Elantra 2020',

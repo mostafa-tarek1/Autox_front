@@ -3,11 +3,12 @@
     "profile": "الصفحة الشخصية",
     "nav": {
       "label": "قائمة لوحة المورد",
-      "home": "الرئيسية",
+      "home": "الطلبات",
       "products": "قطع الغيار",
       "quotes": "عروض الاسعار",
       "balance": "الرصيد والمعاملات",
-      "invoices": "الفواتير"
+      "invoices": "الفواتير",
+      "terms": "الشروط والأحكام"
     },
     "stats": {
       "label": "ملخص الحساب",
@@ -34,7 +35,6 @@
       },
       "columns": {
         "number": "رقم",
-        "customer": "العميل",
         "date": "تاريخ العرض",
         "offer": "العرض المقدم",
         "status": "الحالة",
@@ -59,7 +59,9 @@
         "name": "الاسم",
         "phone": "رقم الجوال",
         "address": "العنوان",
-        "pieces": "{count} قطع"
+        "pieces": "{count} قطع",
+        "requestTitle": "طلب عرض سعر",
+        "addOffer": "اضافة عرض سعر"
       },
       "offer": {
         "requestDate": "تاريخ الطلب:",
@@ -73,7 +75,6 @@
         "declinedTitle": "تم ابلاغ العميل بعدم توفر الكمية",
         "backToQuotes": "العودة لعروض الاسعار",
         "notFound": "طلب عرض السعر غير موجود",
-        "home": "الصفحة الرئيسية",
         "items": "القطع المطلوبة"
       }
     },
@@ -132,7 +133,11 @@
           "customer": "العميل",
           "date": "التاريخ",
           "actions": "التحكم"
-        }
+        },
+        "orderNumber": "رقم الطلب:",
+        "downloadInvoice": "تحميل الفاتورة",
+        "preview": "معاينة الفاتورة",
+        "notFound": "الفاتورة غير موجودة"
       },
       "withdraw": {
         "title": "طلب سحب",
@@ -155,7 +160,9 @@
           "bankRequired": "اختر البنك",
           "beneficiaryRequired": "ادخل اسم المستفيد",
           "ibanInvalid": "رقم IBAN غير صحيح (SA متبوعا بـ 22 رقما)"
-        }
+        },
+        "accountSent": "تم ارسال بيانات الحساب",
+        "accountSentHint": "سيتم مراجعته من خلال الادارة اولاً"
       }
     },
     "home": {
@@ -169,7 +176,6 @@
       },
       "columns": {
         "number": "رقم الطلب",
-        "customer": "العميل",
         "date": "تاريخ الطلب",
         "total": "اجمالي الطلب",
         "status": "الحالة",
@@ -242,12 +248,11 @@
       },
       "back": "رجوع",
       "add": "اضافة",
-      "save": "حفظ",
       "newTitle": "اضافة قطعة جديدة",
-      "editTitle": "تعديل القطعة",
+      "editTitle": "تعديل بيانات القطعة",
       "newAlternativeTitle": "اضافة بديل جديد",
       "addedSuccess": "تم الاضافة بنجاح",
-      "savedSuccess": "تم الحفظ بنجاح",
+      "savedSuccess": "تم التعديل بنجاح",
       "catalogSearch": "البحث في الكتالوج",
       "catalogPlaceholder": "ابحث برقم القطعة او اسمها",
       "selectedCount": "تم تحديد {count} قطع",
@@ -272,12 +277,58 @@
         "brand": "يرجى اختيار ماركة السيارة",
         "price": "يرجى إدخال سعر صحيح",
         "selectOne": "يرجى تحديد قطعة واحدة على الأقل",
-        "prices": "يرجى إدخال سعر لكل قطعة محددة"
+        "prices": "يرجى إدخال سعر لكل قطعة محددة",
+        "country": "يرجى اختيار بلد الصنع"
+      },
+      "country": "بلد الصنع",
+      "priceBeforeTax": "سعر القطعة قبل الضريبة",
+      "notInCatalog": "هذا المنتج غير موجود بالكتالوج",
+      "notInCatalogHint": "سيتم مراجعة القطعة اولا من خلال الإدارة",
+      "downloadTemplate": "تحميل قالب ملف Excel لرفع المنتجات عليه",
+      "available": "متوفر",
+      "unavailable": "غير متوفر",
+      "availabilityFor": "توفر القطعة {part}",
+      "addOffer": "اضافة عرض",
+      "editPart": "تعديل القطعة {part}",
+      "excelErrors": "يوجد خطأ في الصفوف رقم {rows}",
+      "deleteRow": "حذف الصف {row}",
+      "offer": {
+        "title": "اضافة عرض علي القطعة",
+        "priceBefore": "السعر قبل",
+        "priceAfter": "السعر بعد",
+        "startsOn": "يبدأ في",
+        "endsOn": "ينتهي في",
+        "datePlaceholder": "اختر التاريخ",
+        "apply": "تطبيق الخصم",
+        "applied": "تم تطبيق الخصم",
+        "errors": {
+          "priceAfter": "ادخل سعرا أقل من السعر الحالي",
+          "date": "اختر التاريخ",
+          "order": "تاريخ الانتهاء يجب أن يكون بعد تاريخ البدء"
+        }
       }
+    },
+    "back": "رجوع",
+    "pin": {
+      "title": "رمز PIN",
+      "yourPin": "رمز PIN الخاص بك",
+      "show": "اظهار رمز PIN",
+      "hide": "اخفاء رمز PIN",
+      "newTitle": "يرجي ادخال كود PIN جديد",
+      "newLabel": "ادخال كود جديد",
+      "newPlaceholder": "مثال: 1234",
+      "invalidFormat": "رمز PIN مكون من 4 أرقام",
+      "saved": "تم تحديث رمز PIN",
+      "enterTitle": "يرجي ادخال كود PIN للدخول",
+      "enter": "ادخال",
+      "wrong": "رمز PIN غير صحيح"
+    },
+    "suspended": {
+      "title": "الحساب موقوف حاليا يرجي التواصل معنا لإعادة تفعيله"
     }
   },
   "pageTitles": {
-    "dashboardHome": "الصفحة الرئيسية",
+    "dashboardHome": "الطلبات",
     "dashboardProducts": "قطع الغيار",
     "dashboardCatalog": "الكتالوج",
     "dashboardProductNew": "اضافة قطع غيار",
@@ -286,6 +337,10 @@
     "dashboardQuoteOffer": "اضافة عرض سعر",
     "dashboardBalance": "الرصيد والمعاملات",
     "dashboardInvoices": "الفواتير",
-    "dashboardProfile": "الصفحة الشخصية"
+    "dashboardProfile": "الصفحة الشخصية",
+    "dashboardTerms": "الشروط والأحكام",
+    "dashboardPin": "رمز PIN",
+    "dashboardInvoice": "الفاتورة",
+    "dashboardSuspended": "الحساب موقوف"
   }
 }

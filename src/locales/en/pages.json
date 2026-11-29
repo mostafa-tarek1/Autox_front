@@ -1,1 +1,7 @@
-{ "pageTitles": { "home": "Home", "notFound": "Page not found" } }
+{
+  "pageTitles": {
+    "home": "Home",
+    "notFound": "Page not found",
+    "offers": "Offers"
+  }
+}

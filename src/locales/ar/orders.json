@@ -30,7 +30,8 @@
       "orderDate": "تاريخ الطلب:",
       "total": "الاجمالي:",
       "totalPaid": "اجمالي المدفوع:",
-      "trackingNumber": "رقم التتبع:"
+      "trackingNumber": "رقم التتبع:",
+      "paymentDeadline": "موعد الدفع ينتهي في:"
     },
     "pieces": "{count} قطع",
     "shipment": "الشحنة {number}",
@@ -45,7 +46,8 @@
       "reportProblem": "الابلاغ عن مشكلة",
       "return": "ارجاع الطلب",
       "returnOrder": "طلب ارجاع للطلب",
-      "deleteSeller": "حذف طلب {seller}"
+      "deleteSeller": "حذف طلب {seller}",
+      "retryPayment": "اعادة الدفع"
     },
     "status": {
       "awaitingAvailability": "بانتظار تأكيد التوفر",
@@ -56,7 +58,9 @@
       "shipping": "التجهيز والشحن",
       "delivered": "تم التوصيل",
       "completed": "تم التوصيل",
-      "paid": "تم الدفع"
+      "paid": "تم الدفع",
+      "paymentRejected": "ايصال الدفع مرفوض",
+      "paymentIncomplete": "المبلغ المدفوع غير كامل"
     },
     "tracker": {
       "label": "مراحل الطلب",
@@ -132,7 +136,7 @@
       "intro": "يرجي ملأ البيانات التالية لإرجاع الطلب",
       "reason": "سبب ارجاع الطلب",
       "reasonPlaceholder": "اختر",
-      "photos": "يرجي ارفاق صور الطلب",
+      "photos": "يرجي ارفاق صور الطلب (اجباري)",
       "notes": "اضافة ملاحظات",
       "notesPlaceholder": "اكتب هنا",
       "itemsTitle": "اختر المنتج الذي تريد ارجاعه والكمية",
@@ -145,7 +149,8 @@
         "wrongPart": "القطعة غير مطابقة للطلب",
         "notAsDescribed": "المنتج مختلف عن الوصف",
         "other": "سبب آخر"
-      }
+      },
+      "photoRequired": "يرجي ارفاق صورة واحدة على الأقل"
     },
     "success": {
       "title": "تم ارسال الطلب",

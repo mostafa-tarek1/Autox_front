@@ -31,7 +31,12 @@ export interface CompanyInfo {
 export interface ShippingAddress {
   id: string
   label: string
+  /** "عنوانك بالتفصيل": shown in the list, filled from the fields below. */
   address: string
+  city: string
+  district: string
+  street: string
+  building: string
   isDefault: boolean
 }
 
@@ -97,12 +102,20 @@ export const shippingAddresses: ShippingAddress[] = [
     id: 'address-1',
     label: 'العنوان 1',
     address: 'حي النرجس, الرياض, المملكة العربية السعودية',
+    city: 'riyadh',
+    district: 'حي النرجس',
+    street: '',
+    building: '',
     isDefault: true,
   },
   {
     id: 'address-2',
     label: 'العنوان 1',
     address: 'حي النرجس, الرياض, المملكة العربية السعودية',
+    city: 'riyadh',
+    district: 'حي النرجس',
+    street: '',
+    building: '',
     isDefault: false,
   },
 ]

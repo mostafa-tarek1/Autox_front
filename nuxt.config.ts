@@ -16,11 +16,14 @@ const baseURL = process.env.NUXT_APP_BASE_URL ?? '/'
  */
 const prerenderRoutes = [
   '/',
+  '/offers',
   '/landing',
   '/splash',
   '/login',
   '/register',
   '/pending-approval',
+  '/account-rejected',
+  '/account-suspended',
   '/cart',
   '/checkout',
   '/checkout/payment',
@@ -55,7 +58,11 @@ const prerenderRoutes = [
   '/dashboard/quotes/rfq-1/offer',
   '/dashboard/balance',
   '/dashboard/invoices',
+  '/dashboard/invoices/inv-1',
   '/dashboard/profile',
+  '/dashboard/terms',
+  '/dashboard/pin',
+  '/dashboard/suspended',
 ]
 
 /**

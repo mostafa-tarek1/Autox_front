@@ -53,7 +53,35 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/dashboard/finance/ProfileView.vue'),
         meta: { title: 'dashboardProfile' },
       },
+      {
+        path: 'terms',
+        name: 'dashboard-terms',
+        component: () => import('@/views/dashboard/DashboardTermsView.vue'),
+        meta: { title: 'dashboardTerms', dashboardSection: 'terms' },
+      },
     ],
+  },
+  /** Suspended supplier account (Figma 1292:12640): standalone, logo-only header. */
+  {
+    path: '/dashboard/suspended',
+    name: 'dashboard-suspended',
+    component: () => import('@/views/dashboard/DashboardSuspendedView.vue'),
+    meta: { title: 'dashboardSuspended' },
+  },
+  /** One invoice (Figma 1319:14277): standalone, back button + logo header. */
+  {
+    path: '/dashboard/invoices/:id',
+    name: 'dashboard-invoice',
+    component: () => import('@/views/dashboard/finance/InvoiceView.vue'),
+    props: true,
+    meta: { title: 'dashboardInvoice' },
+  },
+  /** PIN before the dashboard opens (Figma 1195:16117): standalone, logo-only header. */
+  {
+    path: '/dashboard/pin',
+    name: 'dashboard-pin',
+    component: () => import('@/views/dashboard/DashboardPinView.vue'),
+    meta: { title: 'dashboardPin' },
   },
   /** Pricing page for a quotation request: standalone (logo-only header), outside the dashboard shell. */
   {

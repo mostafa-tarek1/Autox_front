@@ -31,9 +31,7 @@ const sortOptions: SortKey[] = ['newest', 'oldest', 'highest']
 const visibleOrders = computed(() => {
   const term = query.value.trim()
   const list = term
-    ? props.orders.filter(
-        (order) => order.customer.name.includes(term) || `#${order.number}`.includes(term),
-      )
+    ? props.orders.filter((order) => `#${order.number}`.includes(term))
     : [...props.orders]
   if (sort.value === 'highest') {
     list.sort((a, b) => b.total - a.total)
@@ -52,9 +50,10 @@ const formatDate = (iso: string) => {
 
 const canCancel = (order: SupplierOrder) => cancellableStatuses.includes(order.status)
 
-const columns = ['number', 'customer', 'date', 'total', 'status', 'actions'] as const
+/** Figma 754:15572 (Nov 2026): the customer column is gone and the total comes before the date. */
+const columns = ['number', 'total', 'date', 'status', 'actions'] as const
 const grid =
-  'grid grid-cols-[minmax(0,98fr)_minmax(0,175fr)_minmax(0,174fr)_minmax(0,199fr)_minmax(0,112fr)_minmax(0,158fr)] items-center gap-10 px-4'
+  'grid grid-cols-[minmax(0,98fr)_minmax(0,199fr)_minmax(0,174fr)_minmax(0,156fr)_minmax(0,329fr)] items-center gap-10 px-4'
 </script>
 
 <template>
@@ -145,12 +144,6 @@ const grid =
             ]"
           >
             <td role="cell" class="text-body-md text-secondary">#{{ order.number }}</td>
-            <td role="cell" class="truncate text-body-md text-secondary">
-              {{ order.customer.name }}
-            </td>
-            <td role="cell" class="text-body-md text-secondary tabular-nums">
-              {{ formatDate(order.date) }}
-            </td>
             <td role="cell">
               <PriceTag
                 :amount="order.total"
@@ -160,6 +153,9 @@ const grid =
                 tone="ink"
                 class="gap-2! [&_svg]:text-secondary"
               />
+            </td>
+            <td role="cell" class="text-body-md text-secondary tabular-nums">
+              {{ formatDate(order.date) }}
             </td>
             <td role="cell"><SupplierOrderStatus :status="order.status" /></td>
             <td role="cell" class="flex items-center gap-6">
@@ -204,12 +200,10 @@ const grid =
           <SupplierOrderStatus :status="order.status" />
         </div>
         <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-body-sm">
-          <dt class="text-secondary">{{ t('dashboard.home.columns.customer') }}</dt>
-          <dd class="text-ink">{{ order.customer.name }}</dd>
-          <dt class="text-secondary">{{ t('dashboard.home.columns.date') }}</dt>
-          <dd class="text-ink tabular-nums">{{ formatDate(order.date) }}</dd>
           <dt class="text-secondary">{{ t('dashboard.home.columns.total') }}</dt>
           <dd><PriceTag :amount="order.total" decimals :grouping="false" tone="ink" /></dd>
+          <dt class="text-secondary">{{ t('dashboard.home.columns.date') }}</dt>
+          <dd class="text-ink tabular-nums">{{ formatDate(order.date) }}</dd>
         </dl>
         <div class="flex items-center gap-3">
           <button

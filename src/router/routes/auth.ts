@@ -17,7 +17,7 @@ const routes: RouteRecordRaw[] = [
         path: 'register',
         name: 'register',
         component: () => import('@/views/auth/RegisterView.vue'),
-        meta: { title: 'register', authBannerGap: 52 },
+        meta: { title: 'register', authBannerGap: 20 },
       },
       {
         path: 'verify',
@@ -30,6 +30,18 @@ const routes: RouteRecordRaw[] = [
         name: 'pending-approval',
         component: () => import('@/views/auth/PendingApprovalView.vue'),
         meta: { title: 'pendingApproval' },
+      },
+      {
+        path: 'account-rejected',
+        name: 'account-rejected',
+        component: () => import('@/views/auth/AccountRejectedView.vue'),
+        meta: { title: 'accountRejected', authBannerGap: 45 },
+      },
+      {
+        path: 'account-suspended',
+        name: 'account-suspended',
+        component: () => import('@/views/auth/AccountSuspendedView.vue'),
+        meta: { title: 'accountSuspended' },
       },
     ],
   },

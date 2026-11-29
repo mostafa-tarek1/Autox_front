@@ -26,9 +26,16 @@
       "sentToSuppliers": "آرڈر تمام سپلائرز کو بھیج دیا گیا",
       "purchaseSent": "خریداری کا آرڈر بھیج دیا گیا",
       "trackOrder": "آرڈر کی صورتحال دیکھیں",
-      "confirmAvailability": "دستیابی کی تصدیق کریں",
       "addressTitle": "ڈیلیوری کا پتہ",
-      "groupTotal": "{supplier} کا کل"
+      "groupTotal": "{supplier} کا کل",
+      "inStock": "اسٹاک میں دستیاب",
+      "needsConfirmation": "دستیابی کی تصدیق درکار",
+      "checkout": "خریداری مکمل کریں",
+      "requestAvailability": "دستیابی کی تصدیق کی درخواست",
+      "payAvailable": "ابھی دستیاب پرزوں کی ادائیگی کریں",
+      "someNeedConfirmation": "کچھ پرزوں کی دستیابی کی تصدیق درکار ہے",
+      "partialNotice": "براہ کرم نوٹ کریں کہ کچھ پرزوں کی دستیابی کی تصدیق درکار ہے، یہ کارٹ میں رہیں گے تاکہ آپ تصدیق کی درخواست بھیج سکیں",
+      "continueToPayment": "ادائیگی جاری رکھیں"
     },
     "payment": {
       "title": "ادائیگی",

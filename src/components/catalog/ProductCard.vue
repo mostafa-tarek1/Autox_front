@@ -3,6 +3,7 @@ import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ArrowDownIcon from '@/assets/icons/arrow-down-01--stroke-standard.svg'
+import DiscountIcon from '@/assets/icons/discount--solid-rounded.svg'
 import HotPriceIcon from '@/assets/icons/hot-price--solid-rounded.svg'
 import SecurityCheckIcon from '@/assets/icons/security-check--solid-rounded.svg'
 import TickIcon from '@/assets/icons/tick-02--solid-rounded.svg'
@@ -75,6 +76,10 @@ const cardClass = computed(() => {
           >
             <template #icon><TickIcon class="size-3.5" aria-hidden="true" /></template>
             {{ t('catalog.badges.matchesRequest') }}
+          </BaseChip>
+          <BaseChip v-if="product.discounted" tone="warning" class="h-6! px-2! py-1!">
+            <template #icon><DiscountIcon class="size-3.5" aria-hidden="true" /></template>
+            {{ t('catalog.badges.discounted') }}
           </BaseChip>
         </div>
         <p dir="ltr" class="text-body-md text-primary">{{ product.partNumber }}</p>

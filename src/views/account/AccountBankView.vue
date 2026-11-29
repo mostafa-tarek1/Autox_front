@@ -10,27 +10,55 @@ import DeleteIcon from '@/assets/icons/delete-01--stroke-standard.svg'
 import EditIcon from '@/assets/icons/pencil-edit-02--stroke-standard.svg'
 import TickIcon from '@/assets/icons/tick-02--solid-standard.svg'
 import AccountCard from '@/components/account/AccountCard.vue'
+import DashboardDrawer from '@/components/dashboard/shared/DashboardDrawer.vue'
 import BankAccountForm from '@/components/account/BankAccountForm.vue'
 import DefaultChoice from '@/components/account/DefaultChoice.vue'
 import { useAccountState, type BankAccountValues } from '@/components/account/useAccountState'
 import { formatIban } from '@/components/account/validators'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import OtpDialog from '@/components/ui/OtpDialog.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
 import { saudiBanks, type BankAccount } from '@/mocks/account'
 
+/**
+ * `drawer`: the supplier profile adds an account in a side panel that ends on "تم ارسال بيانات
+ * الحساب" (Figma "Add Account" 1212:12819); editing stays a dialog there too (1330:14657).
+ */
+const props = withDefaults(defineProps<{ addLayout?: 'modal' | 'drawer' }>(), {
+  addLayout: 'modal',
+})
 const { t } = useI18n()
 const localized = useLocalizedText()
+const isAddDrawerOpen = ref(false)
+const isAddSent = ref(false)
 const { state, saveBankAccount, removeBankAccount, setDefaultBankAccount } = useAccountState()
 const { copy, copied } = useClipboard({ legacy: true })
 
 /** `null` = closed, `'new'` = adding, otherwise the account being edited. */
 const editing = ref<BankAccount | 'new' | null>(null)
 const isSaved = ref(false)
+const isOtpOpen = ref(false)
+/** Bank details wait for the OTP before they are sent (Figma 1319:14254 next to "Edit"). */
+const pending = ref<{ values: BankAccountValues; id?: string } | null>(null)
 const copiedKey = ref('')
 
+function startAdding(): void {
+  if (props.addLayout === 'drawer') {
+    isAddSent.value = false
+    isAddDrawerOpen.value = true
+    return
+  }
+  editing.value = 'new'
+}
+
+function saveFromDrawer(values: BankAccountValues): void {
+  pending.value = { values }
+  isOtpOpen.value = true
+}
+
 const isFormOpen = computed({
-  get: () => editing.value !== null,
+  get: () => editing.value !== null && !(props.addLayout === 'drawer' && editing.value === 'new'),
   set: (open) => {
     if (!open) {
       editing.value = null
@@ -52,16 +80,29 @@ async function copyValue(key: string, value: string): Promise<void> {
 }
 
 function save(values: BankAccountValues): void {
-  saveBankAccount(values, editedAccount.value?.id)
+  pending.value = { values, id: editedAccount.value?.id }
   editing.value = null
-  isSaved.value = true
+  isOtpOpen.value = true
+}
+
+function confirmSave(): void {
+  if (!pending.value) {
+    return
+  }
+  saveBankAccount(pending.value.values, pending.value.id)
+  if (isAddDrawerOpen.value) {
+    isAddSent.value = true
+  } else {
+    isSaved.value = true
+  }
+  pending.value = null
 }
 </script>
 
 <template>
   <AccountCard :title="t('account.bank.title')" :icon="BankIcon" heading-id="bank-title">
     <template #action>
-      <BaseButton variant="soft" @click="editing = 'new'">
+      <BaseButton variant="soft" @click="startAdding">
         <template #icon><AddIcon class="size-5" aria-hidden="true" /></template>
         {{ t('account.bank.add') }}
       </BaseButton>
@@ -174,10 +215,38 @@ function save(values: BankAccountValues): void {
       v-if="editing"
       :key="editedAccount?.id ?? 'new'"
       :account="editedAccount"
-      :submit-label="editedAccount ? t('account.save') : t('account.bank.submitAdd')"
+      :submit-label="editedAccount ? t('account.edit') : t('account.bank.submitAdd')"
       @save="save"
     />
   </BaseModal>
+
+  <DashboardDrawer
+    v-if="addLayout === 'drawer'"
+    v-model:open="isAddDrawerOpen"
+    :title="t('account.bank.addTitle')"
+  >
+    <div v-if="isAddSent" class="px-6 py-4" role="status">
+      <div class="flex flex-col items-center gap-2 rounded-2xl bg-surface px-6 py-12 text-center">
+        <span class="grid size-10 place-items-center rounded-full bg-accent text-primary">
+          <TickIcon class="size-8" aria-hidden="true" />
+        </span>
+        <p class="text-h4 text-ink">{{ t('dashboard.finance.withdraw.accountSent') }}</p>
+        <p class="text-body-md text-secondary">
+          {{ t('dashboard.finance.withdraw.accountSentHint') }}
+        </p>
+      </div>
+    </div>
+    <div v-else class="px-6 py-4">
+      <BankAccountForm
+        v-if="isAddDrawerOpen"
+        :submit-label="t('account.bank.submitAdd')"
+        class="[&_button[type=submit]]:w-full!"
+        @save="saveFromDrawer"
+      />
+    </div>
+  </DashboardDrawer>
+
+  <OtpDialog v-model:open="isOtpOpen" @confirmed="confirmSave" />
 
   <BaseModal
     v-model:open="isSaved"

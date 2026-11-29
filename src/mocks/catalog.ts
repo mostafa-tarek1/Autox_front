@@ -76,7 +76,11 @@ const alternativeParts: Product[] = [1, 2].map((index) => ({
 
 /** Mirrors the Home frame: cheapest offer first (with alternatives), then suppliers 2–9. */
 export const searchResults: Product[] = [
-  product(1, 'korean', 160, 1, { highlight: 'cheapest', alternatives: alternativeParts }),
+  product(1, 'korean', 160, 1, {
+    highlight: 'cheapest',
+    discounted: true,
+    alternatives: alternativeParts,
+  }),
   product(2, 'original', 200, 2),
   product(3, 'original', 200, 2),
   product(4, 'taiwanese', 200, 3),
@@ -84,3 +88,16 @@ export const searchResults: Product[] = [
 ]
 
 export const recentSearches: string[] = ['04465-0K240', '04465-0K240']
+
+/** Offers page (Figma "العروض" 1167:8555): discounted parts, 15 per page. */
+export const offerProducts: Product[] = Array.from({ length: 15 }, (_, index) =>
+  product(index + 100, 'original', 150, 2, { id: `offer-${index + 1}`, discounted: true }),
+)
+
+/** Total discounted parts shown in the offers header ("500 قطعة في العروض"). */
+export const offerProductsTotal = 500
+
+/** "اقتراحات أخرى" under the not-available message (Figma "غير متوفر" 1167:10667). */
+export const unavailableSuggestions: Product[] = [1, 2].map((index) =>
+  product(index + 200, 'original', 200, 2, { id: `suggestion-${index}` }),
+)

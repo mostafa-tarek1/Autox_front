@@ -4,7 +4,9 @@ import { useI18n } from 'vue-i18n'
 
 import CancelCircleIcon from '@/assets/icons/cancel-circle--stroke-rounded.svg'
 import CheckmarkCircleIcon from '@/assets/icons/checkmark-circle-01--stroke-rounded.svg'
+import FileBlockIcon from '@/assets/icons/file-block--stroke-standard.svg'
 import HourglassIcon from '@/assets/icons/hourglass--stroke-standard.svg'
+import MoneyRemoveIcon from '@/assets/icons/money-remove-01--stroke-standard.svg'
 import PaymentIcon from '@/assets/icons/payment-02--stroke-standard.svg'
 import PaymentSuccessIcon from '@/assets/icons/payment-success-02--stroke-standard.svg'
 import CartRemoveIcon from '@/assets/icons/shopping-cart-remove-02--stroke-standard.svg'
@@ -38,6 +40,18 @@ const orderStyles: Record<OrderStatus, ChipStyle> = {
   },
   quantityUnavailable: {
     icon: CartRemoveIcon,
+    surface: 'bg-orange/10',
+    text: 'text-orange',
+    iconColor: 'text-orange',
+  },
+  paymentRejected: {
+    icon: FileBlockIcon,
+    surface: 'bg-orange/10',
+    text: 'text-error',
+    iconColor: 'text-error',
+  },
+  paymentIncomplete: {
+    icon: MoneyRemoveIcon,
     surface: 'bg-orange/10',
     text: 'text-error',
     iconColor: 'text-error',

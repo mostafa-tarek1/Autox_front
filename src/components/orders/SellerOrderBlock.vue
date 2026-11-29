@@ -21,6 +21,16 @@ const { t } = useI18n()
 const localized = useLocalizedText()
 
 const isPaid = computed(() => props.entry.status === 'paid')
+
+/** "ادفع الآن" once availability is confirmed; "اعادة الدفع" after a rejected or short transfer. */
+const payLabel = computed(() => {
+  if (props.entry.status === 'awaitingPayment') {
+    return t('orders.actions.payNow')
+  }
+  return ['paymentRejected', 'paymentIncomplete'].includes(props.entry.status)
+    ? t('orders.actions.retryPayment')
+    : undefined
+})
 </script>
 
 <template>
@@ -30,6 +40,13 @@ const isPaid = computed(() => props.entry.status === 'paid')
     >
       <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
         <OrderStatusChip :status="entry.status" />
+        <OrderMeta
+          v-if="entry.paymentDeadline"
+          :icon="PaymentIcon"
+          :label="t('orders.meta.paymentDeadline')"
+        >
+          <bdi dir="ltr">{{ entry.paymentDeadline }}</bdi>
+        </OrderMeta>
         <OrderMeta :icon="BuildingIcon" :label="t('orders.meta.seller')">{{
           localized(entry.seller)
         }}</OrderMeta>
@@ -54,11 +71,11 @@ const isPaid = computed(() => props.entry.status === 'paid')
         </template>
         <template v-else>
           <OrderActionButton
-            v-if="entry.status === 'awaitingPayment'"
+            v-if="payLabel"
             tone="accent"
             :to="{ name: 'checkout-payment', query: { order: orderId } }"
           >
-            {{ t('orders.actions.payNow') }}
+            {{ payLabel }}
           </OrderActionButton>
           <OrderActionButton
             icon-only

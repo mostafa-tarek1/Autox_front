@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import BuildingIcon from '@/assets/icons/building-03--stroke-rounded.svg'
 import FileIcon from '@/assets/icons/file-02--stroke-rounded.svg'
 import LegalIcon from '@/assets/icons/legal-document-01--stroke-rounded.svg'
 import LocationIcon from '@/assets/icons/location-04--stroke-rounded.svg'
-import FileDropzone from '@/components/form/FileDropzone.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import type { CompanyInfo } from '@/mocks/account'
@@ -20,11 +18,13 @@ export type CompanyFormValues = Pick<
 >
 
 const props = defineProps<{ company: CompanyInfo }>()
-const emit = defineEmits<{ save: [values: CompanyFormValues, attachment: File | null] }>()
+/**
+ * "معلومات المؤسسة" edit form (Figma 339:5443). Documents are no longer re-uploaded here; the
+ * changes go to the admin for review.
+ */
+const emit = defineEmits<{ save: [values: CompanyFormValues] }>()
 const { t } = useI18n()
 
-const attachment = ref<File | null>(null)
-const documentsLabelId = useId()
 const { values, errors, check } = useFormValidation(
   {
     name: props.company.name,
@@ -44,7 +44,7 @@ const { values, errors, check } = useFormValidation(
 
 function submit(): void {
   if (check()) {
-    emit('save', { ...values }, attachment.value)
+    emit('save', { ...values })
   }
 }
 </script>
@@ -85,13 +85,6 @@ function submit(): void {
         :icon="FileIcon"
         :error="errors.unifiedNumber"
       />
-      <div role="group" :aria-labelledby="documentsLabelId" class="flex flex-col gap-1">
-        <p :id="documentsLabelId" class="text-label text-secondary">
-          {{ t('account.company.companyDocuments') }}
-        </p>
-        <p class="text-body-sm text-secondary/80">{{ t('account.company.documentsHint') }}</p>
-        <FileDropzone v-model="attachment" icon-tone="primary" class="mt-1" />
-      </div>
     </div>
     <BaseButton type="submit" class="self-start">{{ t('account.company.submit') }}</BaseButton>
   </form>

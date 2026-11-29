@@ -30,17 +30,17 @@ const { t } = useI18n()
       currency
     />
     <DashboardStatCard
-      :label="t('dashboard.stats.withdrawable')"
-      :value="stats.withdrawableBalance"
-      :icon="WalletDoneIcon"
-      currency
-    />
-    <DashboardStatCard
       :label="t('dashboard.stats.pending')"
       :value="stats.pendingBalance"
       :icon="WalletRemoveIcon"
       icon-class="text-orange"
       :hint="t('dashboard.home.pendingInfo')"
+      currency
+    />
+    <DashboardStatCard
+      :label="t('dashboard.stats.withdrawable')"
+      :value="stats.withdrawableBalance"
+      :icon="WalletDoneIcon"
       currency
     />
   </section>

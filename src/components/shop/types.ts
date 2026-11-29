@@ -1,6 +1,12 @@
 import type { LocalizedText } from '@/composables/useLocalizedText'
 import type { PartOrigin } from '@/types/catalog'
 
+/**
+ * Whether the supplier holds the part in stock with a known quantity (bought straight away) or has
+ * to confirm availability first (Figma cart 192:3055, "متوفر في المخزن" / "يحتاج لتأكيد التوفر").
+ */
+export type CartAvailability = 'inStock' | 'needsConfirmation'
+
 export interface CartItem {
   id: string
   title: LocalizedText
@@ -11,11 +17,14 @@ export interface CartItem {
   origin: PartOrigin
   unitPrice: number
   quantity: number
+  availability: CartAvailability
 }
 
 /** Cart lines grouped per supplier, as the cart screen shows them (Figma 588:16341). */
 export interface CartSupplierGroup {
   supplier: LocalizedText
+  /** A supplier's stock is all or nothing, so the group shares its lines' availability. */
+  availability: CartAvailability
   total: number
   items: CartItem[]
 }

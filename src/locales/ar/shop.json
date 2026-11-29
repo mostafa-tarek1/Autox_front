@@ -26,9 +26,16 @@
       "sentToSuppliers": "تم ارسال الطلب لجميع الموردين",
       "purchaseSent": "تم ارسال طلب الشراء",
       "trackOrder": "متابعة حالة الطلب",
-      "confirmAvailability": "تأكيد التوفر",
       "addressTitle": "عنوان التوصيل",
-      "groupTotal": "اجمالي {supplier}"
+      "groupTotal": "اجمالي {supplier}",
+      "inStock": "متوفر في المخزن",
+      "needsConfirmation": "يحتاج لتأكيد التوفر",
+      "checkout": "اتمام الشراء",
+      "requestAvailability": "طلب تأكيد التوفر",
+      "payAvailable": "دفع المنتجات المتوفرة حاليا",
+      "someNeedConfirmation": "يوجد بعض المنتجات تحتاج لتأكيد التوفر",
+      "partialNotice": "يرجي العلم ان هناك بعض المنتجات تحتاج لتأكيد التوفر ستبقي بالسله لتقوم بارسال طلب تأكيد",
+      "continueToPayment": "المتابعة للدفع"
     },
     "payment": {
       "title": "الدفع",

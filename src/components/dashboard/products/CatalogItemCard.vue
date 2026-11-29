@@ -50,7 +50,7 @@ function onPrice(event: Event): void {
 
     <div v-if="selected" class="flex items-center gap-2 md:w-[299px]">
       <label :for="priceId" class="shrink-0 text-body-md text-muted">{{
-        t('dashboard.products.columns.price')
+        t('dashboard.products.priceBeforeTax')
       }}</label>
       <input
         :id="priceId"

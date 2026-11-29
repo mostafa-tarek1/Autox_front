@@ -4,8 +4,10 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ArrowDownIcon from '@/assets/icons/arrow-down-01--stroke-standard.svg'
+import OrderNumberIcon from '@/assets/icons/border-full--stroke-rounded.svg'
 import InfoIcon from '@/assets/icons/information-circle--duotone-rounded.svg'
 import FileDropzone from '@/components/form/FileDropzone.vue'
+import OrderMeta from '@/components/orders/OrderMeta.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
@@ -13,8 +15,11 @@ import { useLocalizedText } from '@/composables/useLocalizedText'
 import CopyableValue from './CopyableValue.vue'
 import type { BankAccount } from './types'
 
-/** Bank transfer instructions + confirmation form (Figma 226:6083). */
-const props = defineProps<{ account: BankAccount; amount: number }>()
+/**
+ * Bank transfer instructions + confirmation form (Figma 675:17401): the amount to transfer and the
+ * order number on top, the bank account, then the transfer details.
+ */
+const props = defineProps<{ account: BankAccount; amount: number; orderNumber?: string }>()
 const emit = defineEmits<{
   submitted: [payload: { reference: string; date: string; receipt: File }]
 }>()
@@ -59,9 +64,16 @@ async function submit(): Promise<void> {
     </header>
 
     <form class="flex flex-col gap-4 p-6" novalidate @submit.prevent="submit">
-      <div class="flex items-center gap-6 rounded-lg bg-surface p-2">
-        <span class="text-body-md text-secondary">{{ t('shop.bankTransfer.amount') }}</span>
-        <PriceTag :amount="props.amount" size="lg" tone="primary" />
+      <div
+        class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-lg bg-surface p-2"
+      >
+        <span class="flex items-center gap-6">
+          <span class="text-body-md text-secondary">{{ t('shop.bankTransfer.amount') }}</span>
+          <PriceTag :amount="props.amount" size="lg" tone="primary" />
+        </span>
+        <OrderMeta v-if="orderNumber" :icon="OrderNumberIcon" :label="t('orders.meta.orderNumber')">
+          <bdi dir="ltr">{{ orderNumber }}</bdi>
+        </OrderMeta>
       </div>
 
       <h3 class="text-h4 text-ink">{{ t('shop.bankTransfer.accountDetails') }}</h3>

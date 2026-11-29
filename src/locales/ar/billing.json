@@ -132,7 +132,12 @@
         "terms": "يجب الموافقة على الشروط والاحكام",
         "provider": "اختر طريقة التقسيط"
       },
-      "installmentMethod": "اختر طريقة التقسيط"
+      "installmentMethod": "اختر طريقة التقسيط",
+      "summary": {
+        "amount": "المبلغ:",
+        "fees": "الرسوم:",
+        "total": "المبلغ النهائي:"
+      }
     },
     "createPurchaseVoucher": "انشاء قسيمة شراء"
   }

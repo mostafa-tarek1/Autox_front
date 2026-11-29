@@ -19,6 +19,7 @@ import SelectField from '@/components/form/SelectField.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import OtpDialog from '@/components/ui/OtpDialog.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
 import { saudiBanks } from '@/mocks/account'
 
@@ -56,6 +57,7 @@ const { values, errors, check } = useFormValidation(
 )
 
 const isSubmitting = ref(false)
+const isOtpOpen = ref(false)
 const isDone = ref(false)
 
 /** Keeps the amount numeric (digits and one decimal point with two decimals). */
@@ -69,10 +71,14 @@ function onIbanInput(value: string): void {
   values.iban = formatIban(normalizeIban(value).slice(0, 24))
 }
 
-async function submit(): Promise<void> {
-  if (!check()) {
-    return
+/** A withdrawal is confirmed with the OTP sent to the mobile number (Figma 1298:13542). */
+function submit(): void {
+  if (check()) {
+    isOtpOpen.value = true
   }
+}
+
+async function send(): Promise<void> {
   isSubmitting.value = true
   // Mock request until the withdrawal endpoint exists.
   await new Promise((resolve) => setTimeout(resolve, 600))
@@ -150,6 +156,8 @@ watch(isDone, (open, wasOpen) => {
       </BaseButton>
     </form>
   </div>
+
+  <OtpDialog v-model:open="isOtpOpen" @confirmed="send" />
 
   <BaseModal
     v-model:open="isDone"

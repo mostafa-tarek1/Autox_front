@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import BackLogoHeader from '@/components/dashboard/layout/BackLogoHeader.vue'
 import DashboardFooter from '@/components/dashboard/layout/DashboardFooter.vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 import RiyalIcon from '@/assets/brand/riyal.svg'
 import CalendarIcon from '@/assets/icons/calendar-02--stroke-rounded.svg'
@@ -10,7 +11,6 @@ import CancelIcon from '@/assets/icons/cancel-01--stroke-rounded.svg'
 import SentIcon from '@/assets/icons/sent--solid-rounded.svg'
 import { formatQuoteDate } from '@/components/dashboard/quotes/formatDate'
 import QuoteOfferResultModal from '@/components/dashboard/quotes/QuoteOfferResultModal.vue'
-import AppLogo from '@/components/ui/AppLogo.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
 import { findSupplierQuote, quoteRequestDate } from '@/mocks/dashboard-quotes'
@@ -65,15 +65,9 @@ function decline(): void {
 
 <template>
   <div class="flex min-h-dvh flex-col bg-surface">
-    <header
-      class="sticky top-0 z-30 flex h-20 items-center justify-center bg-white/90 px-4 shadow-soft backdrop-blur-[16px]"
-    >
-      <RouterLink :to="{ name: 'dashboard' }" :aria-label="t('dashboard.quotes.offer.home')">
-        <AppLogo class="h-8 w-[119px]" />
-      </RouterLink>
-    </header>
+    <BackLogoHeader :back="{ name: 'dashboard-quotes' }" />
 
-    <main id="main" class="page-container flex-1 pt-12 pb-16 lg:pb-[196px]">
+    <main id="main" class="page-container flex-1 pt-[34px] pb-16 lg:pb-[156px]">
       <div
         v-if="!quote"
         class="grid min-h-[320px] place-items-center rounded-2xl bg-white p-8 text-center shadow-card"

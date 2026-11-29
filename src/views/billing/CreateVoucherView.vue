@@ -13,7 +13,8 @@ import VoucherSuccessModal from '@/components/billing/VoucherSuccessModal.vue'
 import PhoneField from '@/components/form/PhoneField.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import type { InstallmentProvider } from '@/mocks/billing'
+import PriceTag from '@/components/ui/PriceTag.vue'
+import { installmentFeeRates, type InstallmentProvider } from '@/mocks/billing'
 
 const { t } = useI18n()
 
@@ -53,6 +54,19 @@ const errors = computed(() => {
     provider: form.provider ? undefined : t('billing.voucherForm.errors.provider'),
     acceptedTerms: form.acceptedTerms ? undefined : t('billing.voucherForm.errors.terms'),
   }
+})
+
+/** "المبلغ / الرسوم / المبلغ النهائي" under the installment choice (Figma 490:7757). */
+const summary = computed(() => {
+  const amount = Math.max(0, Number(form.amount) || 0)
+  const fees = form.provider
+    ? Math.round(amount * installmentFeeRates[form.provider] * 100) / 100
+    : 0
+  return [
+    { key: 'amount', value: amount },
+    { key: 'fees', value: fees },
+    { key: 'total', value: amount + fees },
+  ] as const
 })
 
 const hasErrors = computed(() => Object.values(errors.value).some(Boolean))
@@ -152,6 +166,19 @@ async function submit(): Promise<void> {
         :label="t('billing.voucherForm.installmentMethod')"
         :error="errors.provider"
       />
+      <dl class="mt-[11px] flex flex-col items-start gap-4 rounded-xl bg-surface p-3">
+        <div v-for="row in summary" :key="row.key" class="flex items-center gap-4">
+          <dt class="min-w-[82px] text-body-md text-black">
+            {{ t(`billing.voucherForm.summary.${row.key}`) }}
+          </dt>
+          <dd>
+            <PriceTag
+              :amount="row.value"
+              :class="row.key === 'total' ? 'text-h4 text-primary' : 'text-body-md text-ink'"
+            />
+          </dd>
+        </div>
+      </dl>
     </StepCard>
 
     <StepCard :step="3" :title="t('billing.voucherForm.confirmation')" title-id="voucher-confirm">

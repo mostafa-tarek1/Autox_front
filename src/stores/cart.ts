@@ -1,7 +1,12 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import type { CartItem, CartSupplierGroup, DeliveryAddress } from '@/components/shop/types'
+import type {
+  CartAvailability,
+  CartItem,
+  CartSupplierGroup,
+  DeliveryAddress,
+} from '@/components/shop/types'
 import { localizedKey } from '@/composables/useLocalizedText'
 import { initialCartItems, VAT_AMOUNT } from '@/mocks/shop'
 import type { Product } from '@/types/catalog'
@@ -34,14 +39,30 @@ export const useCartStore = defineStore('cart', () => {
       const key = localizedKey(item.supplier)
       const group = bySupplier.get(key) ?? {
         supplier: item.supplier,
+        availability: item.availability,
         total: 0,
         items: [],
+      }
+      if (item.availability === 'needsConfirmation') {
+        group.availability = 'needsConfirmation'
       }
       group.items.push(item)
       group.total += lineTotal(item)
       bySupplier.set(key, group)
     }
     return [...bySupplier.values()]
+  })
+
+  /**
+   * Drives the cart button: everything in stock → "اتمام الشراء" (pay now); nothing in stock →
+   * "طلب تأكيد التوفر"; a mix → pay for what is in stock, the rest stays in the cart.
+   */
+  const stock = computed<'all' | 'none' | 'some'>(() => {
+    const inStock = items.value.filter((item) => item.availability === 'inStock').length
+    if (inStock === items.value.length) {
+      return 'all'
+    }
+    return inStock === 0 ? 'none' : 'some'
   })
 
   function lineTotal(item: CartItem): number {
@@ -64,6 +85,7 @@ export const useCartStore = defineStore('cart', () => {
       origin: product.origin,
       unitPrice: product.price,
       quantity,
+      availability: (product.inStock ? 'inStock' : 'needsConfirmation') satisfies CartAvailability,
     })
   }
 
@@ -95,6 +117,7 @@ export const useCartStore = defineStore('cart', () => {
     vat,
     total,
     groups,
+    stock,
     lineTotal,
     add,
     setQuantity,

@@ -3,9 +3,16 @@
 import { nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+/** `light`: on a white or light-grey card, empty boxes keep a grey border so they stay visible. */
 const props = withDefaults(
-  defineProps<{ length?: number; invalid?: boolean; describedBy?: string; autofocus?: boolean }>(),
-  { length: 4, autofocus: true },
+  defineProps<{
+    length?: number
+    invalid?: boolean
+    describedBy?: string
+    autofocus?: boolean
+    tone?: 'glass' | 'light'
+  }>(),
+  { length: 4, autofocus: true, tone: 'glass' },
 )
 
 const code = defineModel<string>({ default: '' })
@@ -112,7 +119,15 @@ function onPaste(event: ClipboardEvent): void {
       :aria-invalid="invalid || undefined"
       :aria-describedby="describedBy"
       class="h-12 w-14 rounded-xl border bg-white p-3 text-center text-body-md text-ink outline-none transition-colors focus:border-accent focus-visible:outline-none"
-      :class="invalid ? 'border-error' : digit ? 'border-accent' : 'border-transparent'"
+      :class="
+        invalid
+          ? 'border-error'
+          : digit
+            ? 'border-accent'
+            : tone === 'light'
+              ? 'border-line'
+              : 'border-transparent'
+      "
       @input="onInput(index, $event)"
       @keydown="onKeydown(index, $event)"
       @paste="onPaste"

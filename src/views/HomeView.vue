@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import CartRemoveIcon from '@/assets/icons/shopping-cart-remove-02--stroke-rounded.svg'
 
 import BrandFilter from '@/components/catalog/BrandFilter.vue'
 import ProductCard from '@/components/catalog/ProductCard.vue'
@@ -9,11 +11,14 @@ import SortMenu from '@/components/catalog/SortMenu.vue'
 import HomeHero from '@/components/home/HomeHero.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { useAddedToCartToast } from '@/components/shop/useAddedToCartToast'
-import { carBrands, recentSearches, searchResults } from '@/mocks/catalog'
+import { useLocalizedText } from '@/composables/useLocalizedText'
+import { carBrands, recentSearches, searchResults, unavailableSuggestions } from '@/mocks/catalog'
 import { useCartStore } from '@/stores/cart'
 import type { PartOrigin, Product, SortOption } from '@/types/catalog'
 
 const { t } = useI18n()
+const localized = useLocalizedText()
+const suggestionsTitleId = useId()
 
 const recent = ref([...recentSearches])
 const sort = ref<SortOption>('priceAsc')
@@ -41,16 +46,59 @@ function updateQuantity(product: Product, next: number): void {
 }
 
 const totalResults = 300
+
+/**
+ * A search with no matching part shows the "المنتج غير متوفر حاليا" notice and other suggestions
+ * (Figma "غير متوفر" 1167:10667) instead of the brand filter and results. Mock rule for the UI
+ * phase: the term must match a mocked part number or name.
+ */
+const isUnavailable = ref(false)
+
+function search(term: string): void {
+  const needle = term.toLowerCase()
+  isUnavailable.value = !searchResults.some(
+    (product) =>
+      product.partNumber.toLowerCase().includes(needle) ||
+      localized(product.title).toLowerCase().includes(needle),
+  )
+}
 </script>
 
 <template>
   <HomeHero />
 
   <div class="page-container relative z-10 -mt-16 sm:-mt-[108px]">
-    <SearchPanel :recent="recent" @remove-recent="recent.splice($event, 1)" />
+    <SearchPanel :recent="recent" @search="search" @remove-recent="recent.splice($event, 1)" />
   </div>
 
-  <div class="page-container mt-[52px] flex flex-col gap-6 lg:flex-row lg:items-start">
+  <div v-if="isUnavailable" class="page-container mt-10 flex flex-col gap-10 lg:mb-[42px]">
+    <p
+      role="status"
+      class="flex items-center gap-3 rounded-xl bg-white p-3 text-h4 text-ink shadow-soft"
+    >
+      <span class="grid size-10 shrink-0 place-items-center rounded-full bg-surface">
+        <CartRemoveIcon class="size-6 text-orange" aria-hidden="true" />
+      </span>
+      {{ t('unavailable.message') }}
+    </p>
+
+    <section class="flex flex-col gap-6" :aria-labelledby="suggestionsTitleId">
+      <h2 :id="suggestionsTitleId" class="text-h3 text-ink">
+        {{ t('unavailable.suggestions') }}
+      </h2>
+      <ul class="flex flex-col gap-4">
+        <li v-for="product in unavailableSuggestions" :key="product.id">
+          <ProductCard
+            :product="product"
+            :quantity="quantityOf(product)"
+            @update:quantity="updateQuantity(product, $event)"
+          />
+        </li>
+      </ul>
+    </section>
+  </div>
+
+  <div v-else class="page-container mt-[52px] flex flex-col gap-6 lg:flex-row lg:items-start">
     <BrandFilter
       v-model="brandSelection"
       :brands="carBrands"

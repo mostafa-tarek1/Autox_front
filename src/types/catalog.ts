@@ -24,6 +24,10 @@ export interface Product {
   origin: PartOrigin
   price: number
   highlight?: ProductHighlight
+  /** The supplier holds it in stock with a known quantity, so the cart can buy it directly. */
+  inStock?: boolean
+  /** The supplier runs a discount on this part (orange "عليها خصم" chip, listed on the offers page). */
+  discounted?: boolean
   /** Other suppliers' parts that can replace this one (Figma "القطع البديلة"). */
   alternatives?: Product[]
 }

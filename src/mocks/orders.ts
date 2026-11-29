@@ -63,9 +63,24 @@ export const currentOrders: OrderRequest[] = [
     number: base.number,
     date: base.date,
     sellers: [
-      seller('ord-1001-a', 'awaitingPayment', supplierName(10), 2160, [2000, 160]),
+      {
+        ...seller('ord-1001-a', 'awaitingPayment', supplierName(10), 2160, [2000, 160]),
+        paymentDeadline: '10:00 PM',
+      },
       seller('ord-1001-b', 'awaitingAvailability', supplierName(9), 2000, [2000]),
     ],
+  },
+  {
+    id: 'ord-1003',
+    number: base.number,
+    date: base.date,
+    sellers: [seller('ord-1003-a', 'paymentRejected', supplierName(9), 2000, [2000, 160])],
+  },
+  {
+    id: 'ord-1004',
+    number: base.number,
+    date: base.date,
+    sellers: [seller('ord-1004-a', 'paymentIncomplete', supplierName(9), 2000, [2000, 160])],
   },
   {
     id: 'ord-1002',

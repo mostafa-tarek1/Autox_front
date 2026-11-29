@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 
 import CheckIcon from '@/assets/icons/checkmark-circle-01--duotone-rounded.svg'
 import CancelIcon from '@/assets/icons/cancel-02--duotone-rounded.svg'
@@ -14,7 +13,6 @@ import BasePagination from '@/components/ui/BasePagination.vue'
 import { supplierQuotes, supplierQuoteStats, type SupplierQuote } from '@/mocks/dashboard-quotes'
 
 const { t } = useI18n()
-const router = useRouter()
 
 const sort = ref<QuoteSort | null>(null)
 const page = ref(1)
@@ -36,12 +34,11 @@ const quotes = computed(() => {
   }
 })
 
-/** Requests still waiting for a price open the pricing page; the others open the details drawer. */
+/**
+ * Every quote opens the side panel; a request still waiting for a price shows the customer's parts
+ * and "اضافة عرض سعر", which leads to the pricing page (Figma "Add Offer" 1167:15633).
+ */
 function view(quote: SupplierQuote): void {
-  if (quote.status === 'awaitingOffer') {
-    router.push({ name: 'dashboard-quote-offer', params: { id: quote.id } })
-    return
-  }
   selected.value = quote
   isDrawerOpen.value = true
 }

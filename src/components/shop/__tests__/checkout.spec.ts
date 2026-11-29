@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { validateDeliveryAddress } from '@/components/shop/deliveryAddress'
+import { composeAddressDetails, validateDeliveryAddress } from '@/components/shop/deliveryAddress'
 import type { DeliveryAddress } from '@/components/shop/types'
 import { localizedKey } from '@/composables/useLocalizedText'
 import { useCartStore } from '@/stores/cart'
@@ -52,5 +52,43 @@ describe('cart store', () => {
     cart.setQuantity('cart-2', 0)
 
     expect(cart.items.map((item) => item.id)).toEqual(['cart-1', 'cart-3'])
+  })
+})
+
+describe('composeAddressDetails', () => {
+  it('joins the filled address parts and skips the empty ones', () => {
+    expect(composeAddressDetails(['الرياض', ' حي العليا ', '', null, '123'])).toBe(
+      'الرياض, حي العليا, 123',
+    )
+  })
+})
+
+describe('cart stock', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('marks each supplier group with its stock and the cart as a mix', () => {
+    const cart = useCartStore()
+
+    expect(cart.groups.map((group) => group.availability)).toEqual(['inStock', 'needsConfirmation'])
+    expect(cart.stock).toBe('some')
+  })
+
+  it('reports all in stock or none in stock once the other lines are gone', () => {
+    const cart = useCartStore()
+    const unconfirmed = cart.items.filter((item) => item.availability === 'needsConfirmation')
+    unconfirmed.forEach((item) => cart.remove(item.id))
+    expect(cart.stock).toBe('all')
+
+    cart.clear()
+    cart.add({
+      id: 'x',
+      title: 'part',
+      partNumber: 'X-1',
+      supplier: 'supplier',
+      brandLogo: '',
+      origin: 'original',
+      price: 10,
+    })
+    expect(cart.stock).toBe('none')
   })
 })

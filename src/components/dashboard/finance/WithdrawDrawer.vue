@@ -3,26 +3,23 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AddIcon from '@/assets/icons/add-01--stroke-standard.svg'
+import TickIcon from '@/assets/icons/tick-02--solid-standard.svg'
 import WalletDoneIcon from '@/assets/icons/wallet-done-01--duotone-rounded.svg'
 import { useAccountState } from '@/components/account/useAccountState'
-import {
-  formatIban,
-  normalizeIban,
-  required,
-  saudiIban,
-  validate,
-} from '@/components/account/validators'
+import { formatIban, required, saudiIban, validate } from '@/components/account/validators'
 import DashboardDrawer from '@/components/dashboard/shared/DashboardDrawer.vue'
 import SelectField from '@/components/form/SelectField.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import OtpDialog from '@/components/ui/OtpDialog.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
 import { saudiBanks } from '@/mocks/account'
 
 /**
  * Supplier withdraw request (Figma "Add Product" set 800:9175): amount + one of the supplier's bank
- * accounts, with an inline "add another account" step (800:9173) that returns here with it selected.
+ * accounts, confirmed with an OTP. The inline "add another account" step (800:9173) sends the new
+ * account for the admin's review (variant 3).
  */
 const props = defineProps<{ withdrawable: number }>()
 const emit = defineEmits<{ submitted: [payload: { amount: number; bankAccountId: string }] }>()
@@ -30,11 +27,13 @@ const open = defineModel<boolean>('open', { default: false })
 
 const { t } = useI18n()
 const localized = useLocalizedText()
-const { state, saveBankAccount } = useAccountState()
+const { state } = useAccountState()
 
-type Step = 'withdraw' | 'addAccount'
+/** `accountSent`: the new account went to the admin for review (Figma 800:9175 variant 3). */
+type Step = 'withdraw' | 'addAccount' | 'accountSent'
 const step = ref<Step>('withdraw')
 
+const isOtpOpen = ref(false)
 const amount = ref('')
 const selectedAccountId = ref<string | null>(null)
 const errors = reactive<{ amount?: string; account?: string }>({})
@@ -86,7 +85,18 @@ function submitWithdraw(): void {
   if (errors.amount || errors.account || !selectedAccountId.value) {
     return
   }
-  emit('submitted', { amount: value, bankAccountId: selectedAccountId.value })
+  // The withdrawal is confirmed with the OTP sent to the supplier's mobile (Figma 1298:13565).
+  isOtpOpen.value = true
+}
+
+function confirmWithdraw(): void {
+  if (!selectedAccountId.value) {
+    return
+  }
+  emit('submitted', {
+    amount: Number.parseFloat(amount.value),
+    bankAccountId: selectedAccountId.value,
+  })
   open.value = false
 }
 
@@ -116,14 +126,8 @@ function submitNewAccount(): void {
   ) {
     return
   }
-  saveBankAccount({
-    bankId: newAccount.bankId,
-    beneficiary: newAccount.beneficiary.trim(),
-    iban: normalizeIban(newAccount.iban),
-  })
-  selectedAccountId.value = state.bankAccounts.at(-1)?.id ?? selectedAccountId.value
-  errors.account = undefined
-  step.value = 'withdraw'
+  // New accounts go to the admin first and only become selectable once approved (API phase).
+  step.value = 'accountSent'
 }
 
 const title = computed(() =>
@@ -137,7 +141,7 @@ const title = computed(() =>
   <DashboardDrawer
     v-model:open="open"
     :title="title"
-    :on-back="step === 'addAccount' ? () => (step = 'withdraw') : undefined"
+    :on-back="step !== 'withdraw' ? () => (step = 'withdraw') : undefined"
   >
     <form
       v-if="step === 'withdraw'"
@@ -221,6 +225,18 @@ const title = computed(() =>
       <BaseButton type="submit" block>{{ t('dashboard.finance.withdraw.submit') }}</BaseButton>
     </form>
 
+    <div v-else-if="step === 'accountSent'" class="px-6 py-4" role="status">
+      <div class="flex flex-col items-center gap-2 rounded-2xl bg-surface px-6 py-12 text-center">
+        <span class="grid size-10 place-items-center rounded-full bg-accent text-primary">
+          <TickIcon class="size-8" aria-hidden="true" />
+        </span>
+        <p class="text-h4 text-ink">{{ t('dashboard.finance.withdraw.accountSent') }}</p>
+        <p class="text-body-md text-secondary">
+          {{ t('dashboard.finance.withdraw.accountSentHint') }}
+        </p>
+      </div>
+    </div>
+
     <form
       v-else
       class="flex flex-col gap-6 px-6 py-4"
@@ -254,4 +270,6 @@ const title = computed(() =>
       <BaseButton type="submit" block>{{ t('dashboard.finance.withdraw.add') }}</BaseButton>
     </form>
   </DashboardDrawer>
+
+  <OtpDialog v-model:open="isOtpOpen" @confirmed="confirmWithdraw" />
 </template>

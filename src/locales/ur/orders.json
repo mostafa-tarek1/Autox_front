@@ -30,7 +30,8 @@
       "orderDate": "آرڈر کی تاریخ:",
       "total": "کل:",
       "totalPaid": "کل ادا شدہ رقم:",
-      "trackingNumber": "ٹریکنگ نمبر:"
+      "trackingNumber": "ٹریکنگ نمبر:",
+      "paymentDeadline": "ادائیگی کی آخری مہلت:"
     },
     "pieces": "{count} پرزے",
     "shipment": "شپمنٹ {number}",
@@ -45,7 +46,8 @@
       "reportProblem": "مسئلہ رپورٹ کریں",
       "return": "آرڈر واپس کریں",
       "returnOrder": "آرڈر کی واپسی کی درخواست",
-      "deleteSeller": "{seller} کا آرڈر حذف کریں"
+      "deleteSeller": "{seller} کا آرڈر حذف کریں",
+      "retryPayment": "دوبارہ ادائیگی کریں"
     },
     "status": {
       "awaitingAvailability": "دستیابی کی تصدیق کا انتظار",
@@ -56,7 +58,9 @@
       "shipping": "تیاری اور ترسیل",
       "delivered": "ڈیلیور ہو گیا",
       "completed": "ڈیلیور ہو گیا",
-      "paid": "ادائیگی ہو گئی"
+      "paid": "ادائیگی ہو گئی",
+      "paymentRejected": "ادائیگی کی رسید مسترد",
+      "paymentIncomplete": "ادا شدہ رقم نامکمل"
     },
     "tracker": {
       "label": "آرڈر کے مراحل",
@@ -132,7 +136,7 @@
       "intro": "آرڈر واپس کرنے کے لیے براہ کرم درج ذیل تفصیلات پُر کریں",
       "reason": "آرڈر کی واپسی کی وجہ",
       "reasonPlaceholder": "منتخب کریں",
-      "photos": "براہ کرم آرڈر کی تصاویر منسلک کریں",
+      "photos": "براہ کرم آرڈر کی تصاویر منسلک کریں (لازمی)",
       "notes": "نوٹس شامل کریں",
       "notesPlaceholder": "یہاں لکھیں",
       "itemsTitle": "واپس کرنے کے لیے پروڈکٹ اور مقدار منتخب کریں",
@@ -145,7 +149,8 @@
         "wrongPart": "پرزہ آرڈر کے مطابق نہیں ہے",
         "notAsDescribed": "پروڈکٹ تفصیل سے مختلف ہے",
         "other": "کوئی اور وجہ"
-      }
+      },
+      "photoRequired": "کم از کم ایک تصویر منسلک کریں"
     },
     "success": {
       "title": "درخواست بھیج دی گئی",

@@ -29,7 +29,7 @@
     },
     "company": {
       "title": "معلومات المؤسسة",
-      "formTitle": "بيانات الشركة",
+      "formTitle": "معلومات المؤسسة",
       "name": "اسم المؤسسة",
       "companyName": "اسم الشركة",
       "unifiedNumber": "الرقم الموحد",
@@ -38,8 +38,6 @@
       "nationalAddress": "العنوان الوطني",
       "nationalAddressPlaceholder": "العنوان",
       "documents": "المستندات",
-      "companyDocuments": "مستندات المنشأة",
-      "documentsHint": "يرجي إرفاق السجل التجاري, وشهادة التسجيل الضريبي (إن وجدت) , وإثبات العنوان الوطني",
       "submit": "اضافة البيانات",
       "viewDocument": "عرض {name}",
       "replaceDocument": "تعديل {name}",
@@ -52,17 +50,14 @@
     "addresses": {
       "title": "عناوين الشحن",
       "add": "اضافة جديد",
-      "addTitle": "اضافة عنوان شحن",
-      "editTitle": "تعديل عنوان الشحن",
-      "label": "اسم العنوان",
-      "labelPlaceholder": "مثال: المستودع الرئيسي",
-      "address": "العنوان بالتفصيل",
-      "addressPlaceholder": "الحي، المدينة، الدولة",
+      "addTitle": "اضافة عنوان جديد",
+      "editTitle": "تعديل العنوان",
       "editAddress": "تعديل {name}",
       "empty": "لا توجد عناوين شحن بعد",
       "defaultLabel": "العنوان {number}",
       "default": "العنوان الافتراضي",
-      "setDefault": "تحديد كعنوان افتراضي"
+      "setDefault": "تحديد كعنوان افتراضي",
+      "submitAdd": "اضافة"
     },
     "validation": {
       "required": "هذا الحقل مطلوب",
@@ -94,6 +89,11 @@
       "submitAdd": "اضافة",
       "empty": "لا توجد حسابات بنكية بعد",
       "saved": "تم ارسال الطلب"
+    },
+    "review": {
+      "title": "تم ارسال البيانات الجديدة",
+      "subtitle": "سيتم مراجعتها من خلال الإدارة",
+      "ok": "حسنا"
     }
   },
   "wallet": {

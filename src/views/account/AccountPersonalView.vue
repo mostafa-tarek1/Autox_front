@@ -9,24 +9,40 @@ import AccountDetailList from '@/components/account/AccountDetailList.vue'
 import PersonalInfoForm from '@/components/account/PersonalInfoForm.vue'
 import { useAccountState } from '@/components/account/useAccountState'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import OtpDialog from '@/components/ui/OtpDialog.vue'
 import type { AccountProfile } from '@/mocks/account'
 
 const { t } = useI18n()
 const { state, updateProfile } = useAccountState()
 const isEditing = ref(false)
+const isOtpOpen = ref(false)
+/** Changes waiting for the OTP: a new mobile number is confirmed by a code sent to it. */
+const pending = ref<Pick<AccountProfile, 'name' | 'phone' | 'email'> | null>(null)
 
 /** Displays 0551234567 as +966 551234567, matching the design. */
 const internationalPhone = computed(() => `+966 ${state.profile.phone.replace(/^0/, '')}`)
 
 const details = computed(() => [
   { label: t('account.personal.name'), value: state.profile.name },
-  { label: t('account.personal.phone'), value: internationalPhone.value, ltr: true },
   { label: t('account.personal.email'), value: state.profile.email, ltr: true },
+  { label: t('account.personal.phone'), value: internationalPhone.value, ltr: true },
 ])
 
 function save(values: Pick<AccountProfile, 'name' | 'phone' | 'email'>): void {
-  updateProfile(values)
   isEditing.value = false
+  if (values.phone !== state.profile.phone) {
+    pending.value = values
+    isOtpOpen.value = true
+    return
+  }
+  updateProfile(values)
+}
+
+function confirmPhone(): void {
+  if (pending.value) {
+    updateProfile(pending.value)
+    pending.value = null
+  }
 }
 </script>
 
@@ -48,4 +64,6 @@ function save(values: Pick<AccountProfile, 'name' | 'phone' | 'email'>): void {
   >
     <PersonalInfoForm v-if="isEditing" :profile="state.profile" @save="save" />
   </BaseModal>
+
+  <OtpDialog v-model:open="isOtpOpen" @confirmed="confirmPhone" />
 </template>

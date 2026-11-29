@@ -6,12 +6,15 @@ import SelectField from '@/components/form/SelectField.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
-import { productBrands, productOrigins } from '@/mocks/dashboard-products'
+import { productBrands, productCountries, productOrigins } from '@/mocks/dashboard-products'
 import type { PartOrigin } from '@/types/catalog'
 
 import type { ProductDraft } from './useSupplierProducts'
 
-/** Manual add / edit form (884:15299): part number, name, type, car brand, price. */
+/**
+ * Manual add / edit form (884:15299, edit 1262:14485): part number, name, type, country of origin,
+ * car brand and the price before VAT.
+ */
 const props = defineProps<{ initial?: ProductDraft; submitLabel: string }>()
 const emit = defineEmits<{ submit: [draft: ProductDraft] }>()
 const { t } = useI18n()
@@ -21,6 +24,7 @@ const form = reactive({
   partNumber: props.initial?.partNumber ?? '',
   name: props.initial ? localized(props.initial.name) : '',
   origin: (props.initial?.origin ?? 'original') as PartOrigin | null,
+  countryId: (props.initial?.countryId ?? 'taiwan') as string | null,
   brandId: (props.initial?.brandId ?? 'toyota') as string | null,
   price: props.initial ? String(props.initial.price) : '0',
 })
@@ -28,6 +32,9 @@ const submitted = ref(false)
 
 const originOptions = computed(() =>
   productOrigins.map((origin) => ({ value: origin, label: t(`catalog.origins.${origin}`) })),
+)
+const countryOptions = computed(() =>
+  productCountries.map((country) => ({ value: country.id, label: localized(country.name) })),
 )
 const brandOptions = computed(() =>
   productBrands.map((brand) => ({ value: brand.id, label: localized(brand.name) })),
@@ -42,6 +49,7 @@ const errors = computed(() => {
     partNumber: form.partNumber.trim() ? '' : t('dashboard.products.errors.partNumber'),
     name: form.name.trim() ? '' : t('dashboard.products.errors.name'),
     origin: form.origin ? '' : t('dashboard.products.errors.origin'),
+    countryId: form.countryId ? '' : t('dashboard.products.errors.country'),
     brandId: form.brandId ? '' : t('dashboard.products.errors.brand'),
     price: Number.isFinite(price) && price > 0 ? '' : t('dashboard.products.errors.price'),
   }
@@ -56,6 +64,7 @@ function submit(): void {
     partNumber: form.partNumber.trim(),
     name: form.name.trim(),
     origin: form.origin!,
+    countryId: form.countryId!,
     brandId: form.brandId!,
     price: Number(form.price),
   })
@@ -96,6 +105,14 @@ function sanitizePrice(value: string): string {
       surface
     />
     <SelectField
+      v-model="form.countryId"
+      :options="countryOptions"
+      :label="t('dashboard.products.country')"
+      :placeholder="t('form.choose')"
+      :error="errors.countryId"
+      surface
+    />
+    <SelectField
       v-model="form.brandId"
       :options="brandOptions"
       :label="t('dashboard.products.carBrand')"
@@ -106,7 +123,7 @@ function sanitizePrice(value: string): string {
     <TextField
       surface
       :model-value="form.price"
-      :label="t('dashboard.products.columns.price')"
+      :label="t('dashboard.products.priceBeforeTax')"
       inputmode="decimal"
       dir="ltr"
       class="rtl:text-right"

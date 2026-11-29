@@ -129,3 +129,9 @@ export const supplierOrders: SupplierOrder[] = rows.map(([number, status], index
   status,
   items: orderItems,
 }))
+
+/** The supplier's dashboard PIN (Figma "رمز PIN", 800:9646). Mock until the API exists. */
+export const supplierPin = '5644'
+
+/** PIN the mock rejects on the "يرجي ادخال كود PIN للدخول" screen, to preview the error. */
+export const MOCK_INVALID_PIN = '0000'

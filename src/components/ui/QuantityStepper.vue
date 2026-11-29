@@ -5,13 +5,14 @@ import { useI18n } from 'vue-i18n'
 import AddIcon from '@/assets/icons/add-01--solid-standard.svg'
 import MinusIcon from '@/assets/icons/minus-sign--solid-standard.svg'
 
-type StepperVariant = 'highlight' | 'surface'
+type StepperVariant = 'highlight' | 'surface' | 'white'
 type StepperSize = 'md' | 'sm' | 'fluid'
 
 /**
  * Quantity control from the Figma "quantity" component.
  * - `highlight` (catalog cards): turns lime once a quantity is picked.
  * - `surface` (cart, returns, Excel table): stays on the surface colour.
+ * - `white` (offers grid, on the card's grey price bar): white, turns lime like `highlight`.
  * Always minus-left / plus-right (dir="ltr"), as in the design, whatever the page direction.
  * Sizes: `md` 42px card control, `sm` 33px compact (cart popover, returns), `fluid` fills a table cell.
  */
@@ -41,15 +42,23 @@ const sizeClasses: Record<StepperVariant, Record<StepperSize, string>> = {
     sm: 'h-[33px] w-[82px] gap-4 rounded-lg border-[0.5px] border-line p-1',
     fluid: 'h-[34px] min-w-0 flex-1 rounded-lg border border-line px-2 py-1',
   },
+  white: {
+    md: 'h-[42px] w-[108px] gap-6 rounded-xl border border-accent p-2',
+    sm: 'h-[33px] w-[82px] gap-4 rounded-lg border border-accent p-1',
+    fluid: 'h-[34px] min-w-0 flex-1 rounded-lg border border-accent px-2 py-1',
+  },
 }
 
-const background = computed(() =>
-  props.variant === 'highlight'
-    ? quantity.value > props.min
-      ? 'bg-accent'
-      : `bg-surface ${props.disabled ? '' : 'hover:bg-accent'}`
-    : 'bg-surface',
-)
+const background = computed(() => {
+  if (props.variant === 'surface') {
+    return 'bg-surface'
+  }
+  if (quantity.value > props.min) {
+    return 'bg-accent'
+  }
+  const resting = props.variant === 'white' ? 'bg-white' : 'bg-surface'
+  return props.disabled ? resting : `${resting} hover:bg-accent`
+})
 
 function step(delta: number): void {
   quantity.value = Math.min(props.max, Math.max(props.min, quantity.value + delta))

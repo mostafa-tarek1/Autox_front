@@ -7,7 +7,7 @@ import BankTransferForm from '@/components/shop/BankTransferForm.vue'
 import CheckoutLayout from '@/components/shop/CheckoutLayout.vue'
 import OrderSummary from '@/components/shop/OrderSummary.vue'
 import ResultDialog from '@/components/shop/ResultDialog.vue'
-import { bankAccount, paymentSummary } from '@/mocks/shop'
+import { bankAccount, paymentOrderNumber, paymentSummary } from '@/mocks/shop'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -24,6 +24,7 @@ function trackOrder(): void {
     <BankTransferForm
       :account="bankAccount"
       :amount="paymentSummary.total"
+      :order-number="paymentOrderNumber"
       @submitted="isSentDialogOpen = true"
     />
 

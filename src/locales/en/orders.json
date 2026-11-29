@@ -30,7 +30,8 @@
       "orderDate": "Order date:",
       "total": "Total:",
       "totalPaid": "Total paid:",
-      "trackingNumber": "Tracking no.:"
+      "trackingNumber": "Tracking no.:",
+      "paymentDeadline": "Pay by:"
     },
     "pieces": "{count} pcs",
     "shipment": "Shipment {number}",
@@ -45,7 +46,8 @@
       "reportProblem": "Report a problem",
       "return": "Return order",
       "returnOrder": "Request a return",
-      "deleteSeller": "Delete the {seller} order"
+      "deleteSeller": "Delete the {seller} order",
+      "retryPayment": "Pay again"
     },
     "status": {
       "awaitingAvailability": "Awaiting availability",
@@ -56,7 +58,9 @@
       "shipping": "Preparing & shipping",
       "delivered": "Delivered",
       "completed": "Delivered",
-      "paid": "Paid"
+      "paid": "Paid",
+      "paymentRejected": "Payment receipt rejected",
+      "paymentIncomplete": "Paid amount incomplete"
     },
     "tracker": {
       "label": "Order progress",
@@ -132,7 +136,7 @@
       "intro": "Please fill in the details below to return the order",
       "reason": "Return reason",
       "reasonPlaceholder": "Choose",
-      "photos": "Please attach photos of the order",
+      "photos": "Please attach photos of the order (required)",
       "notes": "Add notes",
       "notesPlaceholder": "Write here",
       "itemsTitle": "Choose the products to return and their quantity",
@@ -145,7 +149,8 @@
         "wrongPart": "Part does not match the order",
         "notAsDescribed": "Product differs from the description",
         "other": "Other reason"
-      }
+      },
+      "photoRequired": "Attach at least one photo"
     },
     "success": {
       "title": "Request sent",

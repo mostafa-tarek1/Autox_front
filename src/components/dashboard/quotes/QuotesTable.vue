@@ -13,9 +13,12 @@ defineProps<{ quotes: SupplierQuote[] }>()
 const emit = defineEmits<{ view: [quote: SupplierQuote] }>()
 const { t } = useI18n()
 
-const columns = ['number', 'customer', 'date', 'offer', 'status', 'actions'] as const
-/** Column widths from the frame (1148px inner width, 40px gaps, 16px row padding). */
-const widths = ['w-[98px]', 'w-[175px]', 'w-[174px]', 'w-[199px]', 'w-[112px]', 'w-[158px]']
+/**
+ * Figma 768:16897 (Nov 2026): no customer column; the offered price comes before the date.
+ * Column widths from the frame (1148px inner width, 40px gaps, 16px row padding).
+ */
+const columns = ['number', 'offer', 'date', 'status', 'actions'] as const
+const widths = ['w-[98px]', 'w-[199px]', 'w-[174px]', 'w-[112px]', 'w-[373px]']
 </script>
 
 <template>
@@ -32,10 +35,6 @@ const widths = ['w-[98px]', 'w-[175px]', 'w-[174px]', 'w-[199px]', 'w-[112px]', 
           <QuoteStatusChip :status="quote.status" />
         </div>
         <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-body-sm">
-          <dt class="text-secondary">{{ t('dashboard.quotes.columns.customer') }}</dt>
-          <dd class="text-ink">{{ quote.customerName }}</dd>
-          <dt class="text-secondary">{{ t('dashboard.quotes.columns.date') }}</dt>
-          <dd class="text-ink tabular-nums">{{ formatQuoteDate(quote.date) }}</dd>
           <dt class="text-secondary">{{ t('dashboard.quotes.columns.offer') }}</dt>
           <dd>
             <PriceTag
@@ -46,6 +45,8 @@ const widths = ['w-[98px]', 'w-[175px]', 'w-[174px]', 'w-[199px]', 'w-[112px]', 
               tone="ink"
             />
           </dd>
+          <dt class="text-secondary">{{ t('dashboard.quotes.columns.date') }}</dt>
+          <dd class="text-ink tabular-nums">{{ formatQuoteDate(quote.date) }}</dd>
         </dl>
         <button
           type="button"
@@ -89,10 +90,6 @@ const widths = ['w-[98px]', 'w-[175px]', 'w-[174px]', 'w-[199px]', 'w-[112px]', 
           class="group transition-colors hover:bg-surface [&>td]:h-[65px] [&>td]:border-b [&>td]:border-line [&>td+td]:ps-10"
         >
           <td class="ps-4 text-body-md text-secondary">#{{ quote.number }}</td>
-          <td class="text-body-md text-secondary">{{ quote.customerName }}</td>
-          <td class="text-body-md text-secondary tabular-nums">
-            {{ formatQuoteDate(quote.date) }}
-          </td>
           <td>
             <PriceTag
               :amount="quote.offeredPrice"
@@ -101,6 +98,9 @@ const widths = ['w-[98px]', 'w-[175px]', 'w-[174px]', 'w-[199px]', 'w-[112px]', 
               size="md"
               tone="ink"
             />
+          </td>
+          <td class="text-body-md text-secondary tabular-nums">
+            {{ formatQuoteDate(quote.date) }}
           </td>
           <td><QuoteStatusChip :status="quote.status" /></td>
           <td class="pe-4">

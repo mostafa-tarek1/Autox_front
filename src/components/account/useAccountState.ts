@@ -53,7 +53,11 @@ export function useAccountState() {
     Object.assign(state.company, changes)
   }
 
-  function saveAddress(values: Pick<ShippingAddress, 'label' | 'address'>, id?: string): void {
+  function saveAddress(
+    values: Pick<ShippingAddress, 'address' | 'city' | 'district' | 'street' | 'building'>,
+    id?: string,
+    label = '',
+  ): void {
     const existing = id ? state.addresses.find((address) => address.id === id) : undefined
     if (existing) {
       Object.assign(existing, values)
@@ -61,6 +65,7 @@ export function useAccountState() {
     }
     state.addresses.push({
       id: `address-${nextAddressId++}`,
+      label,
       ...values,
       isDefault: state.addresses.length === 0,
     })

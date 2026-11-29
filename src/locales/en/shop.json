@@ -26,9 +26,16 @@
       "sentToSuppliers": "Your request was sent to all suppliers",
       "purchaseSent": "Your purchase order was sent",
       "trackOrder": "Track order",
-      "confirmAvailability": "Confirm availability",
       "addressTitle": "Delivery address",
-      "groupTotal": "{supplier} total"
+      "groupTotal": "{supplier} total",
+      "inStock": "In stock",
+      "needsConfirmation": "Needs availability check",
+      "checkout": "Complete purchase",
+      "requestAvailability": "Request availability check",
+      "payAvailable": "Pay for the products in stock now",
+      "someNeedConfirmation": "Some products need an availability check",
+      "partialNotice": "Please note that some products need an availability check. They will stay in your cart so you can send a confirmation request.",
+      "continueToPayment": "Continue to payment"
     },
     "payment": {
       "title": "Payment",

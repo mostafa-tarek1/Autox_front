@@ -29,7 +29,7 @@
     },
     "company": {
       "title": "Company information",
-      "formTitle": "Company details",
+      "formTitle": "Company information",
       "name": "Company name",
       "companyName": "Company name",
       "unifiedNumber": "Unified number",
@@ -38,8 +38,6 @@
       "nationalAddress": "National address",
       "nationalAddressPlaceholder": "Address",
       "documents": "Documents",
-      "companyDocuments": "Company documents",
-      "documentsHint": "Please attach the commercial register, the VAT certificate (if any) and the national address proof",
       "submit": "Save details",
       "viewDocument": "View {name}",
       "replaceDocument": "Replace {name}",
@@ -52,17 +50,14 @@
     "addresses": {
       "title": "Shipping addresses",
       "add": "Add new",
-      "addTitle": "Add shipping address",
-      "editTitle": "Edit shipping address",
-      "label": "Address name",
-      "labelPlaceholder": "e.g. Main warehouse",
-      "address": "Full address",
-      "addressPlaceholder": "District, city, country",
+      "addTitle": "Add a new address",
+      "editTitle": "Edit address",
       "editAddress": "Edit {name}",
       "empty": "No shipping addresses yet",
       "defaultLabel": "Address {number}",
       "default": "Default address",
-      "setDefault": "Set as default address"
+      "setDefault": "Set as default address",
+      "submitAdd": "Add"
     },
     "validation": {
       "required": "This field is required",
@@ -94,6 +89,11 @@
       "submitAdd": "Add",
       "empty": "No bank accounts yet",
       "saved": "Request sent"
+    },
+    "review": {
+      "title": "Your new details were sent",
+      "subtitle": "The admin will review them",
+      "ok": "OK"
     }
   },
   "wallet": {

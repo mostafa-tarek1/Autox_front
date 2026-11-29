@@ -29,7 +29,7 @@
     },
     "company": {
       "title": "ادارے کی معلومات",
-      "formTitle": "کمپنی کی تفصیلات",
+      "formTitle": "ادارے کی معلومات",
       "name": "ادارے کا نام",
       "companyName": "کمپنی کا نام",
       "unifiedNumber": "یونیفائیڈ نمبر",
@@ -38,8 +38,6 @@
       "nationalAddress": "قومی پتہ (نیشنل ایڈریس)",
       "nationalAddressPlaceholder": "پتہ",
       "documents": "دستاویزات",
-      "companyDocuments": "ادارے کی دستاویزات",
-      "documentsHint": "براہ کرم کمرشل رجسٹریشن، ٹیکس رجسٹریشن سرٹیفکیٹ (اگر ہو) اور قومی پتے کا ثبوت منسلک کریں",
       "submit": "تفصیلات شامل کریں",
       "viewDocument": "{name} دیکھیں",
       "replaceDocument": "{name} تبدیل کریں",
@@ -52,17 +50,14 @@
     "addresses": {
       "title": "ترسیل کے پتے",
       "add": "نیا شامل کریں",
-      "addTitle": "ترسیل کا پتہ شامل کریں",
-      "editTitle": "ترسیل کے پتے میں ترمیم کریں",
-      "label": "پتے کا نام",
-      "labelPlaceholder": "مثلاً: مرکزی گودام",
-      "address": "مکمل پتہ",
-      "addressPlaceholder": "علاقہ، شہر، ملک",
+      "addTitle": "نیا پتہ شامل کریں",
+      "editTitle": "پتہ میں ترمیم کریں",
       "editAddress": "{name} میں ترمیم کریں",
       "empty": "ابھی تک ترسیل کا کوئی پتہ نہیں",
       "defaultLabel": "پتہ {number}",
       "default": "ڈیفالٹ پتہ",
-      "setDefault": "ڈیفالٹ پتہ بنائیں"
+      "setDefault": "ڈیفالٹ پتہ بنائیں",
+      "submitAdd": "شامل کریں"
     },
     "validation": {
       "required": "یہ خانہ لازمی ہے",
@@ -94,6 +89,11 @@
       "submitAdd": "شامل کریں",
       "empty": "ابھی تک کوئی بینک اکاؤنٹ نہیں",
       "saved": "درخواست بھیج دی گئی"
+    },
+    "review": {
+      "title": "آپ کی نئی معلومات بھیج دی گئیں",
+      "subtitle": "انتظامیہ ان کا جائزہ لے گی",
+      "ok": "ٹھیک ہے"
     }
   },
   "wallet": {

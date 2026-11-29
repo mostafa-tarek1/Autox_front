@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import EditIcon from '@/assets/icons/pencil-edit-02--solid-rounded.svg'
 import LocationIcon from '@/assets/icons/location-04--stroke-rounded.svg'
 import AccountCard from '@/components/account/AccountCard.vue'
-import AddressForm from '@/components/account/AddressForm.vue'
+import AddressForm, { type AddressFormValues } from '@/components/account/AddressForm.vue'
 import DefaultChoice from '@/components/account/DefaultChoice.vue'
 import { useAccountState } from '@/components/account/useAccountState'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -31,8 +31,12 @@ const editedAddress = computed(() =>
   editing.value && editing.value !== 'new' ? editing.value : undefined,
 )
 
-function save(values: Pick<ShippingAddress, 'label' | 'address'>): void {
-  saveAddress(values, editedAddress.value?.id)
+function save(values: AddressFormValues): void {
+  saveAddress(
+    values,
+    editedAddress.value?.id,
+    t('account.addresses.defaultLabel', { number: state.addresses.length + 1 }),
+  )
   editing.value = null
 }
 </script>
@@ -84,18 +88,20 @@ function save(values: Pick<ShippingAddress, 'label' | 'address'>): void {
   </AccountCard>
 
   <BaseModal
-    tone="surface"
-    panel-class="max-w-[582px] px-5 py-14 sm:px-10"
-    title-class="mb-6 text-h2"
-    close-class="top-3 start-2.5"
     v-model:open="isModalOpen"
-    :title="editedAddress ? t('account.addresses.editTitle') : t('account.addresses.addTitle')"
+    labelled-by="address-form-title"
+    panel-class="max-w-[822px] px-5 py-8 sm:px-12"
+    close-class="top-4 end-4"
   >
+    <h2 id="address-form-title" class="mb-[31px] flex items-center gap-2 text-h2 text-ink">
+      <LocationIcon class="size-6 shrink-0 text-secondary" aria-hidden="true" />
+      {{ editedAddress ? t('account.addresses.editTitle') : t('account.addresses.addTitle') }}
+    </h2>
     <AddressForm
       v-if="editing"
       :key="editedAddress?.id ?? 'new'"
       :address="editedAddress"
-      :default-label="t('account.addresses.defaultLabel', { number: state.addresses.length + 1 })"
+      :submit-label="editedAddress ? t('account.edit') : t('account.addresses.submitAdd')"
       @save="save"
     />
   </BaseModal>

@@ -132,7 +132,12 @@
         "terms": "You must accept the terms and conditions",
         "provider": "Choose an installment method"
       },
-      "installmentMethod": "Choose an installment method"
+      "installmentMethod": "Choose an installment method",
+      "summary": {
+        "amount": "Amount:",
+        "fees": "Fees:",
+        "total": "Final amount:"
+      }
     },
     "createPurchaseVoucher": "Create purchase voucher"
   }

@@ -5,6 +5,7 @@ import {
   supplierProducts,
   type CatalogEntry,
   type ExcelImportRow,
+  type ProductOffer,
   type SupplierProduct,
 } from '@/mocks/dashboard-products'
 
@@ -21,7 +22,7 @@ function nextId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${sequence}`
 }
 
-export type ProductDraft = Omit<SupplierProduct, 'id' | 'alternativeIds'>
+export type ProductDraft = Omit<SupplierProduct, 'id' | 'alternativeIds' | 'available' | 'offer'>
 
 export function useSupplierProducts() {
   const all = computed(() => [...products.value, ...alternatives.value])
@@ -31,7 +32,12 @@ export function useSupplierProducts() {
   }
 
   function add(draft: ProductDraft): SupplierProduct {
-    const product: SupplierProduct = { ...draft, id: nextId('sp'), alternativeIds: [] }
+    const product: SupplierProduct = {
+      ...draft,
+      id: nextId('sp'),
+      available: true,
+      alternativeIds: [],
+    }
     products.value.unshift(product)
     return product
   }
@@ -40,6 +46,20 @@ export function useSupplierProducts() {
     const product = products.value.find((entry) => entry.id === id)
     if (product) {
       Object.assign(product, draft)
+    }
+  }
+
+  function setAvailable(id: string, available: boolean): void {
+    const product = find(id)
+    if (product) {
+      product.available = available
+    }
+  }
+
+  function setOffer(id: string, offer: ProductOffer): void {
+    const product = find(id)
+    if (product) {
+      product.offer = offer
     }
   }
 
@@ -54,14 +74,17 @@ export function useSupplierProducts() {
         name: entry.name,
         origin: entry.origin,
         brandId: 'toyota',
+        countryId: 'taiwan',
         price: entry.price,
       })
     }
   }
 
   function addFromExcel(rows: ExcelImportRow[]): void {
-    for (const row of rows) {
-      add({ ...row, brandId: 'toyota' })
+    for (const { invalid, ...row } of rows) {
+      if (!invalid) {
+        add({ ...row, brandId: 'toyota', countryId: 'taiwan' })
+      }
     }
   }
 
@@ -75,7 +98,12 @@ export function useSupplierProducts() {
     if (!owner) {
       return
     }
-    const alternative: SupplierProduct = { ...draft, id: nextId('sp-alt'), alternativeIds: [] }
+    const alternative: SupplierProduct = {
+      ...draft,
+      id: nextId('sp-alt'),
+      available: true,
+      alternativeIds: [],
+    }
     alternatives.value.push(alternative)
     owner.alternativeIds.push(alternative.id)
   }
@@ -85,6 +113,8 @@ export function useSupplierProducts() {
     find,
     add,
     update,
+    setAvailable,
+    setOffer,
     remove,
     addFromCatalog,
     addFromExcel,

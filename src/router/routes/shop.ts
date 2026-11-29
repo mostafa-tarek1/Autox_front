@@ -3,8 +3,9 @@ import type { RouteRecordRaw } from 'vue-router'
 import { DefaultLayout } from '@/router/layouts'
 
 /**
- * Cart and checkout. The cart asks every supplier to confirm availability; confirmed orders are
- * paid later from the orders list ("ادفع الآن") → payment → bank transfer when chosen.
+ * Cart and checkout. Parts in stock go straight to payment; the rest are sent to their suppliers
+ * to confirm availability, and confirmed orders are paid later from the orders list ("ادفع الآن")
+ * → payment → bank transfer when chosen.
  */
 const routes: RouteRecordRaw[] = [
   {

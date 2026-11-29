@@ -24,18 +24,26 @@ function cartItem(id: string, overrides: Partial<CartItem>): CartItem {
     origin: 'original',
     unitPrice: 200,
     quantity: 1,
+    availability: 'inStock',
     ...overrides,
   }
 }
 
 /**
- * Cart from Figma 192:3055: two suppliers, line totals 2,000 / 160 (الشركة رقم 9 → 2,160) and
- * 200 (الشركة رقم 4), 7 pieces in all. Unit prices are derived so the line totals match.
+ * Cart from Figma 192:3055: two suppliers, line totals 2,000 / 160 (الشركة رقم 9 → 2,160, in
+ * stock) and 200 (الشركة رقم 4, needs confirmation), 7 pieces in all. Unit prices are derived so
+ * the line totals match.
  */
 export const initialCartItems: CartItem[] = [
   cartItem('cart-1', { quantity: 3, unitPrice: 2000 / 3 }),
-  cartItem('cart-2', { quantity: 1, unitPrice: 160 }),
-  cartItem('cart-3', { quantity: 3, unitPrice: 200 / 3, supplier: supplierName(4) }),
+  cartItem('cart-2', { quantity: 1, unitPrice: 160, title: partNames.rearRightLamp }),
+  cartItem('cart-3', {
+    quantity: 3,
+    unitPrice: 200 / 3,
+    supplier: supplierName(4),
+    title: partNames.toyotaFrontRightLamp,
+    availability: 'needsConfirmation',
+  }),
 ]
 
 export const VAT_AMOUNT = 100
@@ -50,6 +58,9 @@ export const deliveryCities = [
 
 /** Order being paid from the orders list ("ادفع الآن"), values from Figma 622:9608. */
 export const paymentSummary: PaymentSummary = { count: 9, subtotal: 8900, vat: 100, total: 9000 }
+
+/** Order number shown above the bank transfer details (Figma 675:17401). */
+export const paymentOrderNumber = '#AX-10248'
 
 /** Wallet balance shown in the "الدفع بالمحفظة" dialog (Figma 753:14027). */
 export const walletBalance = 200_000

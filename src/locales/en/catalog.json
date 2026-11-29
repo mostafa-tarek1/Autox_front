@@ -21,7 +21,8 @@
     },
     "badges": {
       "cheapest": "Lowest price",
-      "matchesRequest": "Matches your request"
+      "matchesRequest": "Matches your request",
+      "discounted": "Discounted"
     },
     "sort": {
       "priceAsc": "Lowest price",
@@ -34,5 +35,17 @@
       "hide": "Hide alternative parts",
       "for": "Alternatives for {part}"
     }
+  },
+  "offers": {
+    "heroTitle": "Don't miss the savings. Our offers stand out!",
+    "heroSubtitle": "Special offers and discounts on spare parts. Browse now",
+    "title": "Spare parts on offer",
+    "count": "{count} parts on offer",
+    "searchPlaceholder": "Search for a part in the offers",
+    "empty": "No matching parts in the offers"
+  },
+  "unavailable": {
+    "message": "This product is currently unavailable",
+    "suggestions": "Other suggestions"
   }
 }

@@ -3,11 +3,12 @@
     "profile": "پروفائل",
     "nav": {
       "label": "سپلائر ڈیش بورڈ مینو",
-      "home": "ہوم",
+      "home": "آرڈرز",
       "products": "اسپیئر پارٹس",
       "quotes": "کوٹیشنز",
       "balance": "بیلنس اور ٹرانزیکشنز",
-      "invoices": "انوائسز"
+      "invoices": "انوائسز",
+      "terms": "شرائط و ضوابط"
     },
     "stats": {
       "label": "اکاؤنٹ کا خلاصہ",
@@ -34,7 +35,6 @@
       },
       "columns": {
         "number": "نمبر",
-        "customer": "کسٹمر",
         "date": "آفر کی تاریخ",
         "offer": "پیش کردہ آفر",
         "status": "حیثیت",
@@ -59,7 +59,9 @@
         "name": "نام",
         "phone": "موبائل نمبر",
         "address": "پتہ",
-        "pieces": "{count} پارٹس"
+        "pieces": "{count} پارٹس",
+        "requestTitle": "کوٹیشن کی درخواست",
+        "addOffer": "کوٹیشن شامل کریں"
       },
       "offer": {
         "requestDate": "درخواست کی تاریخ:",
@@ -73,7 +75,6 @@
         "declinedTitle": "کسٹمر کو تعداد دستیاب نہ ہونے سے آگاہ کر دیا گیا",
         "backToQuotes": "کوٹیشنز پر واپس جائیں",
         "notFound": "کوٹیشن کی درخواست موجود نہیں ہے",
-        "home": "ہوم پیج",
         "items": "مطلوبہ پارٹس"
       }
     },
@@ -132,7 +133,11 @@
           "customer": "کسٹمر",
           "date": "تاریخ",
           "actions": "کارروائیاں"
-        }
+        },
+        "orderNumber": "آرڈر نمبر:",
+        "downloadInvoice": "انوائس ڈاؤن لوڈ کریں",
+        "preview": "انوائس کا جائزہ",
+        "notFound": "انوائس نہیں ملی"
       },
       "withdraw": {
         "title": "رقم نکلوانے کی درخواست",
@@ -155,7 +160,9 @@
           "bankRequired": "بینک منتخب کریں",
           "beneficiaryRequired": "وصول کنندہ کا نام درج کریں",
           "ibanInvalid": "IBAN نمبر درست نہیں ہے (SA کے بعد 22 ہندسے)"
-        }
+        },
+        "accountSent": "اکاؤنٹ کی تفصیلات بھیج دی گئیں",
+        "accountSentHint": "انتظامیہ پہلے اس کا جائزہ لے گی"
       }
     },
     "home": {
@@ -169,7 +176,6 @@
       },
       "columns": {
         "number": "آرڈر نمبر",
-        "customer": "کسٹمر",
         "date": "آرڈر کی تاریخ",
         "total": "آرڈر کی کل رقم",
         "status": "حیثیت",
@@ -242,12 +248,11 @@
       },
       "back": "واپس",
       "add": "شامل کریں",
-      "save": "محفوظ کریں",
       "newTitle": "نیا پارٹ شامل کریں",
-      "editTitle": "پارٹ میں ترمیم کریں",
+      "editTitle": "پارٹ کی تفصیلات میں ترمیم کریں",
       "newAlternativeTitle": "نیا متبادل شامل کریں",
       "addedSuccess": "کامیابی سے شامل کر دیا گیا",
-      "savedSuccess": "کامیابی سے محفوظ کر دیا گیا",
+      "savedSuccess": "کامیابی سے ترمیم ہو گئی",
       "catalogSearch": "کیٹلاگ میں تلاش کریں",
       "catalogPlaceholder": "پارٹ نمبر یا نام سے تلاش کریں",
       "selectedCount": "{count} پارٹس منتخب کیے گئے",
@@ -272,12 +277,58 @@
         "brand": "براہ کرم گاڑی کا برانڈ منتخب کریں",
         "price": "براہ کرم درست قیمت درج کریں",
         "selectOne": "براہ کرم کم از کم ایک پارٹ منتخب کریں",
-        "prices": "براہ کرم ہر منتخب پارٹ کی قیمت درج کریں"
+        "prices": "براہ کرم ہر منتخب پارٹ کی قیمت درج کریں",
+        "country": "ملک ساخت منتخب کریں"
+      },
+      "country": "ملک ساخت",
+      "priceBeforeTax": "VAT سے پہلے پارٹ کی قیمت",
+      "notInCatalog": "یہ پروڈکٹ کیٹلاگ میں موجود نہیں",
+      "notInCatalogHint": "انتظامیہ پہلے اس پارٹ کا جائزہ لے گی",
+      "downloadTemplate": "پروڈکٹس کے لیے Excel ٹیمپلیٹ ڈاؤن لوڈ کریں",
+      "available": "دستیاب",
+      "unavailable": "دستیاب نہیں",
+      "availabilityFor": "{part} کی دستیابی",
+      "addOffer": "آفر شامل کریں",
+      "editPart": "پارٹ {part} میں ترمیم کریں",
+      "excelErrors": "قطار نمبر {rows} میں غلطی ہے",
+      "deleteRow": "قطار {row} ہٹائیں",
+      "offer": {
+        "title": "پارٹ پر آفر شامل کریں",
+        "priceBefore": "پہلے کی قیمت",
+        "priceAfter": "بعد کی قیمت",
+        "startsOn": "شروع ہونے کی تاریخ",
+        "endsOn": "ختم ہونے کی تاریخ",
+        "datePlaceholder": "تاریخ منتخب کریں",
+        "apply": "رعایت لاگو کریں",
+        "applied": "رعایت لاگو ہو گئی",
+        "errors": {
+          "priceAfter": "موجودہ قیمت سے کم قیمت درج کریں",
+          "date": "تاریخ منتخب کریں",
+          "order": "اختتامی تاریخ آغاز کی تاریخ کے بعد ہونی چاہیے"
+        }
       }
+    },
+    "back": "واپس",
+    "pin": {
+      "title": "PIN",
+      "yourPin": "آپ کا PIN",
+      "show": "PIN دکھائیں",
+      "hide": "PIN چھپائیں",
+      "newTitle": "نیا PIN درج کریں",
+      "newLabel": "نیا PIN",
+      "newPlaceholder": "مثلاً: 1234",
+      "invalidFormat": "PIN چار ہندسوں کا ہوتا ہے",
+      "saved": "PIN اپ ڈیٹ ہو گیا",
+      "enterTitle": "داخل ہونے کے لیے اپنا PIN درج کریں",
+      "enter": "داخل ہوں",
+      "wrong": "غلط PIN"
+    },
+    "suspended": {
+      "title": "آپ کا اکاؤنٹ فی الحال معطل ہے، دوبارہ فعال کرنے کے لیے ہم سے رابطہ کریں"
     }
   },
   "pageTitles": {
-    "dashboardHome": "ہوم پیج",
+    "dashboardHome": "آرڈرز",
     "dashboardProducts": "اسپیئر پارٹس",
     "dashboardCatalog": "کیٹلاگ",
     "dashboardProductNew": "اسپیئر پارٹس شامل کریں",
@@ -286,6 +337,10 @@
     "dashboardQuoteOffer": "کوٹیشن شامل کریں",
     "dashboardBalance": "بیلنس اور ٹرانزیکشنز",
     "dashboardInvoices": "انوائسز",
-    "dashboardProfile": "پروفائل"
+    "dashboardProfile": "پروفائل",
+    "dashboardTerms": "شرائط و ضوابط",
+    "dashboardPin": "PIN",
+    "dashboardInvoice": "انوائس",
+    "dashboardSuspended": "اکاؤنٹ معطل"
   }
 }

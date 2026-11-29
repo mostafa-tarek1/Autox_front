@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import WithdrawDrawer from '@/components/dashboard/finance/WithdrawDrawer.vue'
 import { i18n } from '@/plugins/i18n'
@@ -44,7 +44,7 @@ describe('WithdrawDrawer', () => {
     wrapper.unmount()
   })
 
-  it('adds a new account, selects it and sends the request with it', async () => {
+  it('sends a new account for review instead of selecting it', async () => {
     const wrapper = mountDrawer()
     await wrapper.setProps({ open: true })
     await flushPromises()
@@ -61,15 +61,34 @@ describe('WithdrawDrawer', () => {
     button('اضافة').click()
     await flushPromises()
 
-    const radios = [...dialog().querySelectorAll('input[type="radio"]')] as HTMLInputElement[]
-    expect(radios).toHaveLength(accountsBefore + 1)
-    expect(radios.at(-1)!.checked).toBe(true)
+    expect(dialog().textContent).toContain('تم ارسال بيانات الحساب')
+    ;(dialog().querySelector('button') as HTMLButtonElement).click()
+    await flushPromises()
+    expect(dialog().querySelectorAll('input[type="radio"]')).toHaveLength(accountsBefore)
+    wrapper.unmount()
+  })
+
+  it('asks for the OTP before sending the request', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountDrawer()
+    await wrapper.setProps({ open: true })
+    await flushPromises()
 
     await type(dialog().querySelector('input[inputmode="decimal"]')!, '100')
     button('ارسال الطلب').click()
     await flushPromises()
+    expect(wrapper.emitted('submitted')).toBeUndefined()
+
+    const otp = [...document.querySelectorAll('[role="dialog"]')].at(-1) as HTMLElement
+    for (const box of otp.querySelectorAll('input')) {
+      await type(box as HTMLInputElement, '5')
+    }
+    ;(otp.querySelector('button[type="submit"]') as HTMLButtonElement).click()
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
 
     expect(wrapper.emitted('submitted')?.[0]?.[0]).toMatchObject({ amount: 100 })
     wrapper.unmount()
+    vi.useRealTimers()
   })
 })

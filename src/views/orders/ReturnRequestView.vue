@@ -38,13 +38,17 @@ const hasSelection = computed(() => Object.values(selection).some((entry) => ent
 const reasonError = computed(() =>
   submitted.value && !reason.value ? t('returns.form.reasonRequired') : '',
 )
+/** Photos are required ("يرجي ارفاق صور الطلب (اجباري)", Figma 753:12283). */
+const photoError = computed(() =>
+  submitted.value && !photo.value ? t('returns.form.photoRequired') : '',
+)
 const itemsError = computed(() =>
   submitted.value && !hasSelection.value ? t('returns.form.itemsRequired') : '',
 )
 
 async function submit(): Promise<void> {
   submitted.value = true
-  if (!reason.value || !hasSelection.value) {
+  if (!reason.value || !photo.value || !hasSelection.value) {
     return
   }
   isSubmitting.value = true
@@ -86,6 +90,7 @@ async function submit(): Promise<void> {
         <FileDropzone
           v-model="photo"
           :label="t('returns.form.photos')"
+          :error="photoError"
           accept=".png,.jpg,.jpeg,.pdf"
         />
         <TextField

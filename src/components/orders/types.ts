@@ -7,6 +7,10 @@ export type OrderStatus =
   | 'quantityUnavailable'
   | 'awaitingPayment'
   | 'awaitingPaymentConfirmation'
+  /** The bank-transfer receipt was rejected; the buyer pays again. */
+  | 'paymentRejected'
+  /** The transfer was less than the order total; the buyer pays again. */
+  | 'paymentIncomplete'
   | 'preparing'
   | 'shipping'
   | 'delivered'
@@ -64,6 +68,8 @@ export interface SellerOrder {
   seller: LocalizedText
   status: OrderStatus
   total: number
+  /** `awaitingPayment`: time the confirmed stock is held until ("موعد الدفع ينتهي في"). */
+  paymentDeadline?: string
   items: OrderItem[]
 }
 

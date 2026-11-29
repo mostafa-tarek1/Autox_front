@@ -3,11 +3,12 @@
     "profile": "Profile",
     "nav": {
       "label": "Supplier dashboard menu",
-      "home": "Home",
+      "home": "Orders",
       "products": "Spare parts",
       "quotes": "Quotations",
       "balance": "Balance & transactions",
-      "invoices": "Invoices"
+      "invoices": "Invoices",
+      "terms": "Terms and conditions"
     },
     "stats": {
       "label": "Account summary",
@@ -34,7 +35,6 @@
       },
       "columns": {
         "number": "No.",
-        "customer": "Customer",
         "date": "Offer date",
         "offer": "Offered price",
         "status": "Status",
@@ -59,7 +59,9 @@
         "name": "Name",
         "phone": "Mobile number",
         "address": "Address",
-        "pieces": "{count} pcs"
+        "pieces": "{count} pcs",
+        "requestTitle": "Quotation request",
+        "addOffer": "Add a quotation"
       },
       "offer": {
         "requestDate": "Request date:",
@@ -73,7 +75,6 @@
         "declinedTitle": "The customer was told the quantity isn't available",
         "backToQuotes": "Back to quotations",
         "notFound": "Quotation request not found",
-        "home": "Home",
         "items": "Requested parts"
       }
     },
@@ -132,7 +133,11 @@
           "customer": "Customer",
           "date": "Date",
           "actions": "Actions"
-        }
+        },
+        "orderNumber": "Order no.:",
+        "downloadInvoice": "Download invoice",
+        "preview": "Invoice preview",
+        "notFound": "Invoice not found"
       },
       "withdraw": {
         "title": "Withdrawal request",
@@ -155,7 +160,9 @@
           "bankRequired": "Choose a bank",
           "beneficiaryRequired": "Enter the beneficiary name",
           "ibanInvalid": "Invalid IBAN (SA followed by 22 digits)"
-        }
+        },
+        "accountSent": "Account details sent",
+        "accountSentHint": "The admin will review it first"
       }
     },
     "home": {
@@ -169,7 +176,6 @@
       },
       "columns": {
         "number": "Order no.",
-        "customer": "Customer",
         "date": "Order date",
         "total": "Order total",
         "status": "Status",
@@ -242,12 +248,11 @@
       },
       "back": "Back",
       "add": "Add",
-      "save": "Save",
       "newTitle": "Add a new part",
-      "editTitle": "Edit part",
+      "editTitle": "Edit part details",
       "newAlternativeTitle": "Add a new alternative",
       "addedSuccess": "Added successfully",
-      "savedSuccess": "Saved successfully",
+      "savedSuccess": "Updated successfully",
       "catalogSearch": "Search the catalog",
       "catalogPlaceholder": "Search by part number or name",
       "selectedCount": "{count} parts selected",
@@ -272,12 +277,58 @@
         "brand": "Choose the car brand",
         "price": "Enter a valid price",
         "selectOne": "Select at least one part",
-        "prices": "Enter a price for every selected part"
+        "prices": "Enter a price for every selected part",
+        "country": "Choose the country of origin"
+      },
+      "country": "Country of origin",
+      "priceBeforeTax": "Part price before VAT",
+      "notInCatalog": "This product is not in the catalog",
+      "notInCatalogHint": "The admin will review the part first",
+      "downloadTemplate": "Download the Excel template for your products",
+      "available": "Available",
+      "unavailable": "Unavailable",
+      "availabilityFor": "Availability of {part}",
+      "addOffer": "Add offer",
+      "editPart": "Edit part {part}",
+      "excelErrors": "Rows {rows} have errors",
+      "deleteRow": "Remove row {row}",
+      "offer": {
+        "title": "Add an offer on the part",
+        "priceBefore": "Price before",
+        "priceAfter": "Price after",
+        "startsOn": "Starts on",
+        "endsOn": "Ends on",
+        "datePlaceholder": "Choose a date",
+        "apply": "Apply discount",
+        "applied": "Discount applied",
+        "errors": {
+          "priceAfter": "Enter a price below the current one",
+          "date": "Choose a date",
+          "order": "The end date must be after the start date"
+        }
       }
+    },
+    "back": "Back",
+    "pin": {
+      "title": "PIN",
+      "yourPin": "Your PIN",
+      "show": "Show PIN",
+      "hide": "Hide PIN",
+      "newTitle": "Enter a new PIN",
+      "newLabel": "New PIN",
+      "newPlaceholder": "e.g. 1234",
+      "invalidFormat": "The PIN is 4 digits",
+      "saved": "PIN updated",
+      "enterTitle": "Enter your PIN to sign in",
+      "enter": "Enter",
+      "wrong": "Incorrect PIN"
+    },
+    "suspended": {
+      "title": "Your account is suspended. Contact us to reactivate it"
     }
   },
   "pageTitles": {
-    "dashboardHome": "Home",
+    "dashboardHome": "Orders",
     "dashboardProducts": "Spare parts",
     "dashboardCatalog": "Catalog",
     "dashboardProductNew": "Add spare parts",
@@ -286,6 +337,10 @@
     "dashboardQuoteOffer": "Add a quotation",
     "dashboardBalance": "Balance & transactions",
     "dashboardInvoices": "Invoices",
-    "dashboardProfile": "Profile"
+    "dashboardProfile": "Profile",
+    "dashboardTerms": "Terms and conditions",
+    "dashboardPin": "PIN",
+    "dashboardInvoice": "Invoice",
+    "dashboardSuspended": "Account suspended"
   }
 }

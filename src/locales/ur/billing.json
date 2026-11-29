@@ -132,7 +132,12 @@
         "terms": "شرائط و ضوابط سے اتفاق کرنا ضروری ہے",
         "provider": "اقساط کا طریقہ منتخب کریں"
       },
-      "installmentMethod": "اقساط کا طریقہ منتخب کریں"
+      "installmentMethod": "اقساط کا طریقہ منتخب کریں",
+      "summary": {
+        "amount": "رقم:",
+        "fees": "فیس:",
+        "total": "حتمی رقم:"
+      }
     },
     "createPurchaseVoucher": "خریداری واؤچر بنائیں"
   }

@@ -42,21 +42,21 @@ function submit(): void {
         autocomplete="name"
       />
       <TextField
-        v-model="values.phone"
-        :label="t('account.personal.phone')"
-        :icon="PhoneIcon"
-        :error="errors.phone"
-        autocomplete="tel-national"
-        dir="ltr"
-        class="rtl:text-right"
-      />
-      <TextField
         v-model="values.email"
         type="email"
         :label="t('account.personal.email')"
         :icon="MailIcon"
         :error="errors.email"
         autocomplete="email"
+        dir="ltr"
+        class="rtl:text-right"
+      />
+      <TextField
+        v-model="values.phone"
+        :label="t('account.personal.phone')"
+        :icon="PhoneIcon"
+        :error="errors.phone"
+        autocomplete="tel-national"
         dir="ltr"
         class="rtl:text-right"
       />

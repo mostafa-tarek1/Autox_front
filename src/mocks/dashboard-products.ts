@@ -12,9 +12,23 @@ export interface SupplierProduct {
   name: LocalizedText
   origin: PartOrigin
   brandId: string
+  /** "بلد الصنع" (Figma 884:15299, added Nov 2026). */
+  countryId: string
+  /** Price before VAT ("سعر القطعة قبل الضريبة"). */
   price: number
+  /** The "متوفر / غير متوفر" switch in the parts table. */
+  available: boolean
+  /** Discount set from "اضافة عرض" (Figma "Add offer" 1167:15924). */
+  offer?: ProductOffer
   /** Ids of other products offered as alternatives to this one. */
   alternativeIds: string[]
+}
+
+export interface ProductOffer {
+  priceAfter: number
+  /** ISO dates (yyyy-mm-dd). */
+  startsOn: string
+  endsOn: string
 }
 
 export interface CatalogEntry {
@@ -29,6 +43,8 @@ export interface ExcelImportRow {
   name: LocalizedText
   origin: PartOrigin
   price: number
+  /** The row could not be read; it is listed in "يوجد خطأ في الصفوف رقم" and not imported. */
+  invalid?: boolean
 }
 
 const partName = partNames.isuzuFender
@@ -40,7 +56,9 @@ export const supplierProducts: SupplierProduct[] = Array.from({ length: 10 }, (_
   name: partName,
   origin: 'original',
   brandId: 'toyota',
+  countryId: 'taiwan',
   price: 100,
+  available: index !== 4,
   alternativeIds: index === 0 ? ['sp-alt-1'] : [],
 }))
 
@@ -52,7 +70,9 @@ export const alternativeProducts: SupplierProduct[] = [
     name: partName,
     origin: 'chinese',
     brandId: 'toyota',
+    countryId: 'china',
     price: 80,
+    available: true,
     alternativeIds: [],
   },
 ]
@@ -64,12 +84,16 @@ export const catalogEntries: CatalogEntry[] = Array.from({ length: 7 }, (_, inde
   origin: 'original',
 }))
 
-/** Rows read from an uploaded Excel file ("قمت بإضافة 200 قطعة"); one page of ten is shown. */
-export const excelImportRows: ExcelImportRow[] = Array.from({ length: 200 }, () => ({
+/**
+ * Rows read from an uploaded Excel file ("قمت بإضافة 200 قطعة"); one page of ten is shown. Rows 2
+ * and 5 have errors, as in Figma 976:9925.
+ */
+export const excelImportRows: ExcelImportRow[] = Array.from({ length: 200 }, (_, index) => ({
   partNumber,
   name: partName,
   origin: 'original',
   price: 100,
+  invalid: index === 1 || index === 4,
 }))
 
 export const productOrigins: PartOrigin[] = [
@@ -78,6 +102,17 @@ export const productOrigins: PartOrigin[] = [
   'japanese',
   'chinese',
   'taiwanese',
+]
+
+/** "بلد الصنع" options (Figma 884:15299). */
+export const productCountries: Array<{ id: string; name: LocalizedText }> = [
+  { id: 'taiwan', name: { ar: 'تايوان', en: 'Taiwan', ur: 'تائیوان' } },
+  { id: 'china', name: { ar: 'الصين', en: 'China', ur: 'چین' } },
+  { id: 'japan', name: { ar: 'اليابان', en: 'Japan', ur: 'جاپان' } },
+  { id: 'korea', name: { ar: 'كوريا', en: 'Korea', ur: 'کوریا' } },
+  { id: 'germany', name: { ar: 'ألمانيا', en: 'Germany', ur: 'جرمنی' } },
+  { id: 'usa', name: { ar: 'الولايات المتحدة', en: 'United States', ur: 'امریکہ' } },
+  { id: 'saudi', name: { ar: 'السعودية', en: 'Saudi Arabia', ur: 'سعودی عرب' } },
 ]
 
 export const productBrands: Array<{ id: BrandId; name: LocalizedText }> = [

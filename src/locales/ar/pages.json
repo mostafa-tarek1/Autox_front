@@ -1,1 +1,7 @@
-{ "pageTitles": { "home": "الرئيسية", "notFound": "الصفحة غير موجودة" } }
+{
+  "pageTitles": {
+    "home": "الرئيسية",
+    "notFound": "الصفحة غير موجودة",
+    "offers": "العروض"
+  }
+}

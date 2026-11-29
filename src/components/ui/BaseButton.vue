@@ -11,6 +11,8 @@ const props = withDefaults(
     size?: ButtonSize
     type?: 'button' | 'submit' | 'reset'
     to?: RouteLocationRaw
+    /** Plain link (a file to download, an external page) styled as a button. */
+    href?: string
     disabled?: boolean
     loading?: boolean
     block?: boolean
@@ -50,6 +52,10 @@ const classes = computed(() => [
     <slot name="icon" />
     <slot />
   </RouterLink>
+  <a v-else-if="href" :href="href" :class="classes">
+    <slot name="icon" />
+    <slot />
+  </a>
   <button
     v-else
     :type="type"

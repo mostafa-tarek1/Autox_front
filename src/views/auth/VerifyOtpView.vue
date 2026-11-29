@@ -7,7 +7,7 @@ import AuthCard from '@/components/auth/AuthCard.vue'
 import AuthHeading from '@/components/auth/AuthHeading.vue'
 import OtpInput from '@/components/auth/OtpInput.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { verifyOtp, type AuthFlow } from '@/mocks/auth'
+import { accountStatus, verifyOtp, type AuthFlow } from '@/mocks/auth'
 
 const OTP_LENGTH = 4
 
@@ -48,10 +48,22 @@ async function submit(): Promise<void> {
       error.value = t('auth.errors.otp')
       return
     }
-    await router.replace(flow === 'register' ? { name: 'pending-approval' } : { name: 'home' })
+    await router.replace(nextRoute(phone))
   } finally {
     isSubmitting.value = false
   }
+}
+
+/** After the code: new accounts wait for approval; rejected or suspended ones get their screen. */
+function nextRoute(verifiedPhone: string): { name: string } {
+  if (flow === 'register') {
+    return { name: 'pending-approval' }
+  }
+  const status = accountStatus(verifiedPhone)
+  if (status === 'rejected') {
+    return { name: 'account-rejected' }
+  }
+  return status === 'suspended' ? { name: 'account-suspended' } : { name: 'home' }
 }
 
 function onCodeChange(): void {
