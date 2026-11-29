@@ -57,7 +57,12 @@ function updateQuantity(product: Product, next: number): void {
       width="2172"
       height="724"
       fetchpriority="high"
-      class="absolute inset-0 size-full object-cover object-[22%_center] lg:object-center"
+      class="absolute inset-0 size-full object-cover object-left lg:object-center ltr:-scale-x-100"
+    />
+    <!-- Below lg the title would sit on the parts: a gradient from the text side keeps it legible. -->
+    <div
+      class="absolute inset-0 from-primary-deep from-35% via-primary-deep/80 to-primary-deep/10 lg:hidden ltr:bg-linear-to-r rtl:bg-linear-to-l"
+      aria-hidden="true"
     />
     <div
       class="page-container relative flex min-h-[260px] items-center py-10 sm:min-h-[340px] lg:h-[431px] lg:items-start lg:py-0 lg:pt-[126px]"
