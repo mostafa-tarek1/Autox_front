@@ -2,7 +2,7 @@
 import { useI18n } from 'vue-i18n'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
-import ArrowIcon from '@/assets/icons/arrow-right-02--stroke-rounded.svg'
+import ArrowIcon from '@/assets/icons/arrow-right-02--stroke-standard.svg'
 import AppLogo from '@/components/ui/AppLogo.vue'
 
 /**

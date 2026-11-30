@@ -58,7 +58,7 @@ function save(): void {
         </span>
         <button
           type="button"
-          class="text-secondary transition-colors hover:text-primary"
+          class="text-primary transition-opacity hover:opacity-70"
           :aria-label="isVisible ? t('dashboard.pin.hide') : t('dashboard.pin.show')"
           :aria-pressed="isVisible"
           @click="isVisible = !isVisible"

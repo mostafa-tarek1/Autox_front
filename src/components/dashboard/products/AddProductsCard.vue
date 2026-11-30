@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import AddIcon from '@/assets/icons/add-01--stroke-standard.svg'
 import FileDownloadIcon from '@/assets/icons/file-download--stroke-rounded.svg'
 import SearchListIcon from '@/assets/icons/search-list-02--stroke-standard.svg'
-import XlsIcon from '@/assets/icons/xls-02--stroke-rounded.svg'
+import XlsIcon from '@/assets/icons/xls-02--stroke-standard.svg'
 import templateUrl from '@/assets/templates/products-template.csv?url'
 import BaseButton from '@/components/ui/BaseButton.vue'
 
