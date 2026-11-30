@@ -12,17 +12,20 @@
     "results": "Search results",
     "resultsCount": "{count} parts",
     "quantityFor": "Quantity for part {part}",
-    "origins": {
-      "original": "Original",
-      "korean": "Korean",
-      "japanese": "Japanese",
-      "chinese": "Chinese",
-      "taiwanese": "Taiwanese"
-    },
     "badges": {
       "cheapest": "Lowest price",
       "matchesRequest": "Matches your request",
       "discounted": "Discounted"
+    },
+    "partTypes": {
+      "original": "Original",
+      "aftermarket": "Aftermarket"
+    },
+    "countryOfOrigin": "Country of origin",
+    "supplierLabel": "Supplier {position}",
+    "filter": {
+      "partTypes": "Type",
+      "countries": "Country of origin"
     },
     "sort": {
       "priceAsc": "Lowest price",
@@ -41,6 +44,7 @@
     "heroSubtitle": "Special offers and discounts on spare parts. Browse now",
     "title": "Spare parts on offer",
     "count": "{count} parts on offer",
+    "priceBefore": "Price before the discount",
     "searchPlaceholder": "Search for a part in the offers",
     "empty": "No matching parts in the offers"
   },

@@ -1,36 +1,29 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 
+import AddIcon from '@/assets/icons/add-01--stroke-standard.svg'
 import TickIcon from '@/assets/icons/tick-02--solid-standard.svg'
+import BankAccountPicker from '@/components/account/BankAccountPicker.vue'
 import StepCard from '@/components/account/StepCard.vue'
-import { useAccountState } from '@/components/account/useAccountState'
+import { approvedBankAccounts, useAccountState } from '@/components/account/useAccountState'
 import { useFormValidation } from '@/components/account/useFormValidation'
-import {
-  formatIban,
-  minLength,
-  normalizeIban,
-  required,
-  saudiIban,
-  type Validator,
-} from '@/components/account/validators'
-import SelectField from '@/components/form/SelectField.vue'
+import { required, type Validator } from '@/components/account/validators'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import OtpDialog from '@/components/ui/OtpDialog.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
-import { saudiBanks } from '@/mocks/account'
 
+/**
+ * Trader withdrawal: the amount, then one of the trader's approved bank accounts (the default one
+ * preselected). New accounts are added from "الحسابات البنكية" and wait for the admin's approval.
+ */
 const { t } = useI18n()
-const localized = useLocalizedText()
 const router = useRouter()
 const { state } = useAccountState()
 
-const bankOptions = computed(() =>
-  saudiBanks.map((bank) => ({ value: bank.id, label: localized(bank.name) })),
-)
+const approvedAccounts = computed(() => approvedBankAccounts(state.bankAccounts))
 
 /** A positive amount that the withdrawable balance can cover. */
 const withdrawableAmount: Validator = (value) => {
@@ -44,15 +37,13 @@ const withdrawableAmount: Validator = (value) => {
 const { values, errors, check } = useFormValidation(
   {
     amount: '',
-    bankId: '',
-    beneficiary: '',
-    iban: '',
+    bankAccountId:
+      (approvedAccounts.value.find((account) => account.isDefault) ?? approvedAccounts.value[0])
+        ?.id ?? '',
   },
   {
     amount: [required, withdrawableAmount],
-    bankId: [required],
-    beneficiary: [required, minLength(3)],
-    iban: [required, saudiIban],
+    bankAccountId: [required],
   },
 )
 
@@ -65,10 +56,6 @@ function onAmountInput(value: string): void {
   const cleaned = value.replace(/[^\d.]/g, '')
   const [whole = '', ...decimals] = cleaned.split('.')
   values.amount = decimals.length ? `${whole}.${decimals.join('').slice(0, 2)}` : whole
-}
-
-function onIbanInput(value: string): void {
-  values.iban = formatIban(normalizeIban(value).slice(0, 24))
 }
 
 /** A withdrawal is confirmed with the OTP sent to the mobile number (Figma 1298:13542). */
@@ -120,34 +107,21 @@ watch(isDone, (open, wasOpen) => {
       </StepCard>
 
       <StepCard :step="2" :title="t('wallet.withdrawForm.bankStep')">
-        <div class="flex flex-col gap-[31px]">
-          <SelectField
-            :model-value="values.bankId || null"
-            :options="bankOptions"
-            :label="t('account.bank.bankName')"
-            :placeholder="t('form.choose')"
-            :error="errors.bankId"
-            @update:model-value="values.bankId = $event ?? ''"
+        <div class="flex flex-col gap-4 sm:px-4">
+          <BankAccountPicker
+            :model-value="values.bankAccountId || null"
+            :accounts="approvedAccounts"
+            :legend="t('wallet.withdrawForm.chooseAccount')"
+            :error="errors.bankAccountId"
+            @update:model-value="values.bankAccountId = $event ?? ''"
           />
-          <TextField
-            v-model="values.beneficiary"
-            :label="t('account.bank.beneficiary')"
-            :placeholder="t('account.bank.beneficiaryPlaceholder')"
-            :error="errors.beneficiary"
-            autocomplete="name"
-          />
-          <TextField
-            :model-value="values.iban"
-            :label="t('account.bank.iban')"
-            placeholder="SA00 0000 0000 0000 0000 0000"
-            :error="errors.iban"
-            dir="ltr"
-            autocomplete="off"
-            spellcheck="false"
-            class="rtl:text-right placeholder:font-semibold!"
-            sample-placeholder
-            @update:model-value="onIbanInput"
-          />
+          <RouterLink
+            :to="{ name: 'account-bank' }"
+            class="flex items-center gap-1 self-start text-body-sm text-primary transition-opacity hover:opacity-70"
+          >
+            <AddIcon class="size-4" aria-hidden="true" />
+            {{ t('wallet.withdrawForm.addAccount') }}
+          </RouterLink>
         </div>
       </StepCard>
 

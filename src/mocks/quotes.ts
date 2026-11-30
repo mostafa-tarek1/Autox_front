@@ -3,6 +3,7 @@
  */
 import type { LocalizedText } from '@/composables/useLocalizedText'
 import { bankNames, companyNamePlaceholder, partNames, supplierName } from '@/mocks/names'
+import type { PartType } from '@/types/catalog'
 
 export type QuoteStatus = 'offersReceived' | 'awaitingOffers'
 
@@ -10,7 +11,8 @@ export interface QuoteItem {
   id: string
   name: LocalizedText
   partNumber: string
-  origin: 'original' | 'korean' | 'japanese' | 'chinese'
+  type: PartType
+  countryId: string
   quantity: number
 }
 
@@ -33,14 +35,16 @@ const items: QuoteItem[] = [
     id: 'item-1',
     name: partNames.elantraControlArm,
     partNumber: '54500-AA100',
-    origin: 'original',
+    type: 'original',
+    countryId: 'japan',
     quantity: 2,
   },
   {
     id: 'item-2',
     name: partNames.elantraControlArm,
     partNumber: '54500-AA100',
-    origin: 'original',
+    type: 'original',
+    countryId: 'japan',
     quantity: 2,
   },
 ]

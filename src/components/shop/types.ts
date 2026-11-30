@@ -1,9 +1,9 @@
 import type { LocalizedText } from '@/composables/useLocalizedText'
-import type { PartOrigin } from '@/types/catalog'
+import type { PartType } from '@/types/catalog'
 
 /**
- * Whether the supplier holds the part in stock with a known quantity (bought straight away) or has
- * to confirm availability first (Figma cart 192:3055, "متوفر في المخزن" / "يحتاج لتأكيد التوفر").
+ * Whether a cart line is bought straight away (the supplier gave a quantity that covers it) or
+ * goes through the availability request first ("متوفر في المخزن" / "يحتاج لتأكيد التوفر").
  */
 export type CartAvailability = 'inStock' | 'needsConfirmation'
 
@@ -11,36 +11,30 @@ export interface CartItem {
   id: string
   title: LocalizedText
   partNumber: string
-  supplier: LocalizedText
+  /** Opaque key of the supplier: groups the lines, never shown to the trader. */
+  supplierId: string
   brandName: LocalizedText
   brandLogo: string
-  origin: PartOrigin
+  type: PartType
+  countryId: string
   unitPrice: number
   quantity: number
-  availability: CartAvailability
+  /** Quantity the supplier says it holds; `null` when it gave none. */
+  stockQuantity: number | null
 }
 
-/** Cart lines grouped per supplier, as the cart screen shows them (Figma 588:16341). */
+/**
+ * Cart lines grouped per supplier (Figma 588:16341). The trader never sees who the supplier is:
+ * the group is labelled «المورد {position}», in the order suppliers first appear in the cart.
+ */
 export interface CartSupplierGroup {
-  supplier: LocalizedText
-  /** A supplier's stock is all or nothing, so the group shares its lines' availability. */
-  availability: CartAvailability
+  supplierId: string
+  position: number
   total: number
   items: CartItem[]
 }
 
 export type PaymentMethod = 'wallet' | 'card' | 'mada' | 'tabby' | 'tamara' | 'bankTransfer'
-
-/** "عنوان التوصيل" block of the cart (Figma 588:16534). */
-export interface DeliveryAddress {
-  fullName: string
-  phone: string
-  city: string | null
-  district: string
-  street: string
-  building: string
-  details: string
-}
 
 export interface BankAccount {
   bankName: LocalizedText

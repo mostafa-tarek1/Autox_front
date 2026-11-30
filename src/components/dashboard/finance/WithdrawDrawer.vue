@@ -5,8 +5,15 @@ import { useI18n } from 'vue-i18n'
 import AddIcon from '@/assets/icons/add-01--stroke-standard.svg'
 import TickIcon from '@/assets/icons/tick-02--solid-standard.svg'
 import WalletDoneIcon from '@/assets/icons/wallet-done-01--duotone-rounded.svg'
-import { useAccountState } from '@/components/account/useAccountState'
-import { formatIban, required, saudiIban, validate } from '@/components/account/validators'
+import BankAccountPicker from '@/components/account/BankAccountPicker.vue'
+import { approvedBankAccounts, useAccountState } from '@/components/account/useAccountState'
+import {
+  formatIban,
+  normalizeIban,
+  required,
+  saudiIban,
+  validate,
+} from '@/components/account/validators'
 import DashboardDrawer from '@/components/dashboard/shared/DashboardDrawer.vue'
 import SelectField from '@/components/form/SelectField.vue'
 import TextField from '@/components/form/TextField.vue'
@@ -17,9 +24,10 @@ import { useLocalizedText } from '@/composables/useLocalizedText'
 import { saudiBanks } from '@/mocks/account'
 
 /**
- * Supplier withdraw request (Figma "Add Product" set 800:9175): amount + one of the supplier's bank
- * accounts, confirmed with an OTP. The inline "add another account" step (800:9173) sends the new
- * account for the admin's review (variant 3).
+ * Supplier withdraw request (Figma "Add Product" set 800:9175): amount + one of the supplier's
+ * approved bank accounts (the default preselected), confirmed with an OTP. The inline "add another
+ * account" step (800:9173) sends the new account for the admin's review (variant 3); it shows as
+ * «قيد المراجعة» in the profile and becomes selectable once approved.
  */
 const props = defineProps<{ withdrawable: number }>()
 const emit = defineEmits<{ submitted: [payload: { amount: number; bankAccountId: string }] }>()
@@ -27,7 +35,8 @@ const open = defineModel<boolean>('open', { default: false })
 
 const { t } = useI18n()
 const localized = useLocalizedText()
-const { state } = useAccountState()
+const { state, saveBankAccount } = useAccountState()
+const approvedAccounts = computed(() => approvedBankAccounts(state.bankAccounts))
 
 /** `accountSent`: the new account went to the admin for review (Figma 800:9175 variant 3). */
 type Step = 'withdraw' | 'addAccount' | 'accountSent'
@@ -44,15 +53,9 @@ const accountErrors = reactive<{ bankId?: string; beneficiary?: string; iban?: s
 const bankOptions = computed(() =>
   saudiBanks.map((bank) => ({ value: bank.id, label: localized(bank.name) })),
 )
-const bankName = (bankId: string) => {
-  const bank = saudiBanks.find((entry) => entry.id === bankId)
-  return bank ? localized(bank.name) : ''
-}
-
 function defaultAccountId(): string | null {
-  return (
-    (state.bankAccounts.find((account) => account.isDefault) ?? state.bankAccounts[0])?.id ?? null
-  )
+  const accounts = approvedAccounts.value
+  return (accounts.find((account) => account.isDefault) ?? accounts[0])?.id ?? null
 }
 
 /** Every time the drawer opens it starts on the withdraw step with the default account selected. */
@@ -126,7 +129,12 @@ function submitNewAccount(): void {
   ) {
     return
   }
-  // New accounts go to the admin first and only become selectable once approved (API phase).
+  // New accounts go to the admin first and only become selectable once approved.
+  saveBankAccount({
+    bankId: newAccount.bankId,
+    beneficiary: newAccount.beneficiary.trim(),
+    iban: normalizeIban(newAccount.iban),
+  })
   step.value = 'accountSent'
 }
 
@@ -173,48 +181,12 @@ const title = computed(() =>
           @update:model-value="onAmountInput"
         />
 
-        <fieldset class="flex flex-col gap-2" :aria-invalid="errors.account ? true : undefined">
-          <legend class="mb-2 text-body-sm text-muted">
-            {{ t('dashboard.finance.withdraw.account') }}
-          </legend>
-          <label
-            v-for="account in state.bankAccounts"
-            :key="account.id"
-            class="flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-4 py-3 transition-colors hover:border-accent/60"
-            :class="
-              selectedAccountId === account.id
-                ? 'border-accent'
-                : 'border-line hover:border-accent/60'
-            "
-          >
-            <input
-              v-model="selectedAccountId"
-              type="radio"
-              name="withdraw-account"
-              :value="account.id"
-              class="peer sr-only"
-            />
-            <span
-              class="grid size-5 shrink-0 place-items-center rounded-full border bg-surface peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"
-              :class="selectedAccountId === account.id ? 'border-accent' : 'border-line'"
-              aria-hidden="true"
-            >
-              <span
-                v-if="selectedAccountId === account.id"
-                class="size-3.5 rounded-full bg-accent"
-              />
-            </span>
-            <span class="flex min-w-0 flex-col items-start gap-1">
-              <span class="text-body-sm text-ink">{{ bankName(account.bankId) }}</span>
-              <span dir="ltr" class="text-body-sm text-ink tabular-nums">{{
-                formatIban(account.iban)
-              }}</span>
-            </span>
-          </label>
-          <p v-if="errors.account" class="text-caption text-error" role="alert">
-            {{ errors.account }}
-          </p>
-        </fieldset>
+        <BankAccountPicker
+          v-model="selectedAccountId"
+          :accounts="approvedAccounts"
+          :legend="t('dashboard.finance.withdraw.account')"
+          :error="errors.account"
+        />
 
         <BaseButton variant="soft" class="self-start px-4" @click="openAddAccount">
           <template #icon><AddIcon class="size-5" aria-hidden="true" /></template>

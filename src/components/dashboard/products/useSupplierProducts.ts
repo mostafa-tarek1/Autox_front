@@ -63,27 +63,36 @@ export function useSupplierProducts() {
     }
   }
 
+  /** Ends a running discount now; the supplier can apply it again or remove it. */
+  function stopOffer(id: string): void {
+    const offer = find(id)?.offer
+    if (offer) {
+      offer.stopped = true
+    }
+  }
+
+  function removeOffer(id: string): void {
+    const product = find(id)
+    if (product) {
+      delete product.offer
+    }
+  }
+
   function remove(id: string): void {
     products.value = products.value.filter((product) => product.id !== id)
   }
 
+  /** A catalog part keeps the catalog's type, country and brand; the supplier sets the price. */
   function addFromCatalog(entries: Array<CatalogEntry & { price: number }>): void {
-    for (const entry of entries) {
-      add({
-        partNumber: entry.partNumber,
-        name: entry.name,
-        origin: entry.origin,
-        brandId: 'toyota',
-        countryId: 'taiwan',
-        price: entry.price,
-      })
+    for (const { id: _id, ...entry } of entries) {
+      add({ ...entry, quantity: null })
     }
   }
 
   function addFromExcel(rows: ExcelImportRow[]): void {
-    for (const { invalid, ...row } of rows) {
+    for (const { invalid, partNumber, name, type, brandId, countryId, price, quantity } of rows) {
       if (!invalid) {
-        add({ ...row, brandId: 'toyota', countryId: 'taiwan' })
+        add({ partNumber, name, type, brandId, countryId, price, quantity })
       }
     }
   }
@@ -115,6 +124,8 @@ export function useSupplierProducts() {
     update,
     setAvailable,
     setOffer,
+    stopOffer,
+    removeOffer,
     remove,
     addFromCatalog,
     addFromExcel,

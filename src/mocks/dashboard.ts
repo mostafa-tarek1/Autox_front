@@ -4,6 +4,7 @@
  */
 import type { LocalizedText } from '@/composables/useLocalizedText'
 import { partNames } from '@/mocks/names'
+import type { PartType } from '@/types/catalog'
 
 export interface DashboardStatsData {
   ordersCount: number
@@ -47,7 +48,8 @@ export interface SupplierOrderItem {
   id: string
   title: LocalizedText
   partNumber: string
-  origin: 'original' | 'korean' | 'japanese' | 'chinese' | 'taiwanese'
+  type: PartType
+  countryId: string
   quantity: number
   price: number
 }
@@ -85,7 +87,8 @@ const orderItems: SupplierOrderItem[] = [
     id: 'i-1',
     title: partNames.isuzuFender,
     partNumber: '04465-0K240',
-    origin: 'original',
+    type: 'original',
+    countryId: 'japan',
     quantity: 3,
     price: 2000,
   },
@@ -93,7 +96,8 @@ const orderItems: SupplierOrderItem[] = [
     id: 'i-2',
     title: partNames.isuzuFender,
     partNumber: '04465-0K240',
-    origin: 'original',
+    type: 'original',
+    countryId: 'japan',
     quantity: 3,
     price: 160,
   },
@@ -135,3 +139,15 @@ export const supplierPin = '5644'
 
 /** PIN the mock rejects on the "يرجي ادخال كود PIN للدخول" screen, to preview the error. */
 export const MOCK_INVALID_PIN = '0000'
+
+/**
+ * The supplier terms are versioned: a new version has to be accepted before it applies. The text
+ * is the site's terms until the supplier terms are written.
+ */
+export const supplierTerms = {
+  version: 3,
+  /** ISO date the version was published. */
+  publishedOn: '2026-11-01',
+  /** Version the supplier accepted last, `null` if none yet. */
+  acceptedVersion: 2 as number | null,
+}

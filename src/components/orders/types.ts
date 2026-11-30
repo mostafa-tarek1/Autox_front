@@ -1,5 +1,5 @@
 import type { LocalizedText } from '@/composables/useLocalizedText'
-import type { PartOrigin } from '@/types/catalog'
+import type { PartType } from '@/types/catalog'
 
 /** Order-level and shipment-level states shown as status chips. */
 export type OrderStatus =
@@ -26,7 +26,8 @@ export interface OrderItem {
   id: string
   title: LocalizedText
   partNumber: string
-  origin: PartOrigin
+  type: PartType
+  countryId: string
   brandName: LocalizedText
   brandLogo: string
   quantity: number

@@ -16,10 +16,17 @@ import CopyableValue from './CopyableValue.vue'
 import type { BankAccount } from './types'
 
 /**
- * Bank transfer instructions + confirmation form (Figma 675:17401): the amount to transfer and the
- * order number on top, the bank account, then the transfer details.
+ * Bank transfer instructions + confirmation form (Figma 675:17401): the amount to transfer, the
+ * payment reference the trader writes in the transfer note (the order number only next to it), the
+ * bank account, then the transfer details.
  */
-const props = defineProps<{ account: BankAccount; amount: number; orderNumber?: string }>()
+const props = defineProps<{
+  account: BankAccount
+  amount: number
+  /** 10 characters without look-alikes; it ties the transfer to this payment. */
+  paymentReference: string
+  orderNumber?: string
+}>()
 const emit = defineEmits<{
   submitted: [payload: { reference: string; date: string; receipt: File }]
 }>()
@@ -71,10 +78,32 @@ async function submit(): Promise<void> {
           <span class="text-body-md text-secondary">{{ t('shop.bankTransfer.amount') }}</span>
           <PriceTag :amount="props.amount" size="lg" tone="primary" />
         </span>
-        <OrderMeta v-if="orderNumber" :icon="OrderNumberIcon" :label="t('orders.meta.orderNumber')">
+        <OrderMeta
+          v-if="orderNumber"
+          :icon="OrderNumberIcon"
+          :label="t('orders.meta.orderNumber')"
+          class="text-secondary"
+        >
           <bdi dir="ltr">{{ orderNumber }}</bdi>
         </OrderMeta>
       </div>
+
+      <section
+        class="flex flex-col gap-1 rounded-xl border border-accent bg-accent/10 px-4 pb-4"
+        :aria-label="t('shop.bankTransfer.paymentReference')"
+      >
+        <dl>
+          <CopyableValue
+            :label="t('shop.bankTransfer.paymentReference')"
+            :value="paymentReference"
+            ltr
+            class="[&_dd]:text-h3 [&_dd]:tracking-widest"
+          />
+        </dl>
+        <p id="payment-reference-hint" class="text-body-sm text-secondary">
+          {{ t('shop.bankTransfer.paymentReferenceHint') }}
+        </p>
+      </section>
 
       <h3 class="text-h4 text-ink">{{ t('shop.bankTransfer.accountDetails') }}</h3>
       <div class="flex flex-col gap-8 rounded-xl border border-line bg-white px-6 py-4">

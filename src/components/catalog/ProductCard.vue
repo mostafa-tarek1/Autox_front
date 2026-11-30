@@ -5,8 +5,8 @@ import { useI18n } from 'vue-i18n'
 import ArrowDownIcon from '@/assets/icons/arrow-down-01--stroke-standard.svg'
 import DiscountIcon from '@/assets/icons/discount--solid-rounded.svg'
 import HotPriceIcon from '@/assets/icons/hot-price--solid-rounded.svg'
-import SecurityCheckIcon from '@/assets/icons/security-check--solid-rounded.svg'
 import TickIcon from '@/assets/icons/tick-02--solid-rounded.svg'
+import PartTags from '@/components/catalog/PartTags.vue'
 import BaseChip from '@/components/ui/BaseChip.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
 import QuantityStepper from '@/components/ui/QuantityStepper.vue'
@@ -14,7 +14,8 @@ import { useLocalizedText } from '@/composables/useLocalizedText'
 import type { Product } from '@/types/catalog'
 
 /**
- * Search result card (Figma "product card" 1024:7577).
+ * Search result card (Figma "product card" 1024:7577). The supplier shows as «المورد N» only, and
+ * the part as its type with the country of origin next to it.
  * - `default`: white card; the cheapest offer gets an accent outline and, when the part has
  *   alternatives, the collapsible "القطع البديلة" panel below it.
  * - `alternative`: a card inside that panel (thin border + soft shadow, whole-riyal price).
@@ -37,7 +38,6 @@ const panelId = useId()
 const isExpanded = ref(false)
 
 const isAlternative = computed(() => props.variant === 'alternative')
-const isOriginal = computed(() => props.product.origin === 'original')
 const alternatives = computed(() => (isAlternative.value ? [] : (props.product.alternatives ?? [])))
 
 const cardClass = computed(() => {
@@ -77,19 +77,16 @@ const cardClass = computed(() => {
             <template #icon><TickIcon class="size-3.5" aria-hidden="true" /></template>
             {{ t('catalog.badges.matchesRequest') }}
           </BaseChip>
-          <BaseChip v-if="product.discounted" tone="warning" class="h-6! px-2! py-1!">
+          <BaseChip v-if="product.priceBefore" tone="warning" class="h-6! px-2! py-1!">
             <template #icon><DiscountIcon class="size-3.5" aria-hidden="true" /></template>
             {{ t('catalog.badges.discounted') }}
           </BaseChip>
         </div>
         <p dir="ltr" class="text-body-md text-primary">{{ product.partNumber }}</p>
-        <p class="text-body-md text-muted">{{ localized(product.supplier) }}</p>
-        <BaseChip :tone="isOriginal || isAlternative ? 'primary' : 'neutral'">
-          <template v-if="isOriginal" #icon>
-            <SecurityCheckIcon class="size-4" aria-hidden="true" />
-          </template>
-          {{ t(`catalog.origins.${product.origin}`) }}
-        </BaseChip>
+        <p class="text-body-md text-muted">
+          {{ t('catalog.supplierLabel', { position: product.supplierPosition }) }}
+        </p>
+        <PartTags :type="product.type" :country-id="product.countryId" />
       </div>
 
       <div

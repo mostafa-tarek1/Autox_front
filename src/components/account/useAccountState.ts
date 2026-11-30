@@ -4,18 +4,19 @@ import {
   accountProfile,
   bankAccounts,
   companyInfo,
-  shippingAddresses,
+  traderAddress,
   walletBalances,
   type AccountProfile,
   type BankAccount,
   type CompanyInfo,
-  type ShippingAddress,
+  type TraderAddress,
 } from '@/mocks/account'
 
 interface AccountState {
   profile: AccountProfile
   company: CompanyInfo
-  addresses: ShippingAddress[]
+  /** The trader has one delivery address, or none yet. */
+  address: TraderAddress | null
   bankAccounts: BankAccount[]
   wallet: typeof walletBalances
 }
@@ -29,18 +30,27 @@ export type BankAccountValues = Pick<BankAccount, 'bankId' | 'beneficiary' | 'ib
 const state = reactive<AccountState>({
   profile: structuredClone(accountProfile),
   company: structuredClone(companyInfo),
-  addresses: structuredClone(shippingAddresses),
+  address: structuredClone(traderAddress),
   bankAccounts: structuredClone(bankAccounts),
   wallet: { ...walletBalances },
 })
 
-let nextAddressId = state.addresses.length + 1
 let nextBankAccountId = state.bankAccounts.length + 1
 
-/** Exactly one item of a list is the default; the first one added becomes it. */
-function markDefault<T extends { id: string; isDefault: boolean }>(items: T[], id: string): void {
-  for (const item of items) {
-    item.isDefault = item.id === id
+/** Accounts the admin approved: the only ones a default or a withdrawal can use. */
+export function approvedBankAccounts(accounts: BankAccount[]): BankAccount[] {
+  return accounts.filter((account) => account.status === 'approved')
+}
+
+/** Keeps exactly one default among the approved accounts, falling back to the first of them. */
+function ensureDefault(accounts: BankAccount[]): void {
+  const approved = approvedBankAccounts(accounts)
+  if (approved.some((account) => account.isDefault)) {
+    return
+  }
+  const first = approved[0]
+  if (first) {
+    first.isDefault = true
   }
 }
 
@@ -53,52 +63,39 @@ export function useAccountState() {
     Object.assign(state.company, changes)
   }
 
-  function saveAddress(
-    values: Pick<ShippingAddress, 'address' | 'city' | 'district' | 'street' | 'building'>,
-    id?: string,
-    label = '',
-  ): void {
-    const existing = id ? state.addresses.find((address) => address.id === id) : undefined
-    if (existing) {
-      Object.assign(existing, values)
-      return
-    }
-    state.addresses.push({
-      id: `address-${nextAddressId++}`,
-      label,
-      ...values,
-      isDefault: state.addresses.length === 0,
-    })
+  function saveAddress(address: TraderAddress): void {
+    state.address = { ...address }
   }
 
-  function setDefaultAddress(id: string): void {
-    markDefault(state.addresses, id)
-  }
-
+  /** A new or edited account goes back to the admin's review and cannot stay the default. */
   function saveBankAccount(values: BankAccountValues, id?: string): void {
     const existing = id ? state.bankAccounts.find((account) => account.id === id) : undefined
     if (existing) {
-      Object.assign(existing, values)
-      return
+      Object.assign(existing, values, { status: 'pending', isDefault: false })
+    } else {
+      state.bankAccounts.push({
+        id: `bank-${nextBankAccountId++}`,
+        ...values,
+        status: 'pending',
+        isDefault: false,
+      })
     }
-    state.bankAccounts.push({
-      id: `bank-${nextBankAccountId++}`,
-      ...values,
-      isDefault: state.bankAccounts.length === 0,
-    })
+    ensureDefault(state.bankAccounts)
   }
 
   function removeBankAccount(id: string): void {
-    const removed = state.bankAccounts.find((account) => account.id === id)
     state.bankAccounts = state.bankAccounts.filter((account) => account.id !== id)
-    const first = state.bankAccounts[0]
-    if (removed?.isDefault && first) {
-      first.isDefault = true
-    }
+    ensureDefault(state.bankAccounts)
   }
 
   function setDefaultBankAccount(id: string): void {
-    markDefault(state.bankAccounts, id)
+    const target = state.bankAccounts.find((account) => account.id === id)
+    if (target?.status !== 'approved') {
+      return
+    }
+    for (const account of state.bankAccounts) {
+      account.isDefault = account.id === id
+    }
   }
 
   return {
@@ -106,7 +103,6 @@ export function useAccountState() {
     updateProfile,
     updateCompany,
     saveAddress,
-    setDefaultAddress,
     saveBankAccount,
     removeBankAccount,
     setDefaultBankAccount,

@@ -81,10 +81,11 @@ function submit(): void {
       store.addAlternative(alternativeFor.value, {
         partNumber: entry.partNumber,
         name: entry.name,
-        origin: entry.origin,
-        brandId: 'toyota',
-        countryId: 'taiwan',
+        type: entry.type,
+        brandId: entry.brandId,
+        countryId: entry.countryId,
         price: entry.price,
+        quantity: null,
       })
     }
   } else {

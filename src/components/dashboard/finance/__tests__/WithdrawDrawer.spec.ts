@@ -30,6 +30,17 @@ afterEach(() => {
 })
 
 describe('WithdrawDrawer', () => {
+  it('offers only the approved accounts, with the default one selected', async () => {
+    const wrapper = mountDrawer()
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    const radios = [...dialog().querySelectorAll('input[type="radio"]')] as HTMLInputElement[]
+
+    expect(radios.map((radio) => radio.value)).toEqual(['bank-1', 'bank-2'])
+    expect(radios.find((radio) => radio.checked)?.value).toBe('bank-1')
+    wrapper.unmount()
+  })
+
   it('rejects an amount above the withdrawable balance', async () => {
     const wrapper = mountDrawer()
     await wrapper.setProps({ open: true })

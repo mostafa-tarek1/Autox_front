@@ -7,23 +7,19 @@ import TextField from '@/components/form/TextField.vue'
 import { composeAddressDetails } from '@/components/shop/deliveryAddress'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
-import type { ShippingAddress } from '@/mocks/account'
+import type { TraderAddress } from '@/mocks/account'
 import { deliveryCities } from '@/mocks/shop'
 
 import { useFormValidation } from './useFormValidation'
 import { minLength, required } from './validators'
 
-export type AddressFormValues = Pick<
-  ShippingAddress,
-  'city' | 'district' | 'street' | 'building' | 'address'
->
-
 /**
- * Shipping address fields (Figma "اضافة جديد" 1105:10317 / "تعديل" 1105:10456): city, district,
- * street and building, which also fill "عنوانك بالتفصيل" as in the cart.
+ * The trader's delivery address (Figma "اضافة جديد" 1105:10317 / "تعديل" 1105:10456): city,
+ * district, street and building are fields, and they compose "عنوانك بالتفصيل", which is what is
+ * saved with the city id. Editing a saved address starts from its text.
  */
-const props = defineProps<{ address?: ShippingAddress; submitLabel: string }>()
-const emit = defineEmits<{ save: [values: AddressFormValues] }>()
+const props = defineProps<{ address?: TraderAddress | null; submitLabel: string }>()
+const emit = defineEmits<{ save: [address: TraderAddress] }>()
 const { t } = useI18n()
 const localized = useLocalizedText()
 
@@ -33,10 +29,10 @@ const cityOptions = computed(() =>
 
 const { values, errors, check } = useFormValidation(
   {
-    city: props.address?.city ?? 'riyadh',
-    district: props.address?.district ?? '',
-    street: props.address?.street ?? '',
-    building: props.address?.building ?? '',
+    city: props.address?.cityId ?? '',
+    district: '',
+    street: '',
+    building: '',
     address: props.address?.address ?? '',
   },
   { city: [required], address: [required, minLength(5)] },
@@ -55,20 +51,14 @@ watch(
 
 function submit(): void {
   if (check()) {
-    emit('save', {
-      city: values.city,
-      district: values.district.trim(),
-      street: values.street.trim(),
-      building: values.building.trim(),
-      address: values.address.trim(),
-    })
+    emit('save', { cityId: values.city, address: values.address.trim() })
   }
 }
 </script>
 
 <template>
   <form class="flex flex-col gap-[31px]" novalidate @submit.prevent="submit">
-    <div class="flex flex-col gap-4 py-6">
+    <div class="flex flex-col gap-4">
       <SelectField
         :model-value="values.city || null"
         :options="cityOptions"

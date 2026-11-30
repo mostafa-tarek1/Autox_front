@@ -3,10 +3,9 @@ import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import TickIcon from '@/assets/icons/tick-02--stroke-rounded.svg'
+import PartTags from '@/components/catalog/PartTags.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
 import type { CatalogEntry } from '@/mocks/dashboard-products'
-
-import OriginChip from './OriginChip.vue'
 
 /** Catalog row (910:16685): checkbox card; once selected, a "سعر القطعة" input appears beside it. */
 defineProps<{ entry: CatalogEntry; error?: string }>()
@@ -44,7 +43,7 @@ function onPrice(event: Event): void {
           <span class="text-body-md text-ink">{{ localized(entry.name) }}</span>
           <span class="text-body-md text-primary" dir="ltr">{{ entry.partNumber }}</span>
         </span>
-        <OriginChip :origin="entry.origin" />
+        <PartTags :type="entry.type" :country-id="entry.countryId" />
       </span>
     </label>
 

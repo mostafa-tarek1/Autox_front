@@ -10,10 +10,11 @@ import {
   useSupplierProducts,
   type ProductDraft,
 } from '@/components/dashboard/products/useSupplierProducts'
-import { catalogEntries } from '@/mocks/dashboard-products'
+import { findCatalogEntry } from '@/mocks/dashboard-products'
 
 /**
- * "اضافة قطعة جديدة" (884:15299). Also edits a part (`?id=`, Figma "تعديل" 1262:14485) and adds an
+ * "اضافة قطعة جديدة" (884:15299). Also edits a part (`?id=`, Figma "تعديل" 1262:14485: the price and
+ * the quantity only) and adds an
  * alternative (`?alternativeFor=`). A new part number that is not in the catalog goes to the admin
  * first ("هذا المنتج غير موجود بالكتالوج", Figma 1292:13033).
  */
@@ -40,11 +41,7 @@ const title = computed(() => {
 })
 
 function save(draft: ProductDraft): void {
-  needsReview.value =
-    !editing.value &&
-    !catalogEntries.some(
-      (entry) => entry.partNumber.toLowerCase() === draft.partNumber.toLowerCase(),
-    )
+  needsReview.value = !editing.value && !findCatalogEntry(draft.partNumber)
   if (editing.value) {
     store.update(editing.value.id, draft)
   } else if (alternativeFor.value) {
@@ -63,6 +60,7 @@ function save(draft: ProductDraft): void {
       <ProductForm
         :key="editId ?? 'new'"
         :initial="editing"
+        :edit="Boolean(editing)"
         :submit-label="editing ? t('dashboard.products.edit') : t('dashboard.products.add')"
         @submit="save"
       />

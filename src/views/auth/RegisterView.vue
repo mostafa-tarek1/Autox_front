@@ -14,18 +14,18 @@ import {
   isValidEmail,
   isValidSaudiMobile,
   isValidUnifiedNumber,
+  isValidVatNumber,
 } from '@/components/auth/validation'
 import PhoneField from '@/components/form/PhoneField.vue'
-import SelectField from '@/components/form/SelectField.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
-import { cities, registerTrader } from '@/mocks/auth'
+import { registerTrader, registrationDocuments, type RegistrationDocumentKey } from '@/mocks/auth'
 
-type DocumentKey = 'commercialRegister' | 'taxRegister' | 'nationalAddress'
-
+/**
+ * Trader registration: personal and company details with the VAT number, then the documents the
+ * API asks for, each marked required or optional. No address: the trader adds it later.
+ */
 const { t } = useI18n()
-const localized = useLocalizedText()
 const router = useRouter()
 
 const form = reactive({
@@ -34,27 +34,14 @@ const form = reactive({
   email: '',
   companyName: '',
   unifiedNumber: '',
-  cityId: null as string | null,
-  district: '',
-  street: '',
-  building: '',
+  vatNumber: '',
 })
 
-const cityOptions = computed(() =>
-  cities.map((city) => ({ value: city.id, label: localized(city.name) })),
+const documents = reactive<Partial<Record<RegistrationDocumentKey, File | null>>>({})
+
+const missingDocuments = computed(() =>
+  registrationDocuments.filter((document) => document.required && !documents[document.key]),
 )
-
-const documents = reactive<Record<DocumentKey, File | null>>({
-  commercialRegister: null,
-  taxRegister: null,
-  nationalAddress: null,
-})
-
-/** Order follows the design: commercial register first (start side). */
-const documentKeys: DocumentKey[] = ['commercialRegister', 'taxRegister', 'nationalAddress']
-
-/** The tax registration certificate is optional ("إن وجدت"). */
-const requiredDocuments: DocumentKey[] = ['commercialRegister', 'nationalAddress']
 
 const submitted = ref(false)
 const isSubmitting = ref(false)
@@ -70,8 +57,8 @@ const errors = computed(() => {
     email: isValidEmail(form.email) ? '' : t('auth.errors.email'),
     companyName: form.companyName.trim().length < 2 ? t('auth.errors.companyName') : '',
     unifiedNumber: isValidUnifiedNumber(form.unifiedNumber) ? '' : t('auth.errors.unifiedNumber'),
-    city: form.cityId ? '' : t('auth.errors.city'),
-    documents: requiredDocuments.some((key) => !documents[key]) ? t('auth.errors.documents') : '',
+    vatNumber: isValidVatNumber(form.vatNumber) ? '' : t('auth.errors.vatNumber'),
+    documents: missingDocuments.value.length ? t('auth.errors.documents') : '',
   }
 })
 
@@ -82,9 +69,14 @@ function onRejected(reason: 'size' | 'type'): void {
     reason === 'size' ? t('auth.errors.fileSize', { size: 5 }) : t('auth.errors.fileType')
 }
 
-function onDocumentPicked(key: DocumentKey, file: File | null): void {
+function onDocumentPicked(key: RegistrationDocumentKey, file: File | null): void {
   documents[key] = file
   documentError.value = ''
+}
+
+/** Digits only, at most 15. */
+function onVatInput(value: string): void {
+  form.vatNumber = value.replace(/\D/g, '').slice(0, 15)
 }
 
 async function submit(): Promise<void> {
@@ -92,17 +84,12 @@ async function submit(): Promise<void> {
   if (hasErrors.value || isSubmitting.value) {
     return
   }
-  const { commercialRegister, taxRegister, nationalAddress } = documents
-  if (!commercialRegister || !nationalAddress || !form.cityId) {
-    return
-  }
   isSubmitting.value = true
   try {
-    const { phone } = await registerTrader({
-      ...form,
-      cityId: form.cityId,
-      documents: { commercialRegister, taxRegister, nationalAddress },
-    })
+    const attached = Object.fromEntries(
+      Object.entries(documents).filter((entry): entry is [string, File] => Boolean(entry[1])),
+    )
+    const { phone } = await registerTrader({ ...form, documents: attached })
     await router.push({ name: 'verify-otp', state: { phone, flow: 'register' } })
   } finally {
     isSubmitting.value = false
@@ -168,30 +155,16 @@ async function submit(): Promise<void> {
           :icon="FileIcon"
           :error="errors.unifiedNumber"
         />
-        <SelectField
-          v-model="form.cityId"
-          :options="cityOptions"
-          :label="t('auth.fields.city')"
-          :placeholder="t('auth.placeholders.city')"
-          :error="errors.city"
-        />
         <TextField
-          v-model="form.district"
-          :label="t('auth.fields.district')"
-          :placeholder="t('auth.placeholders.district')"
-          autocomplete="address-level3"
-        />
-        <TextField
-          v-model="form.street"
-          :label="t('auth.fields.street')"
-          :placeholder="t('auth.placeholders.street')"
-          autocomplete="address-line1"
-        />
-        <TextField
-          v-model="form.building"
-          :label="t('auth.fields.building')"
-          :placeholder="t('auth.placeholders.building')"
+          :model-value="form.vatNumber"
+          dir="ltr"
+          class="rtl:text-right"
           inputmode="numeric"
+          :label="t('auth.fields.vatNumber')"
+          :placeholder="t('auth.placeholders.vatNumber')"
+          :icon="FileIcon"
+          :error="errors.vatNumber"
+          @update:model-value="onVatInput"
         />
       </div>
 
@@ -204,14 +177,17 @@ async function submit(): Promise<void> {
         </div>
         <div class="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3">
           <DocumentTile
-            v-for="key in documentKeys"
-            :key="key"
-            :model-value="documents[key]"
-            :label="t(`auth.register.documents.${key}`)"
-            :invalid="
-              Boolean(errors.documents) && requiredDocuments.includes(key) && !documents[key]
+            v-for="document in registrationDocuments"
+            :key="document.key"
+            :model-value="documents[document.key] ?? null"
+            :label="t(`auth.register.documents.${document.key}`)"
+            :requirement="
+              document.required
+                ? t('auth.register.documents.required')
+                : t('auth.register.documents.optional')
             "
-            @update:model-value="onDocumentPicked(key, $event)"
+            :invalid="Boolean(errors.documents) && document.required && !documents[document.key]"
+            @update:model-value="onDocumentPicked(document.key, $event)"
             @rejected="onRejected"
           />
         </div>

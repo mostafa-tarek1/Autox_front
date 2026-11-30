@@ -6,7 +6,14 @@ import CheckIcon from '@/assets/icons/checkmark-circle-01--stroke-rounded.svg'
 import FileUploadIcon from '@/assets/icons/file-upload--twotone-rounded.svg'
 
 const props = withDefaults(
-  defineProps<{ label: string; accept?: string; maxSizeMb?: number; invalid?: boolean }>(),
+  defineProps<{
+    label: string
+    /** «مطلوب» / «اختياري», from the document list the API returns. */
+    requirement?: string
+    accept?: string
+    maxSizeMb?: number
+    invalid?: boolean
+  }>(),
   {
     accept: '.png,.jpg,.jpeg,.pdf',
     maxSizeMb: 5,
@@ -53,6 +60,9 @@ function pick(event: Event): void {
     <span class="w-full truncate font-label text-label leading-5 text-secondary">{{
       file ? file.name : label
     }}</span>
+    <span v-if="requirement && !file" class="text-caption text-secondary/70">{{
+      requirement
+    }}</span>
     <span class="sr-only">{{
       file ? t('auth.register.documents.replace', { name: label }) : ''
     }}</span>
@@ -61,7 +71,7 @@ function pick(event: Event): void {
       type="file"
       class="sr-only"
       :accept="accept"
-      :aria-label="label"
+      :aria-label="requirement ? `${label} (${requirement})` : label"
       :aria-invalid="invalid || undefined"
       @change="pick"
     />

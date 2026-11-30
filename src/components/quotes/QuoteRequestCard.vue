@@ -7,12 +7,14 @@ import { formatDate } from '@/components/billing/formatDate'
 import StatusChip from '@/components/ui/StatusChip.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
+import { usePartTypeLabel } from '@/composables/usePartTypeLabel'
 import type { QuoteRequest } from '@/mocks/quotes'
 
 defineProps<{ request: QuoteRequest }>()
 const emit = defineEmits<{ viewOffers: [request: QuoteRequest]; remove: [request: QuoteRequest] }>()
 const { t } = useI18n()
 const localized = useLocalizedText()
+const partTypeLabel = usePartTypeLabel()
 </script>
 
 <template>
@@ -48,7 +50,8 @@ const localized = useLocalizedText()
         <div class="flex min-w-0 flex-col gap-2">
           <p class="text-body-sm text-ink">{{ localized(item.name) }}</p>
           <p class="text-body-sm text-muted">
-            <bdi dir="ltr">{{ item.partNumber }}</bdi> · {{ t(`catalog.origins.${item.origin}`) }}
+            <bdi dir="ltr">{{ item.partNumber }}</bdi> ·
+            {{ partTypeLabel(item.type, item.countryId) }}
           </p>
         </div>
         <span class="shrink-0 text-body-sm text-muted">{{

@@ -5,12 +5,13 @@ import AddIcon from '@/assets/icons/add-01--stroke-standard.svg'
 import FileDownloadIcon from '@/assets/icons/file-download--stroke-rounded.svg'
 import SearchListIcon from '@/assets/icons/search-list-02--stroke-standard.svg'
 import XlsIcon from '@/assets/icons/xls-02--stroke-standard.svg'
-import templateUrl from '@/assets/templates/products-template.csv?url'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { SUPPLIER_OFFERS_TEMPLATE_URL } from '@/services/endpoints'
 
 /**
  * "اضافة قطع غيار" card (Figma 754:15902): from the catalog, manually or from an Excel file, then
- * a divider and the Excel template to fill before uploading.
+ * a divider and the Excel template to fill before uploading (served by the API, so its columns
+ * always match what the importer reads).
  */
 const emit = defineEmits<{ excel: [] }>()
 const { t } = useI18n()
@@ -40,8 +41,8 @@ const { t } = useI18n()
       <span class="hidden h-[46px] w-px shrink-0 bg-line xl:block" aria-hidden="true" />
       <BaseButton
         variant="soft"
-        :href="templateUrl"
-        download="parts-x-products-template.csv"
+        :href="SUPPLIER_OFFERS_TEMPLATE_URL"
+        download
         class="w-full xl:w-auto xl:px-10!"
       >
         <template #icon><FileDownloadIcon class="size-5" aria-hidden="true" /></template>

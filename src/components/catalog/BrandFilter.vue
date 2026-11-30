@@ -6,10 +6,16 @@ import ArrowDownIcon from '@/assets/icons/arrow-down-01--stroke-standard.svg'
 import SearchIcon from '@/assets/icons/search-01--stroke-standard.svg'
 import { useLocale } from '@/composables/useLocale'
 import { useLocalizedText } from '@/composables/useLocalizedText'
-import type { CarBrand, PartOrigin } from '@/types/catalog'
+import { findOriginCountry } from '@/mocks/catalog'
+import type { CarBrand, CatalogFilter, PartType } from '@/types/catalog'
 
+/**
+ * Sidebar filter of the search results: a car brand, then within it a type ("أصلي / تجاري") and a
+ * country of origin, each optional and combined (`car_brand_id`, `part_type`, `origin_country_id`).
+ * Picking an option again clears it.
+ */
 const props = defineProps<{ brands: CarBrand[] }>()
-const selection = defineModel<{ brandId: string; origin: PartOrigin } | null>({ default: null })
+const selection = defineModel<CatalogFilter | null>({ default: null })
 const { t } = useI18n()
 const { direction } = useLocale()
 const localized = useLocalizedText()
@@ -30,9 +36,37 @@ function toggle(brandId: string): void {
   expandedId.value = expandedId.value === brandId ? null : brandId
 }
 
-function isSelected(brandId: string, origin: PartOrigin): boolean {
-  return selection.value?.brandId === brandId && selection.value.origin === origin
+function current(brandId: string): CatalogFilter {
+  return selection.value?.brandId === brandId
+    ? selection.value
+    : { brandId, partType: null, countryId: null }
 }
+
+function pickType(brandId: string, partType: PartType): void {
+  const filter = current(brandId)
+  selection.value = { ...filter, partType: filter.partType === partType ? null : partType }
+}
+
+function pickCountry(brandId: string, countryId: string): void {
+  const filter = current(brandId)
+  selection.value = { ...filter, countryId: filter.countryId === countryId ? null : countryId }
+}
+
+function isTypeActive(brandId: string, partType: PartType): boolean {
+  return selection.value?.brandId === brandId && selection.value.partType === partType
+}
+
+function isCountryActive(brandId: string, countryId: string): boolean {
+  return selection.value?.brandId === brandId && selection.value.countryId === countryId
+}
+
+function countryName(countryId: string): string {
+  const country = findOriginCountry(countryId)
+  return country ? localized(country.name) : countryId
+}
+
+const option =
+  'flex h-11 w-full items-center justify-between rounded-xl border-[0.5px] bg-white p-2 transition-colors'
 </script>
 
 <template>
@@ -93,33 +127,73 @@ function isSelected(brandId: string, origin: PartOrigin): boolean {
             </span>
           </button>
 
-          <ul v-if="expandedId === brand.id" class="flex flex-col gap-1 bg-surface p-2">
-            <li v-for="option in brand.origins" :key="option.origin">
-              <button
-                type="button"
-                class="flex h-11 w-full items-center justify-between rounded-xl border-[0.5px] bg-white p-2 transition-colors"
-                :class="
-                  isSelected(brand.id, option.origin)
-                    ? 'border-accent'
-                    : 'group border-transparent hover:border-accent'
-                "
-                :aria-pressed="isSelected(brand.id, option.origin)"
-                @click="selection = { brandId: brand.id, origin: option.origin }"
-              >
-                <span
-                  class="text-h4"
-                  :class="
-                    isSelected(brand.id, option.origin)
-                      ? 'text-primary'
-                      : 'text-muted group-hover:text-primary'
-                  "
+          <div v-if="expandedId === brand.id" class="flex flex-col gap-3 bg-surface p-2">
+            <div
+              v-for="group in ['partTypes', 'countries'] as const"
+              :key="group"
+              role="group"
+              :aria-label="t(`catalog.filter.${group}`)"
+              class="flex flex-col gap-1"
+            >
+              <p class="px-1 text-body-sm text-secondary" aria-hidden="true">
+                {{ t(`catalog.filter.${group}`) }}
+              </p>
+              <template v-if="group === 'partTypes'">
+                <button
+                  v-for="entry in brand.partTypes"
+                  :key="entry.type"
+                  type="button"
+                  :class="[
+                    option,
+                    isTypeActive(brand.id, entry.type)
+                      ? 'border-accent'
+                      : 'group border-transparent hover:border-accent',
+                  ]"
+                  :aria-pressed="isTypeActive(brand.id, entry.type)"
+                  @click="pickType(brand.id, entry.type)"
                 >
-                  {{ t(`catalog.origins.${option.origin}`) }}
-                </span>
-                <span class="text-body-md text-primary">{{ option.count }}</span>
-              </button>
-            </li>
-          </ul>
+                  <span
+                    class="text-h4"
+                    :class="
+                      isTypeActive(brand.id, entry.type)
+                        ? 'text-primary'
+                        : 'text-muted group-hover:text-primary'
+                    "
+                  >
+                    {{ t(`catalog.partTypes.${entry.type}`) }}
+                  </span>
+                  <span class="text-body-md text-primary">{{ entry.count }}</span>
+                </button>
+              </template>
+              <template v-else>
+                <button
+                  v-for="entry in brand.countries"
+                  :key="entry.countryId"
+                  type="button"
+                  :class="[
+                    option,
+                    isCountryActive(brand.id, entry.countryId)
+                      ? 'border-accent'
+                      : 'group border-transparent hover:border-accent',
+                  ]"
+                  :aria-pressed="isCountryActive(brand.id, entry.countryId)"
+                  @click="pickCountry(brand.id, entry.countryId)"
+                >
+                  <span
+                    class="text-h4"
+                    :class="
+                      isCountryActive(brand.id, entry.countryId)
+                        ? 'text-primary'
+                        : 'text-muted group-hover:text-primary'
+                    "
+                  >
+                    {{ countryName(entry.countryId) }}
+                  </span>
+                  <span class="text-body-md text-primary">{{ entry.count }}</span>
+                </button>
+              </template>
+            </div>
+          </div>
         </li>
       </ul>
     </div>

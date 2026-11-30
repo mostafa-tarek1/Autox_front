@@ -5,10 +5,19 @@ import { useSupplierProducts } from '@/components/dashboard/products/useSupplier
 const draft = {
   partNumber: 'TEST-1',
   name: 'Test part',
-  origin: 'original',
+  type: 'original',
   brandId: 'toyota',
   countryId: 'taiwan',
   price: 50,
+  quantity: null,
+} as const
+
+const row = {
+  name: 'Row',
+  type: 'original',
+  brandId: 'toyota',
+  countryId: 'japan',
+  price: 10,
 } as const
 
 describe('useSupplierProducts', () => {
@@ -24,10 +33,10 @@ describe('useSupplierProducts', () => {
   it('attaches alternatives to their main part', () => {
     const store = useSupplierProducts()
     const main = store.add({ ...draft })
-    store.addAlternative(main.id, { ...draft, partNumber: 'ALT-1', origin: 'chinese' })
+    store.addAlternative(main.id, { ...draft, partNumber: 'ALT-1', type: 'aftermarket' })
 
-    expect(store.alternativesOf(main.id).map((part) => [part.partNumber, part.origin])).toEqual([
-      ['ALT-1', 'chinese'],
+    expect(store.alternativesOf(main.id).map((part) => [part.partNumber, part.type])).toEqual([
+      ['ALT-1', 'aftermarket'],
     ])
   })
 
@@ -49,15 +58,26 @@ describe('useSupplierProducts', () => {
     expect(store.find(part.id)?.offer).toEqual(offer)
   })
 
+  it('stops a discount, then removes it', () => {
+    const store = useSupplierProducts()
+    const part = store.add({ ...draft })
+    store.setOffer(part.id, { priceAfter: 40, startsOn: '2026-12-01', endsOn: '2026-12-31' })
+
+    store.stopOffer(part.id)
+    expect(store.find(part.id)?.offer?.stopped).toBe(true)
+    store.removeOffer(part.id)
+    expect(store.find(part.id)?.offer).toBeUndefined()
+  })
+
   it('skips Excel rows flagged as invalid', () => {
     const store = useSupplierProducts()
     const before = store.products.value.length
     store.addFromExcel([
-      { partNumber: 'OK-1', name: 'Good row', origin: 'original', price: 10 },
-      { partNumber: 'BAD-1', name: 'Bad row', origin: 'original', price: 10, invalid: true },
+      { ...row, partNumber: 'OK-1', quantity: 4 },
+      { ...row, partNumber: 'BAD-1', quantity: null, invalid: true },
     ])
 
     expect(store.products.value.length).toBe(before + 1)
-    expect(store.products.value[0]?.partNumber).toBe('OK-1')
+    expect(store.products.value[0]).toMatchObject({ partNumber: 'OK-1', quantity: 4 })
   })
 })

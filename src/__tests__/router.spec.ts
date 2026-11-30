@@ -31,4 +31,9 @@ describe('router', () => {
 
     expect(resolved.matched.length).toBeGreaterThan(1)
   })
+
+  it('keeps the offers page for signed-in traders, like the rest of the catalog', () => {
+    expect(router.resolve({ name: 'offers' }).meta.signedIn).toBe('trader')
+    expect(router.resolve({ name: 'home' }).meta.signedIn).toBe('trader')
+  })
 })

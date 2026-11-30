@@ -28,8 +28,10 @@
       "trackOrder": "Track order",
       "addressTitle": "Delivery address",
       "groupTotal": "{supplier} total",
+      "supplierLabel": "Supplier {position}",
       "inStock": "In stock",
       "needsConfirmation": "Needs availability check",
+      "stockShort": "The supplier holds only {count}",
       "checkout": "Complete purchase",
       "requestAvailability": "Request availability check",
       "payAvailable": "Pay for the products in stock now",
@@ -76,6 +78,9 @@
       "title": "Pay by bank transfer",
       "subtitle": "After transferring, enter the reference number and upload the receipt",
       "amount": "Amount to transfer",
+      "paymentReference": "Payment reference",
+      "paymentReferenceHint": "Write this code in the transfer note so we can match your transfer to your order",
+      "remainingNotice": "We received only {paid} SAR. Transfer the remaining amount and upload the new receipt",
       "accountDetails": "Bank account details",
       "bankName": "Bank",
       "beneficiary": "Beneficiary",
@@ -86,6 +91,7 @@
       "instructionsTitle": "Important",
       "instructions": [
         "Make sure the beneficiary name matches before transferring.",
+        "Write the payment reference in the transfer note.",
         "Transfer the full amount.",
         "Keep the transfer receipt to confirm the payment.",
         "The payment is confirmed only after the transfer is reviewed and verified."
@@ -102,8 +108,6 @@
       "sent": "Sent successfully"
     },
     "address": {
-      "fullName": "Full name",
-      "phone": "Mobile number",
       "city": "City",
       "cityPlaceholder": "Choose",
       "district": "District",
@@ -114,8 +118,10 @@
       "buildingPlaceholder": "e.g. 123",
       "details": "Full address",
       "detailsPlaceholder": "Area, street, building",
-      "required": "This field is required",
-      "invalidPhone": "Invalid mobile number"
+      "firstTime": "Add your delivery address once; it is saved to your account",
+      "missing": "Add your delivery address before you continue",
+      "save": "Save address",
+      "editInProfile": "Change it in my account"
     }
   }
 }

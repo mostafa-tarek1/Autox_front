@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import CancelIcon from '@/assets/icons/cancel-01--stroke-rounded.svg'
 import FileDropzone from '@/components/form/FileDropzone.vue'
 import SelectField from '@/components/form/SelectField.vue'
 import TextField from '@/components/form/TextField.vue'
@@ -13,14 +14,20 @@ import { orderItemsFor, returnReasons } from '@/mocks/orders'
 
 type ReturnReason = (typeof returnReasons)[number]
 
+/** A return request covers one part of the order, with up to three photos of it. */
+const MAX_PHOTOS = 3
+
 const props = defineProps<{ id: string }>()
 const { t } = useI18n()
 
 const items = computed(() => orderItemsFor(props.id))
 const reason = ref<ReturnReason | null>(null)
-const photo = ref<File | null>(null)
+const photos = ref<File[]>([])
+/** The drop area adds one photo at a time to the list, then empties for the next one. */
+const pickedPhoto = ref<File | null>(null)
 const notes = ref('')
-const selection = reactive<Record<string, { selected: boolean; quantity: number }>>({})
+const selectedItemId = ref<string | null>(null)
+const quantities = reactive<Record<string, number>>({})
 const submitted = ref(false)
 const isSubmitting = ref(false)
 const showSuccess = ref(false)
@@ -29,18 +36,31 @@ const reasonOptions = computed(() =>
   returnReasons.map((value) => ({ value, label: t(`returns.form.reasons.${value}`) })),
 )
 
-function entryFor(itemId: string): { selected: boolean; quantity: number } {
-  selection[itemId] ??= { selected: false, quantity: 1 }
-  return selection[itemId]
+watch(pickedPhoto, (file) => {
+  if (file && photos.value.length < MAX_PHOTOS) {
+    photos.value.push(file)
+  }
+  if (file) {
+    pickedPhoto.value = null
+  }
+})
+
+function removePhoto(index: number): void {
+  photos.value.splice(index, 1)
 }
 
-const hasSelection = computed(() => Object.values(selection).some((entry) => entry.selected))
+function quantityOf(itemId: string): number {
+  quantities[itemId] ??= 1
+  return quantities[itemId]
+}
+
+const hasSelection = computed(() => selectedItemId.value !== null)
 const reasonError = computed(() =>
   submitted.value && !reason.value ? t('returns.form.reasonRequired') : '',
 )
 /** Photos are required ("يرجي ارفاق صور الطلب (اجباري)", Figma 753:12283). */
 const photoError = computed(() =>
-  submitted.value && !photo.value ? t('returns.form.photoRequired') : '',
+  submitted.value && !photos.value.length ? t('returns.form.photoRequired') : '',
 )
 const itemsError = computed(() =>
   submitted.value && !hasSelection.value ? t('returns.form.itemsRequired') : '',
@@ -48,7 +68,7 @@ const itemsError = computed(() =>
 
 async function submit(): Promise<void> {
   submitted.value = true
-  if (!reason.value || !photo.value || !hasSelection.value) {
+  if (!reason.value || !photos.value.length || !hasSelection.value) {
     return
   }
   isSubmitting.value = true
@@ -87,12 +107,36 @@ async function submit(): Promise<void> {
           :error="reasonError"
           required
         />
-        <FileDropzone
-          v-model="photo"
-          :label="t('returns.form.photos')"
-          :error="photoError"
-          accept=".png,.jpg,.jpeg,.pdf"
-        />
+        <div class="flex flex-col gap-3">
+          <FileDropzone
+            v-if="photos.length < MAX_PHOTOS"
+            v-model="pickedPhoto"
+            :label="t('returns.form.photos', { max: MAX_PHOTOS })"
+            :hint="t('returns.form.photosCount', { count: photos.length, max: MAX_PHOTOS })"
+            :error="photoError"
+            accept=".png,.jpg,.jpeg"
+          />
+          <p v-else class="text-body-sm text-secondary">
+            {{ t('returns.form.photosFull', { max: MAX_PHOTOS }) }}
+          </p>
+          <ul v-if="photos.length" class="flex flex-wrap gap-2">
+            <li
+              v-for="(file, index) in photos"
+              :key="`${file.name}-${index}`"
+              class="flex max-w-full items-center gap-2 rounded-lg bg-surface px-3 py-1.5 text-body-sm text-ink"
+            >
+              <span class="truncate">{{ file.name }}</span>
+              <button
+                type="button"
+                class="shrink-0 text-error hover:opacity-70"
+                :aria-label="t('returns.form.removePhoto', { name: file.name })"
+                @click="removePhoto(index)"
+              >
+                <CancelIcon class="size-4" aria-hidden="true" />
+              </button>
+            </li>
+          </ul>
+        </div>
         <TextField
           v-model="notes"
           :label="t('returns.form.notes')"
@@ -104,13 +148,16 @@ async function submit(): Promise<void> {
 
       <!-- min-w-0: a fieldset otherwise grows to its widest unbreakable line and leaves the card. -->
       <fieldset class="flex w-full min-w-0 flex-col gap-6">
-        <legend class="mb-6 text-h4 text-black">{{ t('returns.form.itemsTitle') }}</legend>
+        <legend class="mb-2 text-h4 text-black">{{ t('returns.form.itemsTitle') }}</legend>
+        <p class="-mt-4 text-body-sm text-secondary">{{ t('returns.form.oneItemHint') }}</p>
         <ul class="flex flex-col gap-4">
           <li v-for="item in items" :key="item.id">
             <ReturnItemOption
-              v-model:selected="entryFor(item.id).selected"
-              v-model:quantity="entryFor(item.id).quantity"
+              :selected="selectedItemId === item.id"
+              :quantity="quantityOf(item.id)"
               :item="item"
+              @update:selected="selectedItemId = $event ? item.id : selectedItemId"
+              @update:quantity="quantities[item.id] = $event"
             />
           </li>
         </ul>

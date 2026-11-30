@@ -144,7 +144,13 @@ function onExcelUploaded(file: File): void {
 
     <ExcelUploadModal v-model:open="isExcelOpen" @upload="onExcelUploaded" />
     <ConfirmDeleteModal v-model:open="isDeleteOpen" @confirm="confirmDelete" />
-    <AddOfferDrawer v-model:open="isOfferOpen" :product="offerProduct" @apply="applyOffer" />
+    <AddOfferDrawer
+      v-model:open="isOfferOpen"
+      :product="offerProduct"
+      @apply="applyOffer"
+      @stop="offerId && store.stopOffer(offerId)"
+      @remove="offerId && store.removeOffer(offerId)"
+    />
     <ProductsSuccessModal
       v-model:open="isOfferApplied"
       :message="t('dashboard.products.offer.applied')"

@@ -3,46 +3,38 @@
  * with API calls once the backend endpoints are wired.
  */
 import type { LocalizedText } from '@/composables/useLocalizedText'
-import { cityNames, type CityId } from '@/mocks/names'
 
 export type AuthFlow = 'login' | 'register'
 
+/** Documents a trader attaches when registering. */
+export type RegistrationDocumentKey = 'commercialRegister' | 'taxRegister' | 'nationalAddress'
+
+export interface RegistrationDocument {
+  key: RegistrationDocumentKey
+  required: boolean
+}
+
+/**
+ * Which documents registration asks for and whether each is required: the API returns this list
+ * (the admin can make one optional). Default: all three required, in the design's order.
+ */
+export const registrationDocuments: RegistrationDocument[] = [
+  { key: 'commercialRegister', required: true },
+  { key: 'taxRegister', required: true },
+  { key: 'nationalAddress', required: true },
+]
+
+/** Registration has no address: the trader adds one later (the cart asks for it). */
 export interface RegistrationPayload {
   fullName: string
   phone: string
   email: string
   companyName: string
   unifiedNumber: string
-  cityId: string
-  district?: string
-  street?: string
-  building?: string
-  documents: {
-    commercialRegister: File
-    /** Optional: the design asks for it only "if available". */
-    taxRegister: File | null
-    nationalAddress: File
-  }
+  /** `vat_number`: 15 digits starting and ending with 3. */
+  vatNumber: string
+  documents: Partial<Record<RegistrationDocumentKey, File>>
 }
-
-export interface City {
-  id: CityId
-  name: LocalizedText
-}
-
-/** Mock cities list (the backend exposes a cities endpoint). */
-export const cities: City[] = [
-  { id: 'riyadh', name: cityNames.riyadh },
-  { id: 'jeddah', name: cityNames.jeddah },
-  { id: 'makkah', name: cityNames.makkah },
-  { id: 'madinah', name: cityNames.madinah },
-  { id: 'dammam', name: cityNames.dammam },
-  { id: 'khobar', name: cityNames.khobar },
-  { id: 'qassim', name: cityNames.qassim },
-  { id: 'abha', name: cityNames.abha },
-  { id: 'tabuk', name: cityNames.tabuk },
-  { id: 'hail', name: cityNames.hail },
-]
 
 /** Code the mock rejects, so the error state can be previewed. */
 export const MOCK_INVALID_OTP = '0000'
@@ -65,14 +57,15 @@ export function accountStatus(phone: string): AccountStatus {
   return (match?.[0] as AccountStatus | undefined) ?? 'active'
 }
 
-/** Why the admin rejected a registration ("البيانات الخاطئة هي"), Figma 1292:12207. */
-export const rejectionReasons: LocalizedText[] = [
-  {
-    ar: 'السجل التجاري غير صحيح',
-    en: 'The commercial register is not valid',
-    ur: 'کمرشل رجسٹر درست نہیں ہے',
-  },
-]
+/**
+ * Why the admin rejected the registration: one free-text reason (Figma 1292:12207). A rejected
+ * trader cannot register again with the same details and contacts the administration instead.
+ */
+export const rejectionReason: LocalizedText = {
+  ar: 'السجل التجاري غير صحيح',
+  en: 'The commercial register is not valid',
+  ur: 'کمرشل رجسٹر درست نہیں ہے',
+}
 
 const LATENCY_MS = 700
 

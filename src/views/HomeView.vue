@@ -14,7 +14,7 @@ import { useAddedToCartToast } from '@/components/shop/useAddedToCartToast'
 import { useLocalizedText } from '@/composables/useLocalizedText'
 import { carBrands, recentSearches, searchResults, unavailableSuggestions } from '@/mocks/catalog'
 import { useCartStore } from '@/stores/cart'
-import type { PartOrigin, Product, SortOption } from '@/types/catalog'
+import type { CatalogFilter, Product, SortOption } from '@/types/catalog'
 
 const { t } = useI18n()
 const localized = useLocalizedText()
@@ -23,7 +23,8 @@ const suggestionsTitleId = useId()
 const recent = ref([...recentSearches])
 const sort = ref<SortOption>('priceAsc')
 const page = ref(1)
-const brandSelection = ref<{ brandId: string; origin: PartOrigin } | null>(null)
+/** Brand, type and country filter, sent as `car_brand_id`, `part_type`, `origin_country_id`. */
+const brandSelection = ref<CatalogFilter | null>(null)
 const cart = useCartStore()
 const toast = useAddedToCartToast()
 

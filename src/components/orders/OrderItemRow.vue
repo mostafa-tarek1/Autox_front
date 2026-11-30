@@ -2,7 +2,7 @@
 import PriceTag from '@/components/ui/PriceTag.vue'
 import { useI18n } from 'vue-i18n'
 
-import SecurityCheckIcon from '@/assets/icons/security-check--stroke-rounded.svg'
+import PartTags from '@/components/catalog/PartTags.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
 
 import type { OrderItem } from './types'
@@ -42,13 +42,11 @@ const localized = useLocalizedText()
           {{ localized(item.title) }}
         </h3>
         <p dir="ltr" class="text-body-md text-primary">{{ item.partNumber }}</p>
-        <span
-          class="inline-flex h-8 items-center gap-1 rounded-full px-2 py-1 text-body-sm text-primary"
-          :class="variant === 'rich' ? 'bg-white' : 'bg-surface'"
-        >
-          <SecurityCheckIcon v-if="item.origin === 'original'" class="size-4" aria-hidden="true" />
-          {{ t(`catalog.origins.${item.origin}`) }}
-        </span>
+        <PartTags
+          :type="item.type"
+          :country-id="item.countryId"
+          :tone="variant === 'rich' ? 'white' : 'surface'"
+        />
       </div>
     </div>
     <div class="flex shrink-0 items-center gap-6 sm:gap-8">

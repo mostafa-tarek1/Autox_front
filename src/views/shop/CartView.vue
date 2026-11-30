@@ -6,11 +6,10 @@ import { useRouter } from 'vue-router'
 
 import InfoIcon from '@/assets/icons/information-circle--solid-rounded.svg'
 import CartIcon from '@/assets/icons/shopping-cart-01--duotone-rounded.svg'
+import { useAccountState } from '@/components/account/useAccountState'
 import CartSupplierGroup from '@/components/shop/CartSupplierGroup.vue'
 import CheckoutLayout from '@/components/shop/CheckoutLayout.vue'
-import { localizedKey } from '@/composables/useLocalizedText'
-import { validateDeliveryAddress } from '@/components/shop/deliveryAddress'
-import DeliveryAddressForm from '@/components/shop/DeliveryAddressForm.vue'
+import DeliveryAddressCard from '@/components/shop/DeliveryAddressCard.vue'
 import OrderSummary from '@/components/shop/OrderSummary.vue'
 import ResultDialog from '@/components/shop/ResultDialog.vue'
 import ShopCard from '@/components/shop/ShopCard.vue'
@@ -20,12 +19,12 @@ import { useCartStore } from '@/stores/cart'
 const { t } = useI18n()
 const router = useRouter()
 const cart = useCartStore()
-const { items, groups, address, itemsCount, subtotal, vat, total, stock } = storeToRefs(cart)
+const { items, groups, itemsCount, subtotal, vat, total, stock } = storeToRefs(cart)
+const { state: account } = useAccountState()
 
-const showAddressErrors = ref(false)
+const showAddressError = ref(false)
 const isSentDialogOpen = ref(false)
 const isPartialDialogOpen = ref(false)
-const isAddressValid = computed(() => !Object.keys(validateDeliveryAddress(address.value)).length)
 
 /** Button label per stock state (Figma cart 192:3055, "shopping cart 2" and "shopping cart 3"). */
 const actionLabel = computed(() => {
@@ -36,14 +35,15 @@ const actionLabel = computed(() => {
 })
 
 /**
+ * Needs a saved delivery address first (the card asks for it when there is none), then:
  * - Everything in stock: straight to payment.
  * - Nothing in stock: the cart goes to every supplier to confirm availability; each answers in the
  *   orders list, where the buyer pays the confirmed parts.
- * - A mix: a notice that the unconfirmed parts stay in the cart, then payment for the rest.
+ * - A mix: a notice that the unconfirmed parts stay in the cart, then payment for the in-stock ones.
  */
 async function submit(): Promise<void> {
-  if (!isAddressValid.value) {
-    showAddressErrors.value = true
+  if (!account.address) {
+    showAddressError.value = true
     await nextTick()
     document.getElementById('delivery-address')?.scrollIntoView({ behavior: 'smooth' })
     return
@@ -83,14 +83,14 @@ function trackOrder(): void {
       <template v-else>
         <CartSupplierGroup
           v-for="group in groups"
-          :key="localizedKey(group.supplier)"
+          :key="group.supplierId"
           :group="group"
           @quantity="(id, value) => cart.setQuantity(id, value)"
         />
       </template>
     </ShopCard>
 
-    <DeliveryAddressForm v-if="items.length" v-model="address" :show-errors="showAddressErrors" />
+    <DeliveryAddressCard v-if="items.length" :show-error="showAddressError" />
 
     <template #aside>
       <OrderSummary :count="itemsCount" :subtotal="subtotal" :vat="vat" :total="total">

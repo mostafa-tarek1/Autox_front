@@ -12,17 +12,20 @@
     "results": "تلاش کے نتائج",
     "resultsCount": "{count} پرزے",
     "quantityFor": "پرزہ {part} کی مقدار",
-    "origins": {
-      "original": "اوریجنل",
-      "korean": "کوریائی",
-      "japanese": "جاپانی",
-      "chinese": "چینی",
-      "taiwanese": "تائیوانی"
-    },
     "badges": {
       "cheapest": "سب سے کم قیمت",
       "matchesRequest": "آپ کی درخواست کے مطابق",
       "discounted": "رعایت پر"
+    },
+    "partTypes": {
+      "original": "اوریجنل",
+      "aftermarket": "کمرشل"
+    },
+    "countryOfOrigin": "ملکِ ساخت",
+    "supplierLabel": "سپلائر {position}",
+    "filter": {
+      "partTypes": "قسم",
+      "countries": "ملکِ ساخت"
     },
     "sort": {
       "priceAsc": "کم قیمت پہلے",
@@ -41,6 +44,7 @@
     "heroSubtitle": "پرزوں پر خاص آفرز اور رعایتیں.. ابھی دیکھیں",
     "title": "آفر والے پرزے",
     "count": "آفرز میں {count} پرزے",
+    "priceBefore": "رعایت سے پہلے کی قیمت",
     "searchPlaceholder": "آفرز میں پرزہ تلاش کریں",
     "empty": "آفرز میں کوئی مماثل پرزہ نہیں"
   },

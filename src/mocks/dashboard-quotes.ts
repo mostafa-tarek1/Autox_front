@@ -5,13 +5,13 @@
  */
 import type { LocalizedText } from '@/composables/useLocalizedText'
 import { partNames } from '@/mocks/names'
-import type { PartOrigin } from '@/types/catalog'
+import type { PartType } from '@/types/catalog'
 
 /**
  * - awaitingOffer: the supplier still has to price it (opens the pricing page)
  * - offerSent: offer sent, waiting for the trader
  * - awaitingPayment: the trader accepted, payment pending
- * - accepted / approved: the trader accepted (and paid) — customer details are shown
+ * - accepted / approved: the trader accepted (and paid)
  * - closed: the request closed without this supplier's offer
  */
 export type SupplierQuoteStatus =
@@ -21,27 +21,20 @@ export interface SupplierQuoteItem {
   id: string
   title: LocalizedText
   partNumber: string
-  origin: PartOrigin
+  type: PartType
+  countryId: string
   quantity: number
-}
-
-export interface SupplierQuoteCustomer {
-  name: string
-  phone: string
-  address: string
 }
 
 export interface SupplierQuote {
   id: string
   number: number
-  customerName: string
   /** ISO date the request was sent to the supplier. */
   date: string
   /** Price offered by the supplier; 0 while no offer was sent. */
   offeredPrice: number
   status: SupplierQuoteStatus
   items: SupplierQuoteItem[]
-  customer: SupplierQuoteCustomer
 }
 
 export interface SupplierQuoteStats {
@@ -52,25 +45,21 @@ export interface SupplierQuoteStats {
 
 export const supplierQuoteStats: SupplierQuoteStats = { sent: 2000, accepted: 1500, rejected: 500 }
 
-const customer: SupplierQuoteCustomer = {
-  name: 'فهد العتيبي',
-  phone: '5512345678',
-  address: 'حي النرجس, الرياض, المملكة العربية السعودية',
-}
-
 const offerItems: SupplierQuoteItem[] = [
   {
     id: 'item-1',
     title: partNames.isuzuFender,
     partNumber: '04465-0K240',
-    origin: 'original',
+    type: 'original',
+    countryId: 'japan',
     quantity: 3,
   },
   {
     id: 'item-2',
     title: partNames.isuzuFender,
     partNumber: '04465-0K240',
-    origin: 'original',
+    type: 'original',
+    countryId: 'japan',
     quantity: 3,
   },
 ]
@@ -79,7 +68,8 @@ const requestItems: SupplierQuoteItem[] = Array.from({ length: 3 }, (_, index) =
   id: `request-item-${index + 1}`,
   title: partNames.elantraControlArm,
   partNumber: '54500-AA100',
-  origin: 'original',
+  type: 'original',
+  countryId: 'japan',
   quantity: 2,
 }))
 
@@ -99,12 +89,10 @@ const statuses: SupplierQuoteStatus[] = [
 export const supplierQuotes: SupplierQuote[] = statuses.map((status, index) => ({
   id: `rfq-${index + 1}`,
   number: index + 1,
-  customerName: 'فهد العتيبي',
   date: '2026-11-15',
   offeredPrice: 3000,
   status,
   items: status === 'awaitingOffer' ? requestItems : offerItems,
-  customer,
 }))
 
 /** The pricing page shows the request date of the RFQ (frame 863:13271). */

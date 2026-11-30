@@ -33,7 +33,7 @@ const rows = computed(() => sortFinanceRows(supplierInvoices, sort.value))
       :invoices="rows"
       class="w-full"
       @view="router.push({ name: 'dashboard-invoice', params: { id: $event.id } })"
-      @download="downloadInvoice($event, t)"
+      @download="downloadInvoice($event)"
     />
     <BasePagination v-model="page" :total="totalPages" />
   </section>

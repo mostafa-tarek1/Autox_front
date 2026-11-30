@@ -28,17 +28,17 @@ export interface CompanyInfo {
   documents: CompanyDocument[]
 }
 
-export interface ShippingAddress {
-  id: string
-  label: string
-  /** "عنوانك بالتفصيل": shown in the list, filled from the fields below. */
+/**
+ * The trader's one delivery address, as the API stores it: a city and one address text. The forms
+ * keep city, district, street and building as fields and compose the text from them.
+ */
+export interface TraderAddress {
+  cityId: string
   address: string
-  city: string
-  district: string
-  street: string
-  building: string
-  isDefault: boolean
 }
+
+/** A new or edited account waits for the admin («قيد المراجعة») before it can be used. */
+export type BankAccountStatus = 'pending' | 'approved'
 
 export interface BankAccount {
   id: string
@@ -46,6 +46,8 @@ export interface BankAccount {
   beneficiary: LocalizedText
   /** IBAN without spaces, e.g. SA0380000000608010167519. */
   iban: string
+  status: BankAccountStatus
+  /** Only an approved account can be the default, which withdrawals preselect. */
   isDefault: boolean
 }
 
@@ -88,7 +90,7 @@ export const companyInfo: CompanyInfo = {
   name: 'مؤسسة التقوي لقطع الغيار',
   unifiedNumber: '123456789',
   commercialRegister: '1010123456',
-  taxNumber: '123456789',
+  taxNumber: '300000000000003',
   nationalAddress: 'الرياض, السعودية',
   documents: [
     { kind: 'commercialRegister', url: '#' },
@@ -97,28 +99,11 @@ export const companyInfo: CompanyInfo = {
   ],
 }
 
-export const shippingAddresses: ShippingAddress[] = [
-  {
-    id: 'address-1',
-    label: 'العنوان 1',
-    address: 'حي النرجس, الرياض, المملكة العربية السعودية',
-    city: 'riyadh',
-    district: 'حي النرجس',
-    street: '',
-    building: '',
-    isDefault: true,
-  },
-  {
-    id: 'address-2',
-    label: 'العنوان 1',
-    address: 'حي النرجس, الرياض, المملكة العربية السعودية',
-    city: 'riyadh',
-    district: 'حي النرجس',
-    street: '',
-    building: '',
-    isDefault: false,
-  },
-]
+/**
+ * Registration no longer asks for an address, so a new trader has none: the cart asks for it once
+ * and saves it to the profile.
+ */
+export const traderAddress: TraderAddress | null = null
 
 export const bankAccounts: BankAccount[] = [
   {
@@ -126,13 +111,23 @@ export const bankAccounts: BankAccount[] = [
     bankId: 'alrajhi',
     beneficiary: companyNamePlaceholder,
     iban: 'SA0000000000000000000000',
+    status: 'approved',
     isDefault: true,
   },
   {
     id: 'bank-2',
-    bankId: 'alrajhi',
+    bankId: 'snb',
     beneficiary: companyNamePlaceholder,
-    iban: 'SA0000000000000000000000',
+    iban: 'SA0310000000000000000000',
+    status: 'approved',
+    isDefault: false,
+  },
+  {
+    id: 'bank-3',
+    bankId: 'riyad',
+    beneficiary: companyNamePlaceholder,
+    iban: 'SA2020000000000000000000',
+    status: 'pending',
     isDefault: false,
   },
 ]

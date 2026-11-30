@@ -12,6 +12,11 @@ declare module 'vue-router' {
     footerGap?: number
     /** Auth pages: space between the card and the parts image on desktop, from the Figma frame. */
     authBannerGap?: number
+    /**
+     * Who has to be signed in to open the page: the catalog (search and offers) is for signed-in
+     * traders only. The auth guard enforces it once sign-in is wired to the API.
+     */
+    signedIn?: 'trader'
     /** Supplier dashboard: sidebar link highlighted for this route. */
     dashboardSection?: 'home' | 'products' | 'quotes' | 'balance' | 'invoices' | 'terms'
   }

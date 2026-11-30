@@ -9,6 +9,7 @@ import { useLocalizedText } from '@/composables/useLocalizedText'
 
 import type { OrderItem } from './types'
 
+/** One part of the order; a return request takes one part, so the parts are radio choices. */
 defineProps<{ item: OrderItem }>()
 const selected = defineModel<boolean>('selected', { default: false })
 const quantity = defineModel<number>('quantity', { default: 1 })
@@ -25,10 +26,17 @@ watch(quantity, () => (selected.value = true))
     class="flex flex-wrap items-center gap-4 rounded-2xl border-[0.5px] bg-white p-2 transition-colors sm:flex-nowrap"
     :class="selected ? 'border-accent' : 'border-line'"
   >
-    <input :id="checkboxId" v-model="selected" type="checkbox" class="peer sr-only" />
+    <input
+      :id="checkboxId"
+      type="radio"
+      name="return-item"
+      :checked="selected"
+      class="peer sr-only"
+      @change="selected = true"
+    />
     <label
       :for="checkboxId"
-      class="grid size-6 shrink-0 cursor-pointer place-items-center rounded-[7px] border border-accent text-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"
+      class="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full border border-accent text-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"
       :class="selected ? 'bg-accent' : 'bg-surface'"
     >
       <TickIcon v-if="selected" class="size-4" aria-hidden="true" />

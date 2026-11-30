@@ -12,17 +12,20 @@
     "results": "نتيجة البحث",
     "resultsCount": "{count} قطعة",
     "quantityFor": "كمية القطعة {part}",
-    "origins": {
-      "original": "أصلي",
-      "korean": "كوري",
-      "japanese": "ياباني",
-      "chinese": "صيني",
-      "taiwanese": "تيواني"
-    },
     "badges": {
       "cheapest": "اقل سعر",
       "matchesRequest": "مطابق لطلبك",
       "discounted": "عليها خصم"
+    },
+    "partTypes": {
+      "original": "أصلي",
+      "aftermarket": "تجاري"
+    },
+    "countryOfOrigin": "بلد الصنع",
+    "supplierLabel": "المورد {position}",
+    "filter": {
+      "partTypes": "النوع",
+      "countries": "بلد الصنع"
     },
     "sort": {
       "priceAsc": "الاقل سعرا",
@@ -41,6 +44,7 @@
     "heroSubtitle": "عروض وخصومات مميزة علي قطع الغيار.. تصفح الآن",
     "title": "قطع غيار عليها عروض",
     "count": "{count} قطعة في العروض",
+    "priceBefore": "السعر قبل الخصم",
     "searchPlaceholder": "البحث عن قطعة في العروض",
     "empty": "لا توجد قطع مطابقة في العروض"
   },

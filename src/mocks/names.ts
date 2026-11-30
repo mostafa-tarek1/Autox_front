@@ -83,6 +83,19 @@ export const cityNames: Record<CityId, Exclude<LocalizedText, string>> = {
   hail: { ar: 'حائل', en: 'Hail', ur: 'حائل' },
 }
 
+/** Countries of origin of the mock parts ("بلد الصنع"). */
+export type CountryId = 'japan' | 'korea' | 'china' | 'taiwan' | 'germany' | 'usa' | 'saudi'
+
+export const countryNames: Record<CountryId, Exclude<LocalizedText, string>> = {
+  japan: { ar: 'اليابان', en: 'Japan', ur: 'جاپان' },
+  korea: { ar: 'كوريا', en: 'Korea', ur: 'کوریا' },
+  china: { ar: 'الصين', en: 'China', ur: 'چین' },
+  taiwan: { ar: 'تايوان', en: 'Taiwan', ur: 'تائیوان' },
+  germany: { ar: 'ألمانيا', en: 'Germany', ur: 'جرمنی' },
+  usa: { ar: 'الولايات المتحدة', en: 'United States', ur: 'امریکہ' },
+  saudi: { ar: 'السعودية', en: 'Saudi Arabia', ur: 'سعودی عرب' },
+}
+
 export type BankId = 'alrajhi' | 'snb' | 'riyad' | 'sab' | 'alinma' | 'albilad' | 'aljazira' | 'anb'
 
 export const bankNames: Record<BankId, Exclude<LocalizedText, string>> = {

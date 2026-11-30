@@ -3,24 +3,25 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import OrderNumberIcon from '@/assets/icons/building-03--stroke-rounded.svg'
-import PaymentIcon from '@/assets/icons/payment-02--stroke-rounded.svg'
-import { downloadInvoice } from '@/components/dashboard/finance/downloadInvoice'
 import BackLogoHeader from '@/components/dashboard/layout/BackLogoHeader.vue'
 import DashboardFooter from '@/components/dashboard/layout/DashboardFooter.vue'
-import OrderMeta from '@/components/orders/OrderMeta.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
-import { supplierInvoices } from '@/mocks/dashboard-finance'
+import StatusChip, { type StatusTone } from '@/components/ui/StatusChip.vue'
+import { formatFinanceDate, supplierInvoices } from '@/mocks/dashboard-finance'
 
 /**
- * One invoice (Figma "الفاتورة" 1319:14277): order number, total, download, and the invoice itself.
- * The design's invoice is an illustration only, so the document area stays a placeholder until the
- * API serves the real invoice.
+ * One invoice (Figma "الفاتورة" 1319:14277): order number, total, status and date. The invoice
+ * itself lives on the accounting system: «تحميل» opens its page there in a new tab (once issued).
  */
 const props = defineProps<{ id: string }>()
 const { t } = useI18n()
 
 const invoice = computed(() => supplierInvoices.find((entry) => entry.id === props.id))
+const statusTone = computed<StatusTone>(() => {
+  const status = invoice.value?.status
+  return status === 'issued' ? 'success' : status === 'failed' ? 'error' : 'pending'
+})
 </script>
 
 <template>
@@ -35,37 +36,67 @@ const invoice = computed(() => supplierInvoices.find((entry) => entry.id === pro
       </p>
       <article
         v-else
-        class="flex flex-col gap-6 rounded-2xl bg-white px-4 pt-4 pb-6 shadow-card"
-        :aria-label="t('dashboard.finance.invoices.detailsTitle')"
+        class="flex flex-col gap-6 rounded-2xl bg-white p-4 shadow-card sm:p-6"
+        aria-labelledby="invoice-title"
       >
-        <div
-          class="flex flex-col gap-3 rounded-lg bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <OrderMeta :icon="OrderNumberIcon" :label="t('dashboard.finance.invoices.orderNumber')">
-              <bdi dir="ltr">{{ invoice.orderNumber }}</bdi>
-            </OrderMeta>
-            <span class="inline-flex items-center gap-1 text-body-sm whitespace-nowrap">
-              <PaymentIcon class="size-4 text-primary" aria-hidden="true" />
-              <span class="text-secondary">{{ t('orders.meta.total') }}</span>
-              <PriceTag :amount="invoice.amount" :grouping="false" class="text-h4 text-primary" />
-            </span>
-          </div>
+        <header class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <h1 id="invoice-title" class="flex items-center gap-2 text-h3 text-ink">
+            <OrderNumberIcon class="size-6 shrink-0 text-secondary" aria-hidden="true" />
+            {{ t('dashboard.finance.invoices.detailsTitle') }}
+          </h1>
           <BaseButton
+            v-if="invoice.url"
             size="sm"
+            :href="invoice.url"
+            target="_blank"
+            rel="noopener noreferrer"
             class="self-start px-6! sm:self-auto"
-            @click="downloadInvoice(invoice, t)"
           >
             {{ t('dashboard.finance.invoices.downloadInvoice') }}
+            <span class="sr-only">({{ t('dashboard.finance.invoices.opensNewTab') }})</span>
           </BaseButton>
-        </div>
-        <div class="p-0 sm:p-6">
-          <div
-            class="aspect-[1120/1497] w-full border border-line bg-placeholder/25"
-            role="img"
-            :aria-label="t('dashboard.finance.invoices.preview')"
-          />
-        </div>
+          <BaseButton v-else size="sm" disabled class="self-start px-6! sm:self-auto">
+            {{ t('dashboard.finance.invoices.downloadInvoice') }}
+          </BaseButton>
+        </header>
+
+        <dl class="grid grid-cols-1 gap-4 rounded-xl bg-surface p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="flex flex-col gap-1">
+            <dt class="text-body-sm text-secondary">
+              {{ t('dashboard.finance.invoices.columns.orderNumber') }}
+            </dt>
+            <dd class="text-h4 text-ink">
+              <bdi dir="ltr">{{ invoice.orderNumber }}</bdi>
+            </dd>
+          </div>
+          <div class="flex flex-col gap-1">
+            <dt class="text-body-sm text-secondary">
+              {{ t('dashboard.finance.invoices.columns.amount') }}
+            </dt>
+            <dd>
+              <PriceTag :amount="invoice.amount" :grouping="false" class="text-h4 text-primary" />
+            </dd>
+          </div>
+          <div class="flex flex-col items-start gap-1">
+            <dt class="text-body-sm text-secondary">
+              {{ t('dashboard.finance.invoices.status') }}
+            </dt>
+            <dd>
+              <StatusChip :tone="statusTone">
+                {{ t(`dashboard.finance.invoices.statuses.${invoice.status}`) }}
+              </StatusChip>
+            </dd>
+          </div>
+          <div class="flex flex-col gap-1">
+            <dt class="text-body-sm text-secondary">
+              {{ t('dashboard.finance.invoices.columns.date') }}
+            </dt>
+            <dd class="text-h4 text-ink tabular-nums">{{ formatFinanceDate(invoice.date) }}</dd>
+          </div>
+        </dl>
+        <p v-if="!invoice.url" class="text-body-sm text-secondary">
+          {{ t('dashboard.finance.invoices.notIssued') }}
+        </p>
       </article>
     </main>
     <DashboardFooter />

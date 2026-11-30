@@ -9,9 +9,11 @@ const base: Product = {
   id: 'p-1',
   title: 'رفرف ونيت ايسوزو19/23أصلي',
   partNumber: '04465-0K240',
-  supplier: 'الشركة رقم 1',
+  supplierId: 'supplier-1',
+  supplierPosition: 1,
   brandLogo: '',
-  origin: 'korean',
+  type: 'aftermarket',
+  countryId: 'korea',
   price: 160,
   highlight: 'cheapest',
 }
@@ -49,5 +51,13 @@ describe('ProductCard', () => {
     const wrapper = mount(ProductCard, { props: { product: base }, global: { plugins: [i18n] } })
 
     expect(wrapper.find('button[aria-expanded]').exists()).toBe(false)
+  })
+
+  it('shows «المورد N», the type and the country, never the supplier', () => {
+    const wrapper = mount(ProductCard, { props: { product: base }, global: { plugins: [i18n] } })
+
+    expect(wrapper.text()).toContain('المورد 1')
+    expect(wrapper.text()).toContain('تجاري')
+    expect(wrapper.text()).toContain('كوريا')
   })
 })

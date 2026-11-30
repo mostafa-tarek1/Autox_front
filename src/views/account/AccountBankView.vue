@@ -22,6 +22,10 @@ import { useLocalizedText } from '@/composables/useLocalizedText'
 import { saudiBanks, type BankAccount } from '@/mocks/account'
 
 /**
+ * Bank accounts of the trader (and of the supplier, in its profile). Several are allowed; a new or
+ * edited account shows «قيد المراجعة» until the admin approves it, and the default is picked among
+ * the approved ones (withdrawals preselect it).
+ *
  * `drawer`: the supplier profile adds an account in a side panel that ends on "تم ارسال بيانات
  * الحساب" (Figma "Add Account" 1212:12819); editing stays a dialog there too (1330:14657).
  */
@@ -115,11 +119,20 @@ function confirmSave(): void {
         class="flex flex-col items-start gap-6 rounded-lg border border-line p-4"
       >
         <DefaultChoice
+          v-if="account.status === 'approved'"
           :selected="account.isDefault"
           :selected-label="t('account.bank.default')"
           :select-label="t('account.bank.setDefault')"
           @select="setDefaultBankAccount(account.id)"
         />
+        <p v-else class="flex flex-col items-start gap-1">
+          <span
+            class="inline-flex h-[34px] items-center rounded-lg bg-orange/10 px-2 py-1 text-body-sm text-orange"
+          >
+            {{ t('account.bank.pending') }}
+          </span>
+          <span class="text-body-sm text-secondary">{{ t('account.bank.pendingHint') }}</span>
+        </p>
 
         <dl class="flex w-full flex-col gap-4">
           <div class="flex flex-col gap-1">
@@ -259,6 +272,7 @@ function confirmSave(): void {
         <TickIcon class="size-8" aria-hidden="true" />
       </span>
       <p class="text-h4 text-secondary">{{ t('account.bank.saved') }}</p>
+      <p class="text-body-md text-secondary">{{ t('account.bank.pendingHint') }}</p>
     </div>
   </BaseModal>
 </template>

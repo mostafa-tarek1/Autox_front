@@ -136,21 +136,25 @@
       "intro": "Please fill in the details below to return the order",
       "reason": "Return reason",
       "reasonPlaceholder": "Choose",
-      "photos": "Please attach photos of the order (required)",
+      "photos": "Attach photos of the part (up to {max}, required)",
       "notes": "Add notes",
       "notesPlaceholder": "Write here",
-      "itemsTitle": "Choose the products to return and their quantity",
+      "itemsTitle": "Choose the part to return and the quantity",
       "selectItem": "Select {part} for return",
       "submit": "Submit request",
       "reasonRequired": "Please choose a return reason",
-      "itemsRequired": "Please choose at least one product",
+      "itemsRequired": "Choose the part to return",
       "reasons": {
         "damaged": "Some products are damaged",
         "wrongPart": "Part does not match the order",
         "notAsDescribed": "Product differs from the description",
         "other": "Other reason"
       },
-      "photoRequired": "Attach at least one photo"
+      "photoRequired": "Attach at least one photo",
+      "photosCount": "PNG or JPG · {count} of {max}",
+      "photosFull": "You attached {max} photos, the maximum",
+      "removePhoto": "Remove {name}",
+      "oneItemHint": "Each return request is for one part; send another request to return another part"
     },
     "success": {
       "title": "Request sent",

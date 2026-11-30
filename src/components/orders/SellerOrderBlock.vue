@@ -31,6 +31,16 @@ const payLabel = computed(() => {
     ? t('orders.actions.retryPayment')
     : undefined
 })
+
+/**
+ * A short transfer is completed by another transfer for what is left (a new receipt), not by
+ * choosing a payment method again.
+ */
+const payTarget = computed(() =>
+  props.entry.status === 'paymentIncomplete'
+    ? { name: 'checkout-bank-transfer', query: { order: props.orderId, remaining: '1' } }
+    : { name: 'checkout-payment', query: { order: props.orderId } },
+)
 </script>
 
 <template>
@@ -70,11 +80,7 @@ const payLabel = computed(() => {
           </OrderActionButton>
         </template>
         <template v-else>
-          <OrderActionButton
-            v-if="payLabel"
-            tone="accent"
-            :to="{ name: 'checkout-payment', query: { order: orderId } }"
-          >
+          <OrderActionButton v-if="payLabel" tone="accent" :to="payTarget">
             {{ payLabel }}
           </OrderActionButton>
           <OrderActionButton

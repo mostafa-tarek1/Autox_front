@@ -13,7 +13,8 @@ import type { SupplierProduct } from '@/mocks/dashboard-products'
 
 /**
  * Supplier parts table (754:15902 / row component 780:8965, Nov 2026). Columns: part number 154,
- * name 260, type 83, price 116, controls 431, 16px apart. Controls (start → end): alternatives,
+ * name 260, type 83, available quantity 83 (blank when the supplier gave none), price 116,
+ * controls 431, 16px apart. Controls (start → end): alternatives,
  * "اضافة عرض", edit, delete and the availability switch. Below lg each part is a card.
  */
 defineProps<{ products: SupplierProduct[] }>()
@@ -33,15 +34,15 @@ const cellLabel = 'text-body-sm text-secondary lg:hidden'
 /**
  * Table columns from lg, defined once on the wrapper; the header, the list and every row are
  * subgrids of it, so the controls column takes the width of the widest row (English labels, the
- * "غير متوفر" switch) and the header stays aligned. A table of 1120px or more uses the design's
+ * "غير متوفر" switch) and the header stays aligned. A table of 1200px or more uses the design's
  * pixel widths; a narrower one (tablets, small laptops) uses proportional columns with icon-only
  * actions instead of overflowing.
  */
 const tableGrid =
-  'lg:grid lg:grid-cols-[1.2fr_2fr_0.7fr_1fr_auto] lg:gap-x-4 lg:@min-[1120px]:grid-cols-[minmax(0,154px)_minmax(0,260px)_minmax(0,83px)_minmax(0,116px)_minmax(431px,auto)] lg:@min-[1120px]:justify-between'
+  'lg:grid lg:grid-cols-[1.2fr_2fr_0.7fr_0.7fr_1fr_auto] lg:gap-x-4 lg:@min-[1200px]:grid-cols-[minmax(0,154px)_minmax(0,260px)_minmax(0,83px)_minmax(0,83px)_minmax(0,116px)_minmax(431px,auto)] lg:@min-[1200px]:justify-between'
 const columns = 'lg:col-span-full lg:grid lg:grid-cols-subgrid lg:items-center'
 /** Action text stays for screen readers when the narrow table shows the icons only. */
-const actionText = 'lg:@max-[1120px]:sr-only'
+const actionText = 'lg:@max-[1200px]:sr-only'
 const action =
   'inline-flex h-[42px] shrink-0 items-center gap-1 rounded-lg border border-line bg-surface p-2 text-body-sm whitespace-nowrap transition-colors hover:bg-accent/30'
 const iconAction =
@@ -59,6 +60,7 @@ const iconAction =
         <span>{{ t('dashboard.products.columns.partNumber') }}</span>
         <span>{{ t('dashboard.products.columns.name') }}</span>
         <span>{{ t('dashboard.products.columns.type') }}</span>
+        <span>{{ t('dashboard.products.columns.quantity') }}</span>
         <span>{{ t('dashboard.products.columns.price') }}</span>
         <span>{{ t('dashboard.products.columns.controls') }}</span>
       </div>
@@ -90,14 +92,21 @@ const iconAction =
           </span>
           <span :class="cell">
             <span :class="cellLabel">{{ t('dashboard.products.columns.type') }}</span>
-            <span class="text-body-sm text-ink">{{ t(`catalog.origins.${product.origin}`) }}</span>
+            <span class="text-body-sm text-ink">{{ t(`catalog.partTypes.${product.type}`) }}</span>
+          </span>
+          <span :class="cell">
+            <span :class="cellLabel">{{ t('dashboard.products.columns.quantity') }}</span>
+            <span class="text-body-sm text-ink tabular-nums">
+              <template v-if="product.quantity !== null">{{ product.quantity }}</template>
+              <span v-else class="text-secondary">{{ t('dashboard.products.quantityUnset') }}</span>
+            </span>
           </span>
           <span :class="cell">
             <span :class="cellLabel">{{ t('dashboard.products.columns.price') }}</span>
             <PriceTag :amount="product.price" decimals class="text-h4 text-ink" />
           </span>
           <span
-            class="flex flex-wrap items-center gap-3 lg:flex-nowrap lg:justify-end lg:gap-2 lg:@min-[1120px]:gap-5"
+            class="flex flex-wrap items-center gap-3 lg:flex-nowrap lg:justify-end lg:gap-2 lg:@min-[1200px]:gap-5"
           >
             <button
               type="button"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import BankIcon from '@/assets/icons/bank--duotone-rounded.svg'
@@ -18,13 +18,19 @@ import PaymentSuccessDialog from '@/components/shop/PaymentSuccessDialog.vue'
 import ResultDialog from '@/components/shop/ResultDialog.vue'
 import ShopCard from '@/components/shop/ShopCard.vue'
 import type { PaymentMethod } from '@/components/shop/types'
+import { useCheckoutSummary } from '@/components/shop/useCheckoutSummary'
 import WalletPayDialog from '@/components/shop/WalletPayDialog.vue'
-import { paymentSummary, walletBalance } from '@/mocks/shop'
+import { walletBalance } from '@/mocks/shop'
 
 const { t } = useI18n()
 const router = useRouter()
+const route = useRoute()
+const { summary, settle } = useCheckoutSummary()
 
-/** Payment of an order whose availability the suppliers confirmed (Figma 622:9608). */
+/**
+ * Payment of an order whose availability the suppliers confirmed (Figma 622:9608), or of the cart's
+ * in-stock lines bought straight away.
+ */
 const methods: Array<{ value: PaymentMethod; logo?: string }> = [
   { value: 'wallet' },
   { value: 'card', logo: visaLogo },
@@ -56,7 +62,7 @@ watch(selected, (method) => {
       isPaidDialogOpen.value = true
       break
     case 'bankTransfer':
-      router.push({ name: 'checkout-bank-transfer' })
+      router.push({ name: 'checkout-bank-transfer', query: route.query })
       break
   }
 })
@@ -75,12 +81,14 @@ function onPaid(): void {
 /** Closing the payment confirmation takes the trader to the order, as its hint says. */
 watch(isPaidDialogOpen, (isOpen, wasOpen) => {
   if (wasOpen && !isOpen) {
+    settle()
     router.push({ name: 'orders' })
   }
 })
 
 function trackOrder(): void {
   isSentDialogOpen.value = false
+  settle()
   router.push({ name: 'orders' })
 }
 </script>
@@ -117,7 +125,7 @@ function trackOrder(): void {
     </ShopCard>
 
     <template #aside>
-      <OrderSummary v-bind="paymentSummary" />
+      <OrderSummary v-bind="summary" />
     </template>
   </CheckoutLayout>
 
@@ -125,7 +133,7 @@ function trackOrder(): void {
   <WalletPayDialog
     v-model:open="isWalletDialogOpen"
     :balance="walletBalance"
-    :amount="paymentSummary.total"
+    :amount="summary.total"
     @paid="onPaid"
   />
   <ResultDialog

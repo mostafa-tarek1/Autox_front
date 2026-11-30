@@ -13,6 +13,7 @@ import { formatQuoteDate } from '@/components/dashboard/quotes/formatDate'
 import QuoteOfferResultModal from '@/components/dashboard/quotes/QuoteOfferResultModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
+import { usePartTypeLabel } from '@/composables/usePartTypeLabel'
 import { findSupplierQuote, quoteRequestDate } from '@/mocks/dashboard-quotes'
 
 /**
@@ -21,6 +22,7 @@ import { findSupplierQuote, quoteRequestDate } from '@/mocks/dashboard-quotes'
  */
 const { t } = useI18n()
 const localized = useLocalizedText()
+const partTypeLabel = usePartTypeLabel()
 const route = useRoute()
 
 const quote = computed(() => findSupplierQuote(String(route.params.id)))
@@ -98,7 +100,7 @@ function decline(): void {
                 <span class="text-body-md text-pretty text-ink">{{ localized(item.title) }}</span>
                 <span class="text-body-md text-muted">
                   <bdi dir="ltr">{{ item.partNumber }}</bdi> ·
-                  {{ t(`catalog.origins.${item.origin}`) }}
+                  {{ partTypeLabel(item.type, item.countryId) }}
                 </span>
               </div>
               <span class="shrink-0 text-body-md text-ink">

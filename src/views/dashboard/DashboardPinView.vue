@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import OtpInput from '@/components/auth/OtpInput.vue'
 import BackLogoHeader from '@/components/dashboard/layout/BackLogoHeader.vue'
@@ -12,11 +12,20 @@ import { MOCK_INVALID_PIN } from '@/mocks/dashboard'
 const PIN_LENGTH = 4
 
 /**
- * "يرجي ادخال كود PIN للدخول" (Figma "PIN" 1195:16117): the supplier's PIN before the dashboard
- * opens. Mock check until sign-in is wired to the API.
+ * "يرجي ادخال كود PIN للدخول" (Figma "PIN" 1195:16117): where a WhatsApp link (an RFQ to price or an
+ * availability request to answer) lands. The supplier's fixed 4-digit PIN replaces the one-time SMS
+ * code here, then the linked request opens (`?redirect=/dashboard/...`). Signing in to the dashboard
+ * itself stays phone + OTP. Mock check until the API is wired.
  */
 const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
+
+/** Only a dashboard path is followed, never another site (`//host`) or page. */
+const target = computed(() => {
+  const redirect = route.query.redirect
+  return typeof redirect === 'string' && /^\/dashboard(\/|$)/.test(redirect) ? redirect : null
+})
 const titleId = useId()
 const errorId = useId()
 
@@ -36,7 +45,7 @@ async function submit(): Promise<void> {
       error.value = t('dashboard.pin.wrong')
       return
     }
-    await router.replace({ name: 'dashboard' })
+    await router.replace(target.value ?? { name: 'dashboard' })
   } finally {
     isSubmitting.value = false
   }
@@ -53,9 +62,12 @@ async function submit(): Promise<void> {
         novalidate
         @submit.prevent="submit"
       >
-        <h1 :id="titleId" class="text-center text-h2 text-ink">
-          {{ t('dashboard.pin.enterTitle') }}
-        </h1>
+        <div class="flex flex-col items-center gap-2 text-center">
+          <h1 :id="titleId" class="text-h2 text-ink">
+            {{ t('dashboard.pin.enterTitle') }}
+          </h1>
+          <p class="text-body-md text-secondary">{{ t('dashboard.pin.linkHint') }}</p>
+        </div>
         <div class="flex w-full flex-col items-center gap-8">
           <div class="flex flex-col items-center gap-2">
             <OtpInput

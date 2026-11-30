@@ -2,7 +2,7 @@
 import { useI18n } from 'vue-i18n'
 
 import HotPriceIcon from '@/assets/icons/hot-price--solid-rounded.svg'
-import SecurityCheckIcon from '@/assets/icons/security-check--solid-rounded.svg'
+import PartTags from '@/components/catalog/PartTags.vue'
 import BaseChip from '@/components/ui/BaseChip.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
 import QuantityStepper from '@/components/ui/QuantityStepper.vue'
@@ -11,7 +11,8 @@ import type { Product } from '@/types/catalog'
 
 /**
  * Grid card on the offers page (Figma "product card" 1167:9460): part details on top, then the
- * price and quantity on a grey bar. Hover lifts it with the soft shadow (variant 2).
+ * discounted price with the old one struck through and the quantity on a grey bar. Hover lifts it
+ * with the soft shadow (variant 2).
  */
 defineProps<{ product: Product }>()
 const quantity = defineModel<number>('quantity', { default: 0 })
@@ -41,23 +42,28 @@ const localized = useLocalizedText()
         </BaseChip>
       </div>
       <p dir="ltr" class="text-h4 text-primary">{{ product.partNumber }}</p>
-      <p class="text-body-md text-muted">{{ localized(product.supplier) }}</p>
-      <BaseChip tone="primary" class="px-3!">
-        <template v-if="product.origin === 'original'" #icon>
-          <SecurityCheckIcon class="size-4" aria-hidden="true" />
-        </template>
-        {{ t(`catalog.origins.${product.origin}`) }}
-      </BaseChip>
+      <p class="text-body-md text-muted">
+        {{ t('catalog.supplierLabel', { position: product.supplierPosition }) }}
+      </p>
+      <PartTags :type="product.type" :country-id="product.countryId" />
     </div>
 
     <div class="flex items-center justify-between gap-6 rounded-xl bg-surface p-2">
-      <PriceTag
-        :amount="product.price"
-        decimals
-        size="md"
-        tone="primary"
-        class="whitespace-nowrap"
-      />
+      <p class="flex flex-wrap items-baseline gap-x-2">
+        <PriceTag
+          :amount="product.price"
+          decimals
+          size="md"
+          tone="primary"
+          class="whitespace-nowrap"
+        />
+        <template v-if="product.priceBefore">
+          <span class="sr-only">{{ t('offers.priceBefore') }}</span>
+          <del class="text-body-sm whitespace-nowrap text-muted">
+            <PriceTag :amount="product.priceBefore" decimals small-symbol />
+          </del>
+        </template>
+      </p>
       <QuantityStepper
         v-model="quantity"
         variant="white"

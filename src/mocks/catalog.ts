@@ -10,54 +10,70 @@ import mercedes from '@/assets/images/car-brands/mercedes.webp'
 import nissan from '@/assets/images/car-brands/nissan.webp'
 import opel from '@/assets/images/car-brands/opel.webp'
 import toyota from '@/assets/images/car-brands/toyota.webp'
-import { brandNames, partNames, supplierName } from '@/mocks/names'
-import type { CarBrand, PartOrigin, Product } from '@/types/catalog'
+import { brandNames, countryNames, partNames, type CountryId } from '@/mocks/names'
+import type { CarBrand, OriginCountry, PartType, Product } from '@/types/catalog'
 
-const defaultOrigins: CarBrand['origins'] = [
-  { origin: 'original', count: 300 },
-  { origin: 'korean', count: 300 },
-  { origin: 'japanese', count: 300 },
-  { origin: 'chinese', count: 300 },
+/** Countries of origin (the API's origin countries list). */
+export const originCountries: OriginCountry[] = (Object.keys(countryNames) as CountryId[]).map(
+  (id) => ({ id, name: countryNames[id] }),
+)
+
+export function findOriginCountry(id: string | null | undefined): OriginCountry | undefined {
+  return originCountries.find((country) => country.id === id)
+}
+
+const defaultPartTypes: CarBrand['partTypes'] = [
+  { type: 'original', count: 300 },
+  { type: 'aftermarket', count: 900 },
 ]
 
+const defaultCountries: CarBrand['countries'] = [
+  { countryId: 'japan', count: 300 },
+  { countryId: 'korea', count: 300 },
+  { countryId: 'china', count: 300 },
+  { countryId: 'taiwan', count: 300 },
+]
+
+function brand(id: keyof typeof brandNames, logo: string): CarBrand {
+  return {
+    id,
+    name: brandNames[id],
+    logo,
+    fromYear: 2000,
+    partTypes: defaultPartTypes,
+    countries: defaultCountries,
+  }
+}
+
 export const carBrands: CarBrand[] = [
-  {
-    id: 'hyundai',
-    name: brandNames.hyundai,
-    logo: hyundai,
-    fromYear: 2000,
-    origins: defaultOrigins,
-  },
-  {
-    id: 'mercedes',
-    name: brandNames.mercedes,
-    logo: mercedes,
-    fromYear: 2000,
-    origins: defaultOrigins,
-  },
-  { id: 'toyota', name: brandNames.toyota, logo: toyota, fromYear: 2000, origins: defaultOrigins },
-  { id: 'kia', name: brandNames.kia, logo: kia, fromYear: 2000, origins: defaultOrigins },
-  { id: 'bmw', name: brandNames.bmw, logo: bmw, fromYear: 2000, origins: defaultOrigins },
-  { id: 'nissan', name: brandNames.nissan, logo: nissan, fromYear: 2000, origins: defaultOrigins },
-  { id: 'isuzu', name: brandNames.isuzu, logo: isuzu, fromYear: 2000, origins: defaultOrigins },
-  { id: 'ford', name: brandNames.ford, logo: ford, fromYear: 2000, origins: defaultOrigins },
-  { id: 'opel', name: brandNames.opel, logo: opel, fromYear: 2000, origins: defaultOrigins },
+  brand('hyundai', hyundai),
+  brand('mercedes', mercedes),
+  brand('toyota', toyota),
+  brand('kia', kia),
+  brand('bmw', bmw),
+  brand('nissan', nissan),
+  brand('isuzu', isuzu),
+  brand('ford', ford),
+  brand('opel', opel),
 ]
 
 function product(
   index: number,
-  origin: PartOrigin,
+  type: PartType,
+  countryId: CountryId,
   price: number,
-  supplierNumber: number,
+  supplierPosition: number,
   extra: Partial<Product> = {},
 ): Product {
   return {
     id: `part-${index}`,
     title: partNames.isuzuFender,
     partNumber: '04465-0K240',
-    supplier: supplierName(supplierNumber),
+    supplierId: `supplier-${supplierPosition}`,
+    supplierPosition,
     brandLogo: hyundai,
-    origin,
+    type,
+    countryId,
     price,
     ...extra,
   }
@@ -67,31 +83,42 @@ const alternativeParts: Product[] = [1, 2].map((index) => ({
   id: `alt-${index}`,
   title: partNames.isuzuPiston,
   partNumber: '04465-0K240',
-  supplier: supplierName(8),
+  supplierId: 'supplier-8',
+  supplierPosition: 8,
   brandLogo: hyundai,
-  origin: 'chinese',
+  type: 'aftermarket',
+  countryId: 'china',
   price: 200,
   highlight: 'cheapest',
 }))
 
-/** Mirrors the Home frame: cheapest offer first (with alternatives), then suppliers 2–9. */
+/**
+ * Mirrors the Home frame: cheapest offer first (with alternatives), then suppliers 2–9. Some
+ * suppliers gave a quantity (`stockQuantity`), so the cart can buy those parts straight away.
+ */
 export const searchResults: Product[] = [
-  product(1, 'korean', 160, 1, {
+  product(1, 'aftermarket', 'korea', 160, 1, {
     highlight: 'cheapest',
-    discounted: true,
+    priceBefore: 200,
+    stockQuantity: 5,
     alternatives: alternativeParts,
   }),
-  product(2, 'original', 200, 2),
-  product(3, 'original', 200, 2),
-  product(4, 'taiwanese', 200, 3),
-  ...[4, 5, 6, 7, 8, 9].map((supplier, index) => product(index + 5, 'original', 200, supplier)),
+  product(2, 'original', 'japan', 200, 2, { stockQuantity: 10 }),
+  product(3, 'original', 'japan', 200, 2, { stockQuantity: 2 }),
+  product(4, 'aftermarket', 'taiwan', 200, 3),
+  ...[4, 5, 6, 7, 8, 9].map((supplier, index) =>
+    product(index + 5, 'original', 'japan', 200, supplier),
+  ),
 ]
 
 export const recentSearches: string[] = ['04465-0K240', '04465-0K240']
 
 /** Offers page (Figma "العروض" 1167:8555): discounted parts, 15 per page. */
 export const offerProducts: Product[] = Array.from({ length: 15 }, (_, index) =>
-  product(index + 100, 'original', 150, 2, { id: `offer-${index + 1}`, discounted: true }),
+  product(index + 100, 'original', 'japan', 150, 2, {
+    id: `offer-${index + 1}`,
+    priceBefore: 200,
+  }),
 )
 
 /** Total discounted parts shown in the offers header ("500 قطعة في العروض"). */
@@ -99,5 +126,5 @@ export const offerProductsTotal = 500
 
 /** "اقتراحات أخرى" under the not-available message (Figma "غير متوفر" 1167:10667). */
 export const unavailableSuggestions: Product[] = [1, 2].map((index) =>
-  product(index + 200, 'original', 200, 2, { id: `suggestion-${index}` }),
+  product(index + 200, 'original', 'japan', 200, 2, { id: `suggestion-${index}` }),
 )

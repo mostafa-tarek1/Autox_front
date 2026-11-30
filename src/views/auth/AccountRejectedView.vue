@@ -5,11 +5,14 @@ import FileUnknownIcon from '@/assets/icons/file-unknown--stroke-rounded.svg'
 import UserBlockIcon from '@/assets/icons/user-block-01--duotone-rounded.svg'
 import AuthCard from '@/components/auth/AuthCard.vue'
 import AuthHeading from '@/components/auth/AuthHeading.vue'
-import BaseButton from '@/components/ui/BaseButton.vue'
+import SupportContacts from '@/components/auth/SupportContacts.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
-import { rejectionReasons } from '@/mocks/auth'
+import { rejectionReason } from '@/mocks/auth'
 
-/** Registration rejected by the admin, with the wrong data and a way back (Figma 1292:12207). */
+/**
+ * Registration rejected by the admin (Figma 1292:12207): the admin's reason and the support
+ * contacts. A rejected trader cannot register again; the administration sorts it out.
+ */
 const { t } = useI18n()
 const localized = useLocalizedText()
 </script>
@@ -28,17 +31,11 @@ const localized = useLocalizedText()
       <div class="flex flex-col items-start gap-2 rounded-2xl bg-white p-4">
         <p class="flex items-center gap-2 text-body-md text-secondary">
           <FileUnknownIcon class="size-4 shrink-0 text-error" aria-hidden="true" />
-          {{ t('auth.rejected.reasonsTitle') }}
+          {{ t('auth.rejected.reasonTitle') }}
         </p>
-        <ul class="flex flex-col gap-1 text-body-md text-ink">
-          <li v-for="reason in rejectionReasons" :key="localized(reason)">
-            {{ localized(reason) }}
-          </li>
-        </ul>
+        <p class="text-body-md whitespace-pre-line text-ink">{{ localized(rejectionReason) }}</p>
       </div>
     </div>
-    <BaseButton :to="{ name: 'register' }" class="w-full sm:w-[304px]">
-      {{ t('auth.rejected.registerAgain') }}
-    </BaseButton>
+    <SupportContacts />
   </AuthCard>
 </template>

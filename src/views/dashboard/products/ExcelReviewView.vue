@@ -27,8 +27,12 @@ const PAGE_SIZE = 10
 const page = ref(1)
 const isSuccessOpen = ref(false)
 
-/** File rows keep their original number (1-based) so the error list matches the sheet. */
-const rows = ref(excelImportRows.map((row, index) => ({ ...row, number: index + 1 })))
+/**
+ * Rows keep their line in the sheet so the error list matches what the supplier sees in Excel: row 1
+ * is the heading, so the first part is row 2 (as the API reports it).
+ */
+const FIRST_DATA_ROW = 2
+const rows = ref(excelImportRows.map((row, index) => ({ ...row, number: index + FIRST_DATA_ROW })))
 const totalPages = computed(() => Math.max(1, Math.ceil(rows.value.length / PAGE_SIZE)))
 const visible = computed(() =>
   rows.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
@@ -81,7 +85,7 @@ const cellLabel = 'text-body-sm text-secondary md:hidden'
         <li
           v-for="row in visible"
           :key="row.number"
-          class="flex flex-col gap-2 border-b border-line p-4 transition-colors hover:bg-surface md:grid md:min-h-[69px] md:grid-cols-[2rem_1.2fr_2fr_0.7fr_1fr_36px] md:items-center md:gap-6 xl:grid-cols-[9px_178px_260px_99px_156px_36px] xl:gap-[72px]"
+          class="flex flex-col gap-2 border-b border-line p-4 transition-colors hover:bg-surface md:grid md:min-h-[69px] md:grid-cols-[2rem_1.2fr_2fr_0.7fr_0.7fr_1fr_36px] md:items-center md:gap-6 xl:grid-cols-[24px_178px_260px_99px_80px_156px_36px] xl:gap-12"
         >
           <span :class="cell">
             <span :class="cellLabel">#</span>
@@ -104,7 +108,14 @@ const cellLabel = 'text-body-sm text-secondary md:hidden'
           </span>
           <span :class="cell">
             <span :class="cellLabel">{{ t('dashboard.products.columns.type') }}</span>
-            <span class="text-body-sm text-ink">{{ t(`catalog.origins.${row.origin}`) }}</span>
+            <span class="text-body-sm text-ink">{{ t(`catalog.partTypes.${row.type}`) }}</span>
+          </span>
+          <span :class="cell">
+            <span :class="cellLabel">{{ t('dashboard.products.columns.quantity') }}</span>
+            <span class="text-body-sm text-ink tabular-nums">
+              <template v-if="row.quantity !== null">{{ row.quantity }}</template>
+              <span v-else class="text-secondary">{{ t('dashboard.products.quantityUnset') }}</span>
+            </span>
           </span>
           <span :class="cell">
             <span :class="cellLabel">{{ t('dashboard.products.columns.price') }}</span>

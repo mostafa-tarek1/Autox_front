@@ -55,10 +55,6 @@
         "title": "Offer details",
         "customerRequests": "Customer requests",
         "offered": "Offered price",
-        "customerData": "Customer details",
-        "name": "Name",
-        "phone": "Mobile number",
-        "address": "Address",
         "pieces": "{count} pcs",
         "requestTitle": "Quotation request",
         "addOffer": "Add a quotation"
@@ -130,13 +126,18 @@
         "columns": {
           "orderNumber": "Order no.",
           "amount": "Amount",
-          "customer": "Customer",
           "date": "Date",
           "actions": "Actions"
         },
-        "orderNumber": "Order no.:",
+        "status": "Status",
+        "statuses": {
+          "pending": "Awaiting issue",
+          "issued": "Issued",
+          "failed": "Issue failed"
+        },
+        "notIssued": "The invoice can be downloaded once the accounting system issues it",
+        "opensNewTab": "opens in a new tab",
         "downloadInvoice": "Download invoice",
-        "preview": "Invoice preview",
         "notFound": "Invoice not found"
       },
       "withdraw": {
@@ -232,6 +233,7 @@
         "partNumber": "Part number",
         "name": "Part name",
         "type": "Type",
+        "quantity": "Available qty",
         "price": "Part price",
         "controls": "Actions"
       },
@@ -273,15 +275,22 @@
       "errors": {
         "partNumber": "Enter the part number",
         "name": "Enter the part name",
-        "origin": "Choose the type",
+        "type": "Choose the type",
         "brand": "Choose the car brand",
         "price": "Enter a valid price",
+        "quantity": "Enter a valid quantity",
         "selectOne": "Select at least one part",
         "prices": "Enter a price for every selected part",
         "country": "Choose the country of origin"
       },
       "country": "Country of origin",
       "priceBeforeTax": "Part price before VAT",
+      "quantity": "Available quantity (optional)",
+      "quantityPlaceholder": "e.g. 10",
+      "quantityHint": "When it covers the order the trader buys straight away; otherwise the trader sends an availability request",
+      "quantityUnset": "Not set",
+      "fromCatalogHint": "This part is in the catalog: its type, country of origin and brand come from the catalog and cannot be changed",
+      "editHint": "Only the price and the available quantity can be changed",
       "notInCatalog": "This product is not in the catalog",
       "notInCatalogHint": "The admin will review the part first",
       "downloadTemplate": "Download the Excel template for your products",
@@ -305,7 +314,11 @@
           "priceAfter": "Enter a price below the current one",
           "date": "Choose a date",
           "order": "The end date must be after the start date"
-        }
+        },
+        "running": "Discount running until {date}",
+        "stopped": "Discount stopped",
+        "stop": "Stop discount",
+        "remove": "Remove discount"
       }
     },
     "back": "Back",
@@ -320,11 +333,19 @@
       "invalidFormat": "The PIN is 4 digits",
       "saved": "PIN updated",
       "enterTitle": "Enter your PIN to sign in",
+      "linkHint": "Enter your PIN to open the request sent to you on WhatsApp",
       "enter": "Enter",
       "wrong": "Incorrect PIN"
     },
     "suspended": {
       "title": "Your account is suspended. Contact us to reactivate it"
+    },
+    "terms": {
+      "version": "Supplier terms · version {version}",
+      "publishedOn": "Published on {date}",
+      "newVersion": "A new version of the terms was published; please review and accept it",
+      "accept": "I accept the terms",
+      "accepted": "You accepted this version"
     }
   },
   "pageTitles": {

@@ -6,14 +6,16 @@ import DashboardDrawer from '@/components/dashboard/shared/DashboardDrawer.vue'
 import DateSelectField from '@/components/form/DateSelectField.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { formatFinanceDate } from '@/mocks/dashboard-finance'
 import type { ProductOffer, SupplierProduct } from '@/mocks/dashboard-products'
 
 /**
  * "اضافة عرض علي القطعة" side panel (Figma "Add offer" 1167:15924): the current price, the discounted
- * price and the dates the discount runs between.
+ * price and the dates the discount runs between. A part that has a discount also shows its state
+ * and can stop it now (it can be applied again) or remove it.
  */
 const props = defineProps<{ product: SupplierProduct | null }>()
-const emit = defineEmits<{ apply: [offer: ProductOffer] }>()
+const emit = defineEmits<{ apply: [offer: ProductOffer]; stop: []; remove: [] }>()
 const open = defineModel<boolean>('open', { default: false })
 const { t } = useI18n()
 
@@ -33,6 +35,17 @@ watch(open, (isOpen) => {
 })
 
 const priceBefore = computed(() => (props.product?.price ?? 0).toFixed(2))
+const currentOffer = computed(() => props.product?.offer)
+
+function stop(): void {
+  emit('stop')
+  open.value = false
+}
+
+function remove(): void {
+  emit('remove')
+  open.value = false
+}
 
 const errors = computed(() => {
   if (!submitted.value) {
@@ -75,6 +88,30 @@ function sanitizePrice(value: string): string {
 <template>
   <DashboardDrawer v-model:open="open" :title="t('dashboard.products.offer.title')">
     <form class="flex flex-col gap-6 px-6 py-4" novalidate @submit.prevent="apply">
+      <div
+        v-if="currentOffer"
+        class="flex flex-col gap-3 rounded-xl bg-surface p-3"
+        role="status"
+        aria-live="polite"
+      >
+        <p class="text-body-md" :class="currentOffer.stopped ? 'text-secondary' : 'text-success'">
+          {{
+            currentOffer.stopped
+              ? t('dashboard.products.offer.stopped')
+              : t('dashboard.products.offer.running', {
+                  date: formatFinanceDate(currentOffer.endsOn),
+                })
+          }}
+        </p>
+        <div class="flex flex-wrap gap-3">
+          <BaseButton v-if="!currentOffer.stopped" variant="soft" size="sm" @click="stop">
+            {{ t('dashboard.products.offer.stop') }}
+          </BaseButton>
+          <BaseButton variant="soft" size="sm" class="text-error!" @click="remove">
+            {{ t('dashboard.products.offer.remove') }}
+          </BaseButton>
+        </div>
+      </div>
       <div class="flex flex-col gap-4 [&_label]:text-muted">
         <TextField
           :model-value="priceBefore"
