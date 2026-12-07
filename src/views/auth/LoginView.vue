@@ -55,6 +55,7 @@ async function submit(): Promise<void> {
       name: 'verify-otp',
       state: {
         otpToken: challenge.otp_token,
+        resendAt: challenge.verification.resend_available_at ?? null,
         flow: 'login',
         redirect: safeRedirect(route.query.redirect),
       },

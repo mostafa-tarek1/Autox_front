@@ -29,6 +29,9 @@ function useTraderServer(
     if (request.method === 'GET' && request.path === 'structures/contact') {
       return { data: { form_title: 'تواصل معنا', phone: '+966 11 000 0000', whatsapp: '' } }
     }
+    if (request.method === 'GET' && request.path === 'structures/footer') {
+      return { data: { email: 'support@example.test', phone: '', whatsapp: '' } }
+    }
     if (request.method === 'POST' && request.path === 'traders/me/resubmit' && resubmit) {
       return resubmit(request)
     }
@@ -52,7 +55,7 @@ beforeEach(() => {
 afterEach(unmountAll)
 
 describe('rejected screen (spec 022)', () => {
-  it("shows the admin's reason, the opened resubmission and the support phone", async () => {
+  it("shows the admin's reason, the opened resubmission and the support contacts", async () => {
     useTraderServer(rejectedAccount())
     const { wrapper } = await mountAt(AccountRejectedView, '/account-rejected')
 
@@ -60,6 +63,7 @@ describe('rejected screen (spec 022)', () => {
     const resubmit = wrapper.findAll('a').find((link) => link.text() === 'اعادة التقديم')
     expect(resubmit?.attributes('href')).toBe('/account-rejected/resubmit')
     expect(wrapper.find('a[href="tel:+966110000000"]').text()).toContain('+966 11 000 0000')
+    expect(wrapper.find('a[href="mailto:support@example.test"]').exists()).toBe(true)
   })
 
   it('offers no resubmission until the admin opens it', async () => {
@@ -119,6 +123,7 @@ describe('resubmission (spec 022)', () => {
     const { requests } = useTraderServer(rejectedAccount(), () => ({
       status: 403,
       message: 'لا يمكنك إعادة التقديم الآن. تواصل مع الدعم لأن طلبك رُفض.',
+      data: { code: 'resubmission_closed' },
     }))
     const { wrapper, router } = await mountResubmit()
 
@@ -135,6 +140,7 @@ describe('resubmission (spec 022)', () => {
     useTraderServer(rejectedAccount(), () => ({
       status: 422,
       message: 'المستندات المطلوبة ناقصة: اثبات العنوان الوطني.',
+      data: { code: 'missing_documents' },
     }))
     const { wrapper } = await mountResubmit()
 

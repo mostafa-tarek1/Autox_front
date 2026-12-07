@@ -233,6 +233,7 @@ watch(isDone, (open, wasOpen) => {
     :code-length="challenge?.code_length"
     :verify="send"
     :resend="resend"
+    :resend-at="challenge?.resend_available_at"
     @confirmed="afterCode"
   />
 

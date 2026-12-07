@@ -2,7 +2,8 @@ import { api, type TraderAccountStatus } from '@/services/api/client'
 
 /**
  * Trader sign-in by SMS code (spec 003): `auth/sign-in` sends a code and returns its `otp_token`,
- * `auth/verify` trades token + code for a JWT (60 min, no refresh: sign in again).
+ * `auth/verify` trades token + code for a JWT (60 min), which `auth/refresh` renews for two weeks
+ * from that sign-in.
  */
 
 export interface OtpChallenge {
@@ -15,6 +16,8 @@ export interface OtpChallenge {
     channel: string
     code_length: number
     expires_at: string
+    /** When the server takes a request for another code (its resend cooldown). */
+    resend_available_at?: string
   }
 }
 
@@ -88,31 +91,68 @@ export function resendCode(otpToken: string): Promise<OtpChallenge> {
   return api<OtpChallenge>('auth/resend', { method: 'POST', body: { otp_token: otpToken } })
 }
 
-/** Always succeeds on the server's side, even with an expired token. */
-export async function signOut(): Promise<void> {
-  await api<unknown>('auth/sign-out', { method: 'POST' })
+/**
+ * `POST auth/refresh` with the current token, even expired: a new token (the same reply as
+ * `auth/verify`), and `token` stops working. `401` once two weeks have passed since the code
+ * sign-in, or the token was revoked; `403` (`data.status`) suspended.
+ */
+export function refreshSession(token: string): Promise<VerifiedSession> {
+  return api<VerifiedSession>('auth/refresh', { method: 'POST', token })
+}
+
+/** Always succeeds on the server's side, even with an expired token (sent as is, not renewed). */
+export async function signOut(token: string | null): Promise<void> {
+  await api<unknown>('auth/sign-out', { method: 'POST', token })
 }
 
 export function fetchTraderAccount(): Promise<TraderAccount> {
   return api<TraderAccount>('traders/me')
 }
 
-/** Documents a trader uploads as `documents[<type>]` (PDF, JPG or PNG). */
+/** The documents the design names; the API may list others (`label` names them). */
 export type TraderDocumentType = 'commercial_register' | 'vat_certificate' | 'national_address'
 
+/** `GET traders/registration-requirements`: what registration and resubmission ask for. */
+export interface RegistrationRequirements {
+  /** Every type, in order; `required` follows the admin's «المستندات المطلوبة» setting. */
+  documents: Array<{ type: string; label: string; required: boolean }>
+  /** Per file. */
+  max_file_kb: number
+  /** MIME types. */
+  accepted_types: string[]
+}
+
 /**
- * The documents registration asks for, in the design's order. Which are required, and their size
- * limit, are admin settings the API does not expose (default: all three, 5 MB each): the form
- * assumes the default, and a `422` on `documents.<type>` has the last word.
+ * The API's own defaults: the form uses them until the requirements arrive, or when they cannot
+ * be read (a `422` on `documents.<type>` has the last word anyway).
  */
-export const REGISTRATION_DOCUMENTS: ReadonlyArray<{
-  type: TraderDocumentType
-  required: boolean
-}> = [
-  { type: 'commercial_register', required: true },
-  { type: 'vat_certificate', required: true },
-  { type: 'national_address', required: true },
+export const DEFAULT_REGISTRATION_REQUIREMENTS: RegistrationRequirements = {
+  documents: [
+    { type: 'commercial_register', label: '', required: true },
+    { type: 'vat_certificate', label: '', required: true },
+    { type: 'national_address', label: '', required: true },
+  ],
+  max_file_kb: 5120,
+  accepted_types: ['application/pdf', 'image/jpeg', 'image/png'],
+}
+
+/** Public, 30 a minute. Follows the admin's settings. */
+export function fetchRegistrationRequirements(): Promise<RegistrationRequirements> {
+  return api<RegistrationRequirements>('traders/registration-requirements')
+}
+
+/** File extensions by MIME type, in the order the copy names them («PNG أو JPG أو PDF»). */
+const EXTENSIONS: ReadonlyArray<[mime: string, extensions: string[]]> = [
+  ['image/png', ['.png']],
+  ['image/jpeg', ['.jpg', '.jpeg']],
+  ['application/pdf', ['.pdf']],
+  ['image/webp', ['.webp']],
 ]
+
+/** The extensions a file input takes for these MIME types (`.png,.jpg,.jpeg,.pdf`). */
+export function acceptedExtensions(types: readonly string[]): string[] {
+  return EXTENSIONS.filter(([mime]) => types.includes(mime)).flatMap(([, list]) => list)
+}
 
 /** What registration and resubmission send, the phone aside (spec 022: no city, no address). */
 export interface TraderApplication {
@@ -123,15 +163,16 @@ export interface TraderApplication {
   commercial_register: string
   /** 15 digits, starting and ending with 3. */
   vat_number: string
-  documents: Partial<Record<TraderDocumentType, File>>
+  /** By document type (`documents[<type>]`). */
+  documents: Partial<Record<string, File>>
 }
 
 /**
  * `POST traders/register` (multipart, 5 a minute) texts a code to the number: verify it with
  * {@link verifyCode}, which signs the trader in, under review. Sending it again before verifying
- * refreshes the registration (same email only). Refusals carry only their message (no
- * `data.code`): `409` phone_registered, organization_registered, email_taken,
- * pending_email_conflict, account_rejected; `422` registration_not_possible, or field errors.
+ * refreshes the registration (same email only). Refusals carry `data.code` next to the message:
+ * `409` phone_registered, organization_registered, email_taken, pending_email_conflict,
+ * account_rejected; `422` registration_not_possible, or field errors.
  */
 export function registerTrader(
   application: TraderApplication & { phone: string },
@@ -145,8 +186,9 @@ export function registerTrader(
 /**
  * `POST traders/me/resubmit` (multipart): a rejected trader the admin let resubmit (`can_resubmit`),
  * once. No phone; a document sent replaces the one of its type, the others stay on file. Returns
- * the account, back `under_review`. `403` resubmission_closed (or no longer rejected), `422`
- * missing_documents (message only) or field errors, `409` organization_registered, email_taken.
+ * the account, back `under_review`. Refusals (`data.code`): `403` resubmission_closed,
+ * not_allowed_in_status; `422` missing_documents, registration_not_possible, or field errors;
+ * `409` organization_registered, email_taken.
  */
 export function resubmitApplication(application: TraderApplication): Promise<TraderAccount> {
   return api<TraderAccount>('traders/me/resubmit', {
@@ -180,4 +222,15 @@ export interface SupportContact {
 /** Public `GET structures/contact`; `404` until the admin publishes the contact section. */
 export function fetchSupportContact(): Promise<SupportContact> {
   return api<SupportContact>('structures/contact')
+}
+
+/** Public `GET structures/footer`: the site's contact email (the contact section has none). */
+export interface FooterContact {
+  email: string
+  phone: string
+  whatsapp: string
+}
+
+export function fetchFooterContact(): Promise<FooterContact> {
+  return api<FooterContact>('structures/footer')
 }

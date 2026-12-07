@@ -6,7 +6,9 @@ import OtpInput from '@/components/auth/OtpInput.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { useResendCountdown } from '@/composables/useResendCountdown'
 import { verifyOtp } from '@/mocks/auth'
+import { ApiError } from '@/services/api/client'
 
 /**
  * "ادخال كود OTP" dialog (Figma 1192:16040) that guards a sensitive change: a new mobile number,
@@ -26,6 +28,8 @@ const props = withDefaults(
     verify?: (code: string) => Promise<void>
     /** Asks for a new code (`429` with a cooldown is shown as the server says). */
     resend?: () => Promise<void>
+    /** When another code can be asked for (`resend_available_at`): counted down on the link. */
+    resendAt?: string | null
   }>(),
   {
     title: undefined,
@@ -34,6 +38,7 @@ const props = withDefaults(
     codeLength: 4,
     verify: undefined,
     resend: undefined,
+    resendAt: null,
   },
 )
 const emit = defineEmits<{ confirmed: [] }>()
@@ -48,6 +53,7 @@ const notice = ref('')
 const isSubmitting = ref(false)
 const isResending = ref(false)
 const isComplete = computed(() => code.value.length === props.codeLength)
+const { seconds: resendWait, waitFor, waitUntil } = useResendCountdown()
 
 const subtitleText = computed(
   () =>
@@ -62,6 +68,17 @@ watch(open, (isOpen) => {
     notice.value = ''
   }
 })
+
+/** Each new code (the first, then every resend) says when the next one can be asked for. */
+watch(
+  () => [open.value, props.resendAt] as const,
+  ([isOpen, resendAt]) => {
+    if (isOpen) {
+      waitUntil(resendAt)
+    }
+  },
+  { immediate: true },
+)
 
 async function check(): Promise<boolean> {
   if (props.verify) {
@@ -105,7 +122,7 @@ watch(isComplete, (complete) => {
 })
 
 async function requestAgain(): Promise<void> {
-  if (!props.resend || isResending.value) {
+  if (!props.resend || isResending.value || resendWait.value) {
     return
   }
   isResending.value = true
@@ -116,6 +133,9 @@ async function requestAgain(): Promise<void> {
     code.value = ''
     notice.value = t('otp.resent')
   } catch (caught) {
+    if (caught instanceof ApiError && caught.status === 429) {
+      waitFor(caught.field<number>('retry_after_seconds'))
+    }
     error.value = errorMessage(caught)
   } finally {
     isResending.value = false
@@ -164,10 +184,10 @@ async function requestAgain(): Promise<void> {
           v-if="resend"
           type="button"
           class="text-body-sm text-primary underline-offset-4 hover:underline disabled:opacity-50"
-          :disabled="isResending"
+          :disabled="isResending || resendWait > 0"
           @click="requestAgain"
         >
-          {{ t('otp.resend') }}
+          {{ resendWait ? t('otp.resendIn', { seconds: resendWait }) : t('otp.resend') }}
         </button>
       </div>
     </form>

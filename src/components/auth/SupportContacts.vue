@@ -4,38 +4,35 @@ import { useI18n } from 'vue-i18n'
 
 import CallingIcon from '@/assets/icons/calling-02--stroke-rounded.svg'
 import MailIcon from '@/assets/icons/mail-02--stroke-rounded.svg'
-import { contactDetails } from '@/mocks/public'
-import { fetchSupportContact } from '@/services/api/auth'
+import { fetchFooterContact, fetchSupportContact } from '@/services/api/auth'
 
 /**
  * "اتصل بنا" / "راسلنا" tiles shown when an account is rejected or suspended.
  * - `glass`: on the frosted auth card (Figma 1292:12466), white text on a 10% white tile.
  * - `light`: on the supplier dashboard card (Figma 1292:12640), surface tile with a white icon box.
  *
- * The phone is the admin's (`GET structures/contact`, spec 022), read once mounted; its tile stays
- * out while there is none. That section has no email, so the email is still the mock one.
+ * Both are the admin's, read once mounted: the phone from `GET structures/contact` (spec 022, the
+ * footer's as a fallback), the email from `GET structures/footer`. A tile waits for its value.
  */
 withDefaults(defineProps<{ tone?: 'glass' | 'light' }>(), { tone: 'glass' })
 const { t } = useI18n()
 
 const phone = ref('')
+const email = ref('')
 
 onMounted(async () => {
-  try {
-    phone.value = (await fetchSupportContact()).phone?.trim() ?? ''
-  } catch {
-    phone.value = ''
-  }
+  const [contact, footer] = await Promise.allSettled([fetchSupportContact(), fetchFooterContact()])
+  const contactPhone = contact.status === 'fulfilled' ? contact.value.phone?.trim() : ''
+  const footerPhone = footer.status === 'fulfilled' ? footer.value.phone?.trim() : ''
+  phone.value = contactPhone || footerPhone || ''
+  email.value = (footer.status === 'fulfilled' && footer.value.email?.trim()) || ''
 })
 
 /** Email first (inline start), then the phone, as in both frames. */
 const items = computed(() => [
-  {
-    key: 'email',
-    icon: MailIcon,
-    value: contactDetails.email,
-    href: `mailto:${contactDetails.email}`,
-  },
+  ...(email.value
+    ? [{ key: 'email', icon: MailIcon, value: email.value, href: `mailto:${email.value}` }]
+    : []),
   ...(phone.value
     ? [
         {

@@ -1,15 +1,30 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import { fetchTraderAccount, signOut as apiSignOut, type TraderAccount } from '@/services/api/auth'
+import {
+  fetchTraderAccount,
+  refreshSession,
+  signOut as apiSignOut,
+  type TraderAccount,
+} from '@/services/api/auth'
+import { ApiError } from '@/services/api/client'
+import { isRenewable, needsRenewal } from '@/services/api/token'
+
+export { tokenExpiry } from '@/services/api/token'
 
 export const TOKEN_STORAGE_KEY = 'autox.trader.token'
+
+/** Held by the tab renewing the token, so another tab waits and takes the new one. */
+const RENEWAL_LOCK = 'autox.trader.token.renewal'
 
 /**
  * The signed-in trader. The JWT is kept in localStorage (browser only), which stays the source of
  * truth: {@link readStoredToken} is what the API client and the route guard read. The reactive
  * `token` mirrors it for the UI and is filled once the app is mounted, so the first client render
  * still matches the pre-rendered (signed-out) markup.
+ *
+ * An expired token is still a session for two weeks from the code sign-in: the API client renews
+ * it with {@link renew} before it is sent.
  */
 export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(null)
@@ -42,6 +57,27 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /**
+   * `auth/refresh` for the API client, which runs one at a time in this tab. Other tabs share the
+   * token, and renewing revokes it: under a lock across tabs, a tab that waited finds the token the
+   * first one stored and uses it instead. Rejects with the refusal (`401`: the session is over).
+   */
+  function renew(stale: string): Promise<string> {
+    return withRenewalLock(async () => {
+      const stored = readStoredToken()
+      if (!stored) {
+        throw new ApiError(401, 'No session to renew.')
+      }
+      if (stored !== stale && !needsRenewal(stored)) {
+        token.value = stored
+        return stored
+      }
+      const session = await refreshSession(stored)
+      startSession(session.token)
+      return session.token
+    })
+  }
+
   async function loadAccount(): Promise<TraderAccount> {
     account.value = await fetchTraderAccount()
     return account.value
@@ -50,7 +86,7 @@ export const useAuthStore = defineStore('auth', () => {
   /** The server call cannot fail for the trader: the session is dropped whatever it answers. */
   async function signOut(): Promise<void> {
     try {
-      await apiSignOut()
+      await apiSignOut(readStoredToken())
     } catch {
       // Expired or revoked already.
     } finally {
@@ -58,10 +94,23 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { token, account, isSignedIn, restore, startSession, clear, loadAccount, signOut }
+  return {
+    token,
+    account,
+    isSignedIn,
+    restore,
+    startSession,
+    clear,
+    renew,
+    loadAccount,
+    signOut,
+  }
 })
 
-/** The stored token, or `null` when there is none or it has expired (by its `exp` claim). */
+/**
+ * The stored token, or `null` when there is none or it can no longer be renewed (two weeks after
+ * the code sign-in). It may have expired: the API client renews it before sending it.
+ */
 export function readStoredToken(now: number = Date.now()): string | null {
   let stored: string | null = null
   try {
@@ -69,24 +118,11 @@ export function readStoredToken(now: number = Date.now()): string | null {
   } catch {
     return null
   }
-  if (!stored) {
-    return null
-  }
-  const expiresAt = tokenExpiry(stored)
-  return expiresAt === null || expiresAt > now ? stored : null
+  return stored && isRenewable(stored, now) ? stored : null
 }
 
-/** Milliseconds since epoch from the JWT's `exp`, or `null` when it cannot be read. */
-export function tokenExpiry(token: string): number | null {
-  const payload = token.split('.')[1]
-  if (!payload) {
-    return null
-  }
-  try {
-    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
-    const exp = (JSON.parse(json) as { exp?: unknown }).exp
-    return typeof exp === 'number' ? exp * 1000 : null
-  } catch {
-    return null
-  }
+/** Web Locks where the browser has them; otherwise this tab's own order is enough. */
+function withRenewalLock<T>(work: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+  return locks ? locks.request(RENEWAL_LOCK, work) : work()
 }

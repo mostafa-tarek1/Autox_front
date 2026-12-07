@@ -89,7 +89,8 @@
     "confirm": "Confirm",
     "sentTo": "We sent the code to {phone}",
     "resend": "Resend the code",
-    "resent": "A new code was sent"
+    "resent": "A new code was sent",
+    "resendIn": "Resend in {seconds} s"
   },
   "errors": {
     "network": "Could not reach the server. Check your connection and try again.",

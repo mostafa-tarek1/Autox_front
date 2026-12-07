@@ -133,6 +133,20 @@ describe('OTP screen after registration', () => {
     expect(requests[1]!.body).toEqual({ otp_token: 'otp-register-2', code: '1234' })
   })
 
+  it('counts down to the resend time the code came with', async () => {
+    useOtpServer({})
+    const { wrapper } = await mountAt(VerifyOtpView, {
+      name: 'verify-otp',
+      state: {
+        otpToken: 'otp-register-1',
+        resendAt: new Date(Date.now() + 42_000).toISOString(),
+      },
+    })
+
+    expect(resendButton(wrapper).text()).toBe('اعادة الارسال بعد 42 ثانية')
+    expect(resendButton(wrapper).attributes('disabled')).toBeDefined()
+  })
+
   it('waits out the resend cooldown the server gives', async () => {
     useOtpServer({
       resend: () => ({

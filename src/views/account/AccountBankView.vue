@@ -503,6 +503,7 @@ async function run(
     :code-length="challenge?.code_length"
     :verify="confirmWithCode"
     :resend="resendCode"
+    :resend-at="challenge?.resend_available_at"
     @confirmed="afterCode"
   />
 

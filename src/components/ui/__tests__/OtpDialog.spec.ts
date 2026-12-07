@@ -58,4 +58,26 @@ describe('OTP dialog', () => {
     expect(verify).toHaveBeenCalledTimes(2)
     expect(wrapper.emitted('confirmed')).toBeUndefined()
   })
+
+  it('counts down to the time the server takes another code', async () => {
+    const resend = vi.fn<() => Promise<void>>().mockResolvedValue()
+    mount(OtpDialog, {
+      props: {
+        open: true,
+        resend,
+        resendAt: new Date(Date.now() + 42_000).toISOString(),
+      },
+      global: { plugins: [i18n] },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    const link = [...document.body.querySelectorAll('button[type="button"]')].find((button) =>
+      button.textContent?.includes('إعادة الإرسال'),
+    ) as HTMLButtonElement
+    expect(link.textContent?.trim()).toBe('إعادة الإرسال بعد 42 ثانية')
+    expect(link.disabled).toBe(true)
+    link.click()
+    expect(resend).not.toHaveBeenCalled()
+  })
 })

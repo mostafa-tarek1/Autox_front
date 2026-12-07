@@ -12,7 +12,8 @@ import { readStoredToken, useAuthStore } from '@/stores/auth'
  *
  * The guard runs in the browser only. Pages are pre-rendered signed out, so on the first load it
  * waits until the page is hydrated and then redirects; later navigations are checked before they
- * happen. An expired session (401) or an account that lost its approval (403) is handled here too.
+ * happen. A session that is over (a 401 past renewal: revoked, or two weeks since the code sign-in)
+ * or an account that lost its approval (403) is handled here too.
  */
 export default defineNuxtPlugin((nuxtApp) => {
   const router = nuxtApp.$router as Router
@@ -22,6 +23,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     baseURL: useRuntimeConfig().public.apiBase,
     getToken: () => readStoredToken(),
     getLocale: () => i18n.global.locale.value,
+    renewToken: (stale) => auth.renew(stale),
     onUnauthorized: () => {
       auth.clear()
       const current = router.currentRoute.value

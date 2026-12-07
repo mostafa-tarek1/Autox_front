@@ -72,6 +72,10 @@ function readServerErrors(error: unknown): boolean {
       found[field] = message
     }
   }
+  // `409 phone_taken`, `422 same_phone`: about the new number.
+  if (error.code === 'phone_taken' || error.code === 'same_phone') {
+    found.phone = error.message
+  }
   serverErrors.value = found
   return Object.keys(found).length > 0
 }
@@ -176,5 +180,6 @@ async function resendPhoneCode(): Promise<void> {
     :code-length="challenge?.verification.code_length"
     :verify="confirmPhone"
     :resend="resendPhoneCode"
+    :resend-at="challenge?.verification.resend_available_at"
   />
 </template>

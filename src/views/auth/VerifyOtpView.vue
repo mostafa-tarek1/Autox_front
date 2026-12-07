@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useIntervalFn } from '@vueuse/core'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
@@ -8,6 +7,7 @@ import AuthCard from '@/components/auth/AuthCard.vue'
 import AuthHeading from '@/components/auth/AuthHeading.vue'
 import OtpInput from '@/components/auth/OtpInput.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useResendCountdown } from '@/composables/useResendCountdown'
 import { accountStatusRoute, safeRedirect } from '@/router/authGuard'
 import { resendCode, verifyCode, type SignedInTrader } from '@/services/api/auth'
 import { ApiError } from '@/services/api/client'
@@ -21,11 +21,15 @@ const auth = useAuthStore()
 
 /**
  * Sign-in (`POST auth/sign-in`) and registration (`POST traders/register`) both get here with the
- * `otp_token` of the code they sent, sign-in also with the page to return to. Both come through
- * history state, so neither lands in the URL. The page is client-only (`routeRules` in
- * nuxt.config.ts), so it reads that state in setup.
+ * `otp_token` of the code they sent and when another can be asked for (`resendAt`), sign-in also
+ * with the page to return to. All come through history state, so none lands in the URL. The page
+ * is client-only (`routeRules` in nuxt.config.ts), so it reads that state in setup.
  */
-const state = router.options.history.state as { otpToken?: unknown; redirect?: unknown }
+const state = router.options.history.state as {
+  otpToken?: unknown
+  resendAt?: unknown
+  redirect?: unknown
+}
 const otpToken = ref(typeof state.otpToken === 'string' ? state.otpToken : null)
 const redirect = safeRedirect(state.redirect)
 
@@ -41,7 +45,9 @@ const isComplete = computed(() => code.value.length === OTP_LENGTH)
 onMounted(() => {
   if (!otpToken.value && !isPreview) {
     router.replace({ name: 'login' })
+    return
   }
+  waitUntil(typeof state.resendAt === 'string' ? state.resendAt : null)
 })
 
 /**
@@ -93,26 +99,16 @@ function onCodeChange(): void {
   error.value = ''
 }
 
-/** Seconds before the server takes another resend (from its `429`). */
-const resendWait = ref(0)
+/** Seconds before the server takes another resend, counted down on the link. */
+const { seconds: resendWait, waitFor, waitUntil } = useResendCountdown()
 const isResending = ref(false)
 /** «أرسلنا كودا جديدا…», or why no new code was sent. */
 const resendFeedback = ref('')
 
-const { pause: stopCountdown, resume: startCountdown } = useIntervalFn(
-  () => {
-    resendWait.value = Math.max(0, resendWait.value - 1)
-    if (!resendWait.value) {
-      stopCountdown()
-    }
-  },
-  1000,
-  { immediate: false },
-)
-
 /**
  * `POST auth/resend`: a new code and a new `otp_token`, kept in history state too so a reload
- * verifies the latest code. Too early: `429` with `retry_after_seconds`, counted down on the link.
+ * verifies the latest code. Too early (a clock ahead of the server's): `429` with
+ * `retry_after_seconds`.
  */
 async function resend(): Promise<void> {
   if (!otpToken.value || isResending.value || resendWait.value) {
@@ -122,16 +118,16 @@ async function resend(): Promise<void> {
   resendFeedback.value = ''
   try {
     const challenge = await resendCode(otpToken.value)
+    const resendAt = challenge.verification.resend_available_at ?? null
     otpToken.value = challenge.otp_token
-    rememberToken(challenge.otp_token)
+    rememberToken(challenge.otp_token, resendAt)
+    waitUntil(resendAt)
     code.value = ''
     error.value = ''
     resendFeedback.value = t('auth.otp.resent')
   } catch (cause) {
-    const wait = cause instanceof ApiError ? cause.field<number>('retry_after_seconds') : undefined
-    if (cause instanceof ApiError && cause.status === 429 && typeof wait === 'number' && wait > 0) {
-      resendWait.value = Math.ceil(wait)
-      startCountdown()
+    if (cause instanceof ApiError && cause.status === 429) {
+      waitFor(cause.field<number>('retry_after_seconds'))
     }
     if (!(cause instanceof ApiError && cause.field('reason') === 'cooldown')) {
       resendFeedback.value =
@@ -142,9 +138,9 @@ async function resend(): Promise<void> {
   }
 }
 
-function rememberToken(token: string): void {
+function rememberToken(token: string, resendAt: string | null): void {
   const history = router.options.history
-  history.replace(history.location, { ...history.state, otpToken: token })
+  history.replace(history.location, { ...history.state, otpToken: token, resendAt })
 }
 </script>
 

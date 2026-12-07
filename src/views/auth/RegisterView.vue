@@ -23,9 +23,12 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { accountStatusRoute } from '@/router/authGuard'
 import {
-  REGISTRATION_DOCUMENTS,
+  acceptedExtensions,
+  DEFAULT_REGISTRATION_REQUIREMENTS,
+  fetchRegistrationRequirements,
   registerTrader,
   resubmitApplication,
+  type RegistrationRequirements,
   type TraderApplication,
   type TraderDocumentType,
 } from '@/services/api/auth'
@@ -34,7 +37,8 @@ import { readStoredToken, useAuthStore } from '@/stores/auth'
 
 /**
  * Trader registration (`POST traders/register`, multipart): personal and company details, then
- * the documents, each marked required or optional. No address: the trader adds one later. The
+ * the documents, each marked required or optional. Which documents, their size limit and file
+ * types come from `GET traders/registration-requirements` (the admin's settings). No address: the trader adds one later. The
  * server texts a code; its `otp_token` goes to the OTP screen through history state (never the
  * URL), and verifying it signs the trader in, under review. «هل لديك حساب؟ تسجيل الدخول» under the
  * form leads back to sign-in.
@@ -43,11 +47,12 @@ import { readStoredToken, useAuthStore } from '@/stores/auth'
  * resubmit (`can_resubmit`) sends the form once more (`POST traders/me/resubmit`), prefilled from
  * `GET traders/me`, without the phone. The documents on file stay unless one is sent again.
  *
- * Server refusals come in the UI language: validation errors land on their fields, the others
- * (409, `registration_not_possible`…) above the button.
+ * Server refusals come in the UI language: validation errors land on their fields, and so do the
+ * refusals about one field (`data.code` `phone_registered`, `email_taken`…); the others
+ * (`organization_registered`, `account_rejected`, `registration_not_possible`) above the button.
  */
 const props = withDefaults(defineProps<{ resubmit?: boolean }>(), { resubmit: false })
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
 const errorMessage = useApiErrorMessage()
@@ -63,7 +68,7 @@ const FIELDS: readonly Field[] = [
   'vat_number',
 ]
 
-const DOCUMENT_LABELS: Record<TraderDocumentType, string> = {
+const DOCUMENT_LABELS: Readonly<Record<string, string>> = {
   commercial_register: 'auth.register.documents.commercialRegister',
   vat_certificate: 'auth.register.documents.vatCertificate',
   national_address: 'auth.register.documents.nationalAddress',
@@ -78,7 +83,9 @@ const form = reactive<Record<Field, string>>({
   commercial_register: '',
   vat_number: '',
 })
-const documents = reactive<Partial<Record<TraderDocumentType, File | null>>>({})
+const documents = reactive<Partial<Record<string, File | null>>>({})
+/** The API's defaults until `registration-requirements` answers. */
+const requirements = ref<RegistrationRequirements>(DEFAULT_REGISTRATION_REQUIREMENTS)
 /** Resubmission: the document types already on file. */
 const documentsOnFile = ref<string[]>([])
 
@@ -110,10 +117,36 @@ watch(
 )
 
 onMounted(async () => {
+  void loadRequirements()
   if (props.resubmit) {
     await loadApplication()
   }
 })
+
+/** Unread, the defaults stay: the server checks the files again anyway. */
+async function loadRequirements(): Promise<void> {
+  try {
+    const read = await fetchRegistrationRequirements()
+    if (read.documents.length) {
+      requirements.value = read
+    }
+  } catch {
+    // Keep the defaults.
+  }
+}
+
+const documentList = computed(() => requirements.value.documents)
+const accept = computed(() => {
+  const extensions = acceptedExtensions(requirements.value.accepted_types)
+  return (extensions.length ? extensions : ['.png', '.jpg', '.jpeg', '.pdf']).join(',')
+})
+/** `max_file_kb` in MB, as the copy says it (5120 → 5). */
+const maxSizeMb = computed(() => Math.round((requirements.value.max_file_kb / 1024) * 10) / 10)
+
+function documentLabel(document: { type: string; label: string }): string {
+  const key = DOCUMENT_LABELS[document.type as TraderDocumentType]
+  return key ? t(key) : document.label
+}
 
 /**
  * The rejected application, from `GET traders/me`. Read once mounted (the pre-rendered page has
@@ -150,9 +183,11 @@ async function loadApplication(): Promise<void> {
 
 /** Required documents neither picked nor (on resubmission) on file. */
 const missingDocuments = computed(() =>
-  REGISTRATION_DOCUMENTS.filter(
-    ({ type, required }) => required && !documents[type] && !documentsOnFile.value.includes(type),
-  ).map(({ type }) => type),
+  documentList.value
+    .filter(
+      ({ type, required }) => required && !documents[type] && !documentsOnFile.value.includes(type),
+    )
+    .map(({ type }) => type),
 )
 
 function localError(field: Field): string {
@@ -194,19 +229,19 @@ const documentMessages = computed(() => {
     documentError.value,
     submitted.value && missingDocuments.value.length ? t('auth.errors.documents') : '',
     serverErrors.documents ?? '',
-    ...REGISTRATION_DOCUMENTS.map(({ type }) => serverErrors[`documents.${type}`] ?? ''),
+    ...documentList.value.map(({ type }) => serverErrors[`documents.${type}`] ?? ''),
   ]
   return [...new Set(messages.filter(Boolean))]
 })
 
-function isDocumentInvalid(type: TraderDocumentType): boolean {
+function isDocumentInvalid(type: string): boolean {
   return (
     (submitted.value && missingDocuments.value.includes(type)) ||
     Boolean(serverErrors[`documents.${type}`])
   )
 }
 
-function requirementOf(type: TraderDocumentType, required: boolean): string {
+function requirementOf(type: string, required: boolean): string {
   if (documentsOnFile.value.includes(type)) {
     return t('auth.resubmit.documentOnFile')
   }
@@ -215,10 +250,20 @@ function requirementOf(type: TraderDocumentType, required: boolean): string {
 
 function onRejected(reason: 'size' | 'type'): void {
   documentError.value =
-    reason === 'size' ? t('auth.errors.fileSize', { size: 5 }) : t('auth.errors.fileType')
+    reason === 'size'
+      ? t('auth.errors.fileSize', { size: maxSizeMb.value })
+      : t('auth.errors.fileType', { types: typeNames.value })
 }
 
-function onDocumentPicked(type: TraderDocumentType, file: File | null): void {
+/** «PNG أو JPG أو PDF», in the UI language. */
+const typeNames = computed(() => {
+  const names = [...new Set(accept.value.split(',').map((extension) => extension.slice(1)))]
+    .filter((name) => name !== 'jpeg')
+    .map((name) => name.toUpperCase())
+  return new Intl.ListFormat(locale.value, { type: 'disjunction' }).format(names)
+})
+
+function onDocumentPicked(type: string, file: File | null): void {
   documents[type] = file
   documentError.value = ''
   delete serverErrors.documents
@@ -232,7 +277,7 @@ function onVatInput(value: string): void {
 
 function application(): TraderApplication {
   const attached = Object.fromEntries(
-    Object.entries(documents).filter((entry): entry is [TraderDocumentType, File] =>
+    Object.entries(documents).filter((entry): entry is [string, File] =>
       Boolean(entry[1]),
     ),
   )
@@ -260,7 +305,13 @@ async function submit(): Promise<void> {
       return
     }
     const challenge = await registerTrader({ ...application(), phone: form.phone })
-    await router.push({ name: 'verify-otp', state: { otpToken: challenge.otp_token } })
+    await router.push({
+      name: 'verify-otp',
+      state: {
+        otpToken: challenge.otp_token,
+        resendAt: challenge.verification.resend_available_at ?? null,
+      },
+    })
   } catch (error) {
     onRefused(error)
   } finally {
@@ -275,6 +326,16 @@ function isShown(field: string): boolean {
   }
   return (FIELDS as readonly string[]).includes(field) || field.startsWith('documents')
 }
+
+/** Refusals about one field (`data.code`): their message goes under it. */
+const CODE_FIELDS: Readonly<Record<string, Field>> = {
+  phone_registered: 'phone',
+  email_taken: 'email',
+  pending_email_conflict: 'email',
+}
+
+/** Resubmission is over: the admin closed it, it was used, or the account is no longer rejected. */
+const CLOSED_CODES: readonly string[] = ['resubmission_closed', 'not_allowed_in_status']
 
 function onRefused(error: unknown): void {
   if (!(error instanceof ApiError)) {
@@ -291,13 +352,17 @@ function onRefused(error: unknown): void {
     }
     return
   }
-  if (props.resubmit && error.status === 403) {
+  const field = error.code ? CODE_FIELDS[error.code] : undefined
+  if (field && isShown(field)) {
+    serverErrors[field] = error.message
+    return
+  }
+  if (props.resubmit && error.code && CLOSED_CODES.includes(error.code)) {
     isClosed.value = true
     formError.value = error.message
     return
   }
-  if (props.resubmit && error.status === 422) {
-    // `missing_documents`: the message names them.
+  if (error.code === 'missing_documents') {
     documentError.value = error.message
     return
   }
@@ -392,11 +457,13 @@ function onRefused(error: unknown): void {
         </div>
         <div class="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3">
           <DocumentTile
-            v-for="document in REGISTRATION_DOCUMENTS"
+            v-for="document in documentList"
             :key="document.type"
             :model-value="documents[document.type] ?? null"
-            :label="t(DOCUMENT_LABELS[document.type])"
+            :label="documentLabel(document)"
             :requirement="requirementOf(document.type, document.required)"
+            :accept="accept"
+            :max-size-mb="maxSizeMb"
             :invalid="isDocumentInvalid(document.type)"
             @update:model-value="onDocumentPicked(document.type, $event)"
             @rejected="onRejected"

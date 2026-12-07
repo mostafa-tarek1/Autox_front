@@ -19,12 +19,19 @@ const challenge = {
   },
 }
 
-function useRegisterServer(reply: () => FakeReply) {
-  return useFakeApi((request) =>
-    request.method === 'POST' && request.path === 'traders/register'
-      ? reply()
-      : { status: 404, message: 'غير موجود' },
-  )
+/** Answers `traders/register`, and the requirements when given (unread otherwise). */
+function useRegisterServer(reply: () => FakeReply, requirements?: unknown) {
+  const { requests } = useFakeApi((request) => {
+    if (request.method === 'POST' && request.path === 'traders/register') {
+      return reply()
+    }
+    if (request.path === 'traders/registration-requirements' && requirements) {
+      return { data: requirements }
+    }
+    return { status: 404, message: 'غير موجود' }
+  })
+  /** The registrations sent. */
+  return { sent: () => requests.filter((request) => request.method === 'POST') }
 }
 
 async function fillForm(wrapper: VueWrapper, commercialRegister = '1010-123 456') {
@@ -69,14 +76,14 @@ describe('register sign-in line', () => {
 
 describe('registration', () => {
   it('sends the details and documents as multipart, then verifies the number with the token in history state', async () => {
-    const { requests } = useRegisterServer(() => ({ status: 201, data: challenge }))
+    const { sent } = useRegisterServer(() => ({ status: 201, data: challenge }))
     const { wrapper, router } = await mountAt(RegisterView, '/register')
 
     await fillForm(wrapper)
     await send(wrapper)
 
-    expect(requests).toHaveLength(1)
-    expect(formFields(requests[0]!.body)).toEqual({
+    expect(sent()).toHaveLength(1)
+    expect(formFields(sent()[0]!.body)).toEqual({
       name: 'فهد العتيبي',
       phone: '500000000',
       email: 'fahad@example.test',
@@ -92,14 +99,53 @@ describe('registration', () => {
     expect(router.options.history.state.otpToken).toBe('otp-register-1')
   })
 
+  it("asks for the documents and sizes the admin's settings require", async () => {
+    const { sent } = useRegisterServer(() => ({ status: 201, data: challenge }), {
+      documents: [
+        { type: 'commercial_register', label: 'السجل التجاري', required: true },
+        { type: 'vat_certificate', label: 'شهادة التسجيل الضريبي', required: true },
+        { type: 'national_address', label: 'العنوان الوطني', required: false },
+      ],
+      max_file_kb: 2048,
+      accepted_types: ['application/pdf', 'image/png'],
+    })
+    const { wrapper } = await mountAt(RegisterView, '/register')
+    await flushPromises()
+
+    const files = wrapper.findAll<HTMLInputElement>('input[type="file"]')
+    expect(files[2]!.attributes('aria-label')).toContain('اختياري')
+    expect(files[0]!.attributes('accept')).toBe('.png,.pdf')
+
+    const large = new File([new Uint8Array(3 * 1024 * 1024)], 'cr.pdf', {
+      type: 'application/pdf',
+    })
+    await attach(files[0]!, large)
+    expect(wrapper.text()).toContain('حجم الملف يجب ألا يتجاوز 2 ميجابايت')
+    await attach(files[0]!, new File(['x'], 'cr.jpg', { type: 'image/jpeg' }))
+    expect(wrapper.text()).toContain('نوع الملف غير مدعوم، المسموح PNG أو PDF')
+
+    await inputLabelled(wrapper, 'الاسم بالكامل').setValue('فهد العتيبي')
+    await inputLabelled(wrapper, 'رقم الجوال').setValue('500000000')
+    await inputLabelled(wrapper, 'البريد الالكتروني').setValue('fahad@example.test')
+    await inputLabelled(wrapper, 'اسم المؤسسة').setValue('مؤسسة النور لقطع الغيار')
+    await inputLabelled(wrapper, 'رقم السجل التجاري').setValue('1010123456')
+    await inputLabelled(wrapper, 'الرقم الضريبي').setValue('300000000000003')
+    await attach(files[0]!, pdf('cr.pdf'))
+    await attach(files[1]!, pdf('vat.pdf'))
+    await send(wrapper)
+
+    expect(sent()).toHaveLength(1)
+    expect(formFields(sent()[0]!.body)).not.toHaveProperty('documents[national_address]')
+  })
+
   it('checks the form before sending anything', async () => {
-    const { requests } = useRegisterServer(() => ({ status: 201, data: challenge }))
+    const { sent } = useRegisterServer(() => ({ status: 201, data: challenge }))
     const { wrapper } = await mountAt(RegisterView, '/register')
 
     await inputLabelled(wrapper, 'رقم السجل التجاري').setValue('12345')
     await send(wrapper)
 
-    expect(requests).toHaveLength(0)
+    expect(sent()).toHaveLength(0)
     expect(wrapper.text()).toContain('رقم السجل التجاري مكون من 10 أرقام')
     expect(wrapper.text()).toContain('يرجى ارفاق المستندات المطلوبة')
     expect(wrapper.findAll('input[type="file"][aria-invalid="true"]')).toHaveLength(3)
@@ -132,8 +178,30 @@ describe('registration', () => {
     expect(wrapper.text()).not.toContain('رقم السجل التجاري غير صحيح.')
   })
 
+  it('puts a refusal about one field under that field (`data.code`)', async () => {
+    useRegisterServer(() => ({
+      status: 409,
+      message: 'الرقم مسجل بالفعل، سجّل دخولك.',
+      data: { code: 'phone_registered' },
+    }))
+    const { wrapper } = await mountAt(RegisterView, '/register')
+
+    await fillForm(wrapper)
+    await send(wrapper)
+
+    expect(inputLabelled(wrapper, 'رقم الجوال').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.text()).toContain('الرقم مسجل بالفعل، سجّل دخولك.')
+
+    await inputLabelled(wrapper, 'رقم الجوال').setValue('500000001')
+    expect(wrapper.text()).not.toContain('الرقم مسجل بالفعل، سجّل دخولك.')
+  })
+
   it('shows a refusal that is not about one field, in the server words', async () => {
-    useRegisterServer(() => ({ status: 409, message: 'المنشأة مسجلة بالفعل، تواصل مع الدعم.' }))
+    useRegisterServer(() => ({
+      status: 409,
+      message: 'المنشأة مسجلة بالفعل، تواصل مع الدعم.',
+      data: { code: 'organization_registered' },
+    }))
     const { wrapper, router } = await mountAt(RegisterView, '/register')
 
     await fillForm(wrapper)
