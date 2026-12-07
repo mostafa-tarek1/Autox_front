@@ -6,13 +6,18 @@ import PhoneIcon from '@/assets/icons/smart-phone-01--stroke-rounded.svg'
 import UserIcon from '@/assets/icons/user--stroke-rounded.svg'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import type { AccountProfile } from '@/mocks/account'
 
+import type { PersonalValues } from './types'
 import { useFormValidation } from './useFormValidation'
 import { email, minLength, required, saudiMobile } from './validators'
 
-const props = defineProps<{ profile: AccountProfile }>()
-const emit = defineEmits<{ save: [profile: Pick<AccountProfile, 'name' | 'phone' | 'email'>] }>()
+const props = defineProps<{
+  profile: PersonalValues
+  loading?: boolean
+  /** The server's refusals by field (`name`, `email`, `phone`). */
+  serverErrors?: Partial<Record<keyof PersonalValues, string>>
+}>()
+const emit = defineEmits<{ save: [profile: PersonalValues] }>()
 const { t } = useI18n()
 
 const { values, errors, check } = useFormValidation(
@@ -38,7 +43,7 @@ function submit(): void {
         v-model="values.name"
         :label="t('account.personal.fullName')"
         :icon="UserIcon"
-        :error="errors.name"
+        :error="errors.name ?? serverErrors?.name"
         autocomplete="name"
       />
       <TextField
@@ -46,7 +51,7 @@ function submit(): void {
         type="email"
         :label="t('account.personal.email')"
         :icon="MailIcon"
-        :error="errors.email"
+        :error="errors.email ?? serverErrors?.email"
         autocomplete="email"
         dir="ltr"
         class="rtl:text-right"
@@ -55,12 +60,14 @@ function submit(): void {
         v-model="values.phone"
         :label="t('account.personal.phone')"
         :icon="PhoneIcon"
-        :error="errors.phone"
+        :error="errors.phone ?? serverErrors?.phone"
         autocomplete="tel-national"
         dir="ltr"
         class="rtl:text-right"
       />
     </div>
-    <BaseButton type="submit" class="self-start px-10">{{ t('account.save') }}</BaseButton>
+    <BaseButton type="submit" class="self-start px-10" :loading="loading">{{
+      t('account.save')
+    }}</BaseButton>
   </form>
 </template>

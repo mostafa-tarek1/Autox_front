@@ -32,20 +32,13 @@
       "formTitle": "Company information",
       "name": "Company name",
       "companyName": "Company name",
-      "unifiedNumber": "Unified number",
       "commercialRegister": "Commercial register number",
       "taxNumber": "VAT number",
-      "nationalAddress": "National address",
-      "nationalAddressPlaceholder": "Address",
       "documents": "Documents",
       "submit": "Save details",
-      "viewDocument": "View {name}",
-      "replaceDocument": "Replace {name}",
-      "documentKinds": {
-        "commercialRegister": "Commercial register",
-        "taxRegister": "VAT register",
-        "nationalAddress": "National address proof"
-      }
+      "pendingChange": "Change of {kind} waiting for review",
+      "requestedAt": "Sent on {date}",
+      "withdrawChange": "Withdraw request"
     },
     "addresses": {
       "title": "Shipping addresses",
@@ -69,7 +62,6 @@
       "email": "Enter a valid email address",
       "digits": "Must be {length} digits",
       "taxNumber": "VAT number is 15 digits starting and ending with 3",
-      "unifiedNumber": "Unified number is 10 digits starting with 7",
       "iban": "Enter a valid Saudi IBAN: SA followed by 22 digits"
     },
     "bank": {
@@ -108,14 +100,13 @@
       "title": "Your new details were sent",
       "subtitle": "The admin will review them",
       "ok": "OK"
-    }
+    },
+    "loading": "Loading…"
   },
   "wallet": {
     "title": "Wallet",
     "balance": "Wallet balance",
     "transactions": "Transactions",
-    "startDate": "Start date",
-    "endDate": "End date",
     "downloadExcel": "Download Excel",
     "empty": "No transactions in this period",
     "columns": {
@@ -123,21 +114,7 @@
       "operation": "Operation",
       "amount": "Amount",
       "date": "Date",
-      "note": "Notes",
-      "status": "Status"
-    },
-    "operations": {
-      "walletWithdrawal": "Wallet withdrawal",
-      "returnRefund": "Return refund",
-      "cardFee": "Card payment fee",
-      "deposit": "Deposit",
-      "purchase": "Purchase",
-      "withdrawal": "Withdrawal"
-    },
-    "statuses": {
-      "accepted": "Accepted",
-      "rejected": "Rejected",
-      "pending": "Under review"
+      "note": "Notes"
     },
     "noNote": "None",
     "withdrawForm": {
@@ -158,6 +135,14 @@
     "withdrawableBalance": "Withdrawable balance",
     "pendingInfo": "Under admin review for a withdrawal request",
     "pendingInfoLabel": "What is the pending balance?",
-    "requestWithdraw": "Withdraw"
+    "requestWithdraw": "Withdraw",
+    "noReference": "—",
+    "withdrawals": {
+      "title": "Withdrawal requests",
+      "receipt": "Transfer receipt",
+      "cancel": "Cancel request",
+      "reason": "Rejection reason: {reason}",
+      "transferReference": "Transfer reference:"
+    }
   }
 }

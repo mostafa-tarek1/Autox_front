@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
-import { isValidVatNumber } from '@/components/auth/validation'
+import { isValidCommercialRegister, isValidVatNumber } from '@/components/auth/validation'
+
+describe('isValidCommercialRegister', () => {
+  it('accepts 10 digits, with the spaces and dashes the server ignores', () => {
+    expect(isValidCommercialRegister('1010123456')).toBe(true)
+    expect(isValidCommercialRegister('7001234567')).toBe(true)
+    expect(isValidCommercialRegister(' 1010-123 456 ')).toBe(true)
+  })
+
+  it('rejects other lengths and letters', () => {
+    expect(isValidCommercialRegister('101012345')).toBe(false)
+    expect(isValidCommercialRegister('10101234567')).toBe(false)
+    expect(isValidCommercialRegister('10101234A6')).toBe(false)
+  })
+})
 
 describe('isValidVatNumber', () => {
   it('accepts 15 digits that start and end with 3', () => {

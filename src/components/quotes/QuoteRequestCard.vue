@@ -1,41 +1,73 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CalendarIcon from '@/assets/icons/calendar-02--stroke-rounded.svg'
 import DeleteIcon from '@/assets/icons/delete-01--stroke-standard.svg'
-import { formatDate } from '@/components/billing/formatDate'
-import StatusChip from '@/components/ui/StatusChip.vue'
+import TimeIcon from '@/assets/icons/time-04--stroke-standard.svg'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
-import { usePartTypeLabel } from '@/composables/usePartTypeLabel'
-import type { QuoteRequest } from '@/mocks/quotes'
+import StatusChip from '@/components/ui/StatusChip.vue'
 
-defineProps<{ request: QuoteRequest }>()
-const emit = defineEmits<{ viewOffers: [request: QuoteRequest]; remove: [request: QuoteRequest] }>()
+import type { QuoteRequest, QuoteStatus } from './types'
+
+/**
+ * One quotation request: its status, dates and parts. Offers open in a side panel; an accepted
+ * request links to the order it created (paid by bank transfer).
+ */
+const props = defineProps<{ request: QuoteRequest; cancelling?: boolean }>()
+const emit = defineEmits<{ viewOffers: [request: QuoteRequest]; cancel: [request: QuoteRequest] }>()
 const { t } = useI18n()
-const localized = useLocalizedText()
-const partTypeLabel = usePartTypeLabel()
+
+const TONES: Record<QuoteStatus, 'pending' | 'highlight' | 'success' | 'error'> = {
+  open: 'pending',
+  quoting_closed: 'highlight',
+  accepted: 'success',
+  cancelled: 'error',
+  expired: 'error',
+}
+
+const isLive = computed(
+  () => props.request.status === 'open' || props.request.status === 'quoting_closed',
+)
 </script>
 
 <template>
   <article class="flex flex-col gap-4 bg-white p-4">
-    <header class="flex items-center justify-between gap-4 rounded-lg bg-surface px-4 py-3">
-      <div class="flex flex-wrap items-center gap-6">
-        <StatusChip v-if="request.status === 'offersReceived'" tone="highlight">
+    <header
+      class="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface px-4 py-3"
+    >
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <StatusChip :tone="TONES[request.status]">{{ request.statusLabel }}</StatusChip>
+        <StatusChip v-if="isLive && request.offers.length" tone="highlight">
           {{ t('quotes.offersSubmitted', { count: request.offers.length }) }}
         </StatusChip>
-        <StatusChip v-else tone="pending">{{ t('quotes.awaitingOffers') }}</StatusChip>
+        <p class="text-body-sm">
+          <span class="text-secondary">{{ t('quotes.reference') }}</span>
+          <bdi dir="ltr" class="text-ink tabular-nums">{{ request.id }}</bdi>
+        </p>
         <p class="flex items-center gap-1 text-body-sm">
           <CalendarIcon class="size-4 text-primary" aria-hidden="true" />
           <span class="text-secondary">{{ t('quotes.requestDate') }}</span>
-          <span class="text-ink tabular-nums">{{ formatDate(request.date) }}</span>
+          <span class="text-ink tabular-nums">{{ request.date }}</span>
+        </p>
+        <p v-if="request.status === 'open'" class="flex items-center gap-1 text-body-sm">
+          <TimeIcon class="size-4 text-primary" aria-hidden="true" />
+          <span class="text-secondary">{{ t('quotes.respondBy') }}</span>
+          <span class="text-ink tabular-nums">{{ request.respondBy }}</span>
+        </p>
+        <p v-if="isLive" class="flex items-center gap-1 text-body-sm">
+          <TimeIcon class="size-4 text-primary" aria-hidden="true" />
+          <span class="text-secondary">{{ t('quotes.validUntil') }}</span>
+          <span class="text-ink tabular-nums">{{ request.validUntil }}</span>
         </p>
       </div>
       <button
+        v-if="request.canCancel"
         type="button"
-        class="grid size-[34px] shrink-0 place-items-center rounded-xl border border-line bg-surface text-secondary transition-colors hover:border-error hover:text-error"
-        :aria-label="t('quotes.deleteRequest')"
-        @click="emit('remove', request)"
+        class="grid size-[34px] shrink-0 place-items-center rounded-xl border border-line bg-surface text-secondary transition-colors hover:border-error hover:text-error disabled:opacity-50"
+        :aria-label="t('quotes.cancelRequest')"
+        :disabled="cancelling"
+        @click="emit('cancel', request)"
       >
         <DeleteIcon class="size-4" aria-hidden="true" />
       </button>
@@ -48,10 +80,9 @@ const partTypeLabel = usePartTypeLabel()
         class="flex items-center justify-between gap-2 rounded-lg border border-line p-3"
       >
         <div class="flex min-w-0 flex-col gap-2">
-          <p class="text-body-sm text-ink">{{ localized(item.name) }}</p>
+          <p class="text-body-sm text-ink">{{ item.name }}</p>
           <p class="text-body-sm text-muted">
-            <bdi dir="ltr">{{ item.partNumber }}</bdi> ·
-            {{ partTypeLabel(item.type, item.countryId) }}
+            <bdi dir="ltr">{{ item.partNumber }}</bdi>
           </p>
         </div>
         <span class="shrink-0 text-body-sm text-muted">{{
@@ -60,12 +91,25 @@ const partTypeLabel = usePartTypeLabel()
       </li>
     </ul>
 
-    <BaseButton
-      v-if="request.status === 'offersReceived'"
-      class="w-fit px-10"
-      @click="emit('viewOffers', request)"
+    <div
+      v-if="request.offers.length || request.orderReference"
+      class="flex flex-wrap items-center gap-4"
     >
-      {{ t('quotes.viewOffers') }}
-    </BaseButton>
+      <BaseButton
+        v-if="request.offers.length"
+        class="w-fit px-10"
+        :variant="request.orderReference ? 'outline' : 'accent'"
+        @click="emit('viewOffers', request)"
+      >
+        {{ t('quotes.viewOffers') }}
+      </BaseButton>
+      <BaseButton
+        v-if="request.orderReference"
+        class="w-fit px-10"
+        :to="{ name: 'order-details', params: { id: request.orderReference } }"
+      >
+        {{ t('quotes.viewOrder') }}
+      </BaseButton>
+    </div>
   </article>
 </template>

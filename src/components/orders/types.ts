@@ -26,20 +26,29 @@ export interface OrderItem {
   id: string
   title: LocalizedText
   partNumber: string
-  type: PartType
-  countryId: string
-  brandName: LocalizedText
-  brandLogo: string
+  /** Type, origin and brand are not on the API's order items (mock orders only). */
+  type?: PartType
+  countryId?: string
+  brandName?: LocalizedText
+  brandLogo?: string
   quantity: number
   /** Unit price in SAR. */
   price: number
+  /** Why the item left the order («غير متوفرة», «سقط التأكيد»), or a paid item's stage. */
+  statusLabel?: string
 }
 
 export interface Shipment {
   id: string
   number: number
+  /** «المورد N»: the API ships per supplier, without a tracking number. */
+  label?: string
   status: OrderStatus
-  trackingNumber: string
+  /** The API's own wording for `status`. */
+  statusLabel?: string
+  trackingNumber?: string
+  /** A return or a «لم تصل» report can be opened for one of its items. */
+  canRequestReturn?: boolean
   items: OrderItem[]
 }
 
@@ -97,8 +106,13 @@ export interface ReturnRequest {
   orderNumber: string
   date: string
   status: ReturnStatus
+  /** The API's own wording for `status`. */
+  statusLabel?: string
+  /** The returned part: name and number. */
+  part?: string
   reason: string
   notes: string
   rejectionReason?: string
-  photos: string[]
+  /** API photos are served to their owner only: `url` is fetched with the token. */
+  photos: Array<{ url: string; name: string; mime: string }>
 }

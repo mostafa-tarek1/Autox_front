@@ -9,6 +9,8 @@ import AuthCard from '@/components/auth/AuthCard.vue'
 import AuthHeading from '@/components/auth/AuthHeading.vue'
 import SupportContacts from '@/components/auth/SupportContacts.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { accountStatusRoute } from '@/router/authGuard'
 import { readStoredToken, useAuthStore } from '@/stores/auth'
 
 /**
@@ -19,24 +21,33 @@ import { readStoredToken, useAuthStore } from '@/stores/auth'
 const { t } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
+const errorMessage = useApiErrorMessage()
 
-const phone = ref<string | null>(null)
 const reason = ref('')
 const isResubmissionOpen = ref(false)
+const loadError = ref('')
 
 /**
  * The signed-in trader's account (`GET traders/me`): the admin's reason and `can_resubmit`. Read
- * once mounted, since the pre-rendered page has no session; without one it goes to sign-in.
+ * once mounted, since the pre-rendered page has no session; without one it goes to sign-in, and
+ * an account that is no longer rejected (resubmitted, approved) gets its own screen.
  */
 onMounted(async () => {
   if (!readStoredToken()) {
     await router.replace({ name: 'login' })
     return
   }
-  const account = await auth.loadAccount()
-  phone.value = account.phone
-  reason.value = account.status_reason ?? ''
-  isResubmissionOpen.value = account.can_resubmit
+  try {
+    const account = await auth.loadAccount()
+    if (account.status !== 'rejected') {
+      await router.replace(accountStatusRoute(account.status) ?? { name: 'home' })
+      return
+    }
+    reason.value = account.status_reason ?? ''
+    isResubmissionOpen.value = account.can_resubmit
+  } catch (error) {
+    loadError.value = errorMessage(error)
+  }
 })
 </script>
 
@@ -56,7 +67,8 @@ onMounted(async () => {
           <FileUnknownIcon class="size-4 shrink-0 text-error" aria-hidden="true" />
           {{ t('auth.rejected.reasonTitle') }}
         </p>
-        <p class="text-body-md whitespace-pre-line text-ink">{{ reason }}</p>
+        <p v-if="loadError" class="text-body-md text-error" role="alert">{{ loadError }}</p>
+        <p v-else class="text-body-md whitespace-pre-line text-ink">{{ reason }}</p>
       </div>
       <div
         v-if="isResubmissionOpen"
@@ -64,7 +76,7 @@ onMounted(async () => {
         role="status"
       >
         <p class="text-body-md text-ink">{{ t('auth.resubmit.opened') }}</p>
-        <BaseButton block :to="{ name: 'account-resubmit', state: { phone } }">
+        <BaseButton block :to="{ name: 'account-resubmit' }">
           {{ t('auth.resubmit.title') }}
         </BaseButton>
       </div>

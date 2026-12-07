@@ -27,8 +27,8 @@ interface AccountState {
 export type BankAccountValues = Pick<BankAccount, 'bankId' | 'beneficiary' | 'iban'>
 
 /**
- * In-memory account state shared by the account pages during the UI phase. Swap for API-backed
- * store actions when the backend is wired; the components only rely on this shape.
+ * In-memory account state of the supplier dashboard (still on mock data until it is wired). The
+ * trader's account pages read the API (`services/api/account.ts`, `bankAccounts.ts`, `wallet.ts`).
  */
 const state = reactive<AccountState>({
   profile: structuredClone(accountProfile),

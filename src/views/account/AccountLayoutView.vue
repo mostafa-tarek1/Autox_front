@@ -1,15 +1,22 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterView, useRoute } from 'vue-router'
 
 import PageHero from '@/components/layout/PageHero.vue'
 import AccountSidebar from '@/components/account/AccountSidebar.vue'
-import { useAccountState } from '@/components/account/useAccountState'
+import { useAuthStore } from '@/stores/auth'
 
 const { t } = useI18n()
 const route = useRoute()
-const { state } = useAccountState()
+const auth = useAuthStore()
+
+/** The pages below read the account from the store: load it once for all of them. */
+onMounted(() => {
+  if (!auth.account) {
+    void auth.loadAccount().catch(() => undefined)
+  }
+})
 
 const breadcrumbs = computed(() => {
   const crumbs = [
@@ -26,7 +33,7 @@ const breadcrumbs = computed(() => {
 <template>
   <PageHero :title="t('account.title')" :breadcrumbs="breadcrumbs" />
   <div class="page-container mt-12 flex flex-col gap-6 lg:flex-row lg:items-start">
-    <AccountSidebar :name="state.profile.name" class="lg:w-[282px] lg:shrink-0" />
+    <AccountSidebar :name="auth.account?.name ?? ''" class="lg:w-[282px] lg:shrink-0" />
     <div class="min-w-0 flex-1">
       <RouterView />
     </div>

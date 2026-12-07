@@ -45,6 +45,7 @@ watch(quantity, () => (selected.value = true))
 
     <label :for="checkboxId" class="flex min-w-0 flex-1 cursor-pointer items-start gap-4">
       <span
+        v-if="item.brandLogo"
         class="flex size-[68px] shrink-0 flex-col items-center justify-center gap-[3px] rounded-xl bg-surface"
       >
         <img
@@ -54,7 +55,9 @@ watch(quantity, () => (selected.value = true))
           height="20"
           class="h-5 w-[38px] object-contain"
         />
-        <span class="text-[9.7px] leading-[14px] text-muted">{{ localized(item.brandName) }}</span>
+        <span v-if="item.brandName" class="text-[9.7px] leading-[14px] text-muted">{{
+          localized(item.brandName)
+        }}</span>
       </span>
       <span class="flex min-w-0 flex-col items-start gap-2">
         <span class="text-body-md wrap-anywhere text-ink">{{ localized(item.title) }}</span>

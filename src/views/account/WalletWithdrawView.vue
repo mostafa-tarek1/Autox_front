@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 
 import AddIcon from '@/assets/icons/add-01--stroke-standard.svg'
+import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import TickIcon from '@/assets/icons/tick-02--solid-standard.svg'
 import BankAccountPicker from '@/components/account/BankAccountPicker.vue'
+import { bankLabel } from '@/components/account/banks'
 import StepCard from '@/components/account/StepCard.vue'
-import { approvedBankAccounts, useAccountState } from '@/components/account/useAccountState'
+import type { BankAccountChoice } from '@/components/account/types'
 import { useFormValidation } from '@/components/account/useFormValidation'
 import { required, type Validator } from '@/components/account/validators'
 import TextField from '@/components/form/TextField.vue'
@@ -15,42 +17,84 @@ import BackButton from '@/components/layout/BackButton.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import OtpDialog from '@/components/ui/OtpDialog.vue'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { useLocalizedText } from '@/composables/useLocalizedText'
+import type { OtpChallenge } from '@/services/api/auth'
+import { fetchBankAccounts } from '@/services/api/bankAccounts'
+import { ApiError } from '@/services/api/client'
+import { amount } from '@/services/api/types'
+import {
+  fetchPayoutAccount,
+  fetchWallet,
+  requestWithdrawal,
+  requestWithdrawalCode,
+} from '@/services/api/wallet'
 
 /**
- * Trader withdrawal: the amount, then one of the trader's approved bank accounts (the default one
- * preselected). New accounts are added from "الحسابات البنكية" and wait for the admin's approval.
+ * Trader withdrawal (spec 012 §1, 022 §4): the amount, then one of the trader's approved bank
+ * accounts (the default one preselected), confirmed with an SMS code. The amount leaves the
+ * balance at once and is held until the admin transfers it. New accounts are added from
+ * "الحسابات البنكية" and wait for the admin's approval.
  */
 const { t } = useI18n()
 const router = useRouter()
-const { state } = useAccountState()
+const localized = useLocalizedText()
+const errorMessage = useApiErrorMessage()
 
-const approvedAccounts = computed(() => approvedBankAccounts(state.bankAccounts))
+const balance = ref(0)
+const minimum = ref(0)
+const accounts = ref<BankAccountChoice[]>([])
+const isLoading = ref(true)
+const loadError = ref('')
 
-/** A positive amount that the withdrawable balance can cover. */
+/** A positive amount within the balance, and at least the minimum the API takes. */
 const withdrawableAmount: Validator = (value) => {
-  const amount = Number(value)
-  if (!(amount > 0)) {
+  const requested = Number(value)
+  if (!(requested > 0) || requested < minimum.value) {
     return { key: 'wallet.withdrawForm.amountInvalid' }
   }
-  return amount > state.wallet.withdrawable ? { key: 'wallet.withdrawForm.amountTooHigh' } : null
+  return requested > balance.value ? { key: 'wallet.withdrawForm.amountTooHigh' } : null
 }
 
 const { values, errors, check } = useFormValidation(
-  {
-    amount: '',
-    bankAccountId:
-      (approvedAccounts.value.find((account) => account.isDefault) ?? approvedAccounts.value[0])
-        ?.id ?? '',
-  },
-  {
-    amount: [required, withdrawableAmount],
-    bankAccountId: [required],
-  },
+  { amount: '', bankAccountId: '' },
+  { amount: [required, withdrawableAmount], bankAccountId: [required] },
 )
+
+onMounted(async () => {
+  try {
+    const [wallet, list, payout] = await Promise.all([
+      fetchWallet(),
+      fetchBankAccounts('trader'),
+      fetchPayoutAccount(),
+    ])
+    balance.value = amount(wallet.balance)
+    minimum.value = amount(payout.min_withdrawal)
+    const approved = list.bank_accounts.filter((account) => account.status === 'approved')
+    accounts.value = approved.map((account) => ({
+      id: String(account.id),
+      bankName: bankLabel(account.bank_name, localized),
+      iban: account.iban_masked,
+    }))
+    const preferred = approved.find((account) => account.is_default) ?? approved[0]
+    values.bankAccountId = preferred ? String(preferred.id) : ''
+  } catch (caught) {
+    loadError.value = errorMessage(caught)
+  } finally {
+    isLoading.value = false
+  }
+})
 
 const isSubmitting = ref(false)
 const isOtpOpen = ref(false)
 const isDone = ref(false)
+const doneMessage = ref('')
+const formError = ref('')
+const challenge = ref<OtpChallenge['verification'] | null>(null)
+/** Refused for a reason other than the code: the dialog closes and the form says why. */
+const refused = ref(false)
+
+const canSubmit = computed(() => !isLoading.value && !loadError.value && accounts.value.length > 0)
 
 /** Keeps the amount numeric (digits and one decimal point with two decimals). */
 function onAmountInput(value: string): void {
@@ -59,19 +103,54 @@ function onAmountInput(value: string): void {
   values.amount = decimals.length ? `${whole}.${decimals.join('').slice(0, 2)}` : whole
 }
 
-/** A withdrawal is confirmed with the OTP sent to the mobile number (Figma 1298:13542). */
-function submit(): void {
-  if (check()) {
+/** A withdrawal is confirmed with the code sent to the mobile number (Figma 1298:13542). */
+async function submit(): Promise<void> {
+  if (!check() || isSubmitting.value) {
+    return
+  }
+  isSubmitting.value = true
+  formError.value = ''
+  try {
+    challenge.value = await requestWithdrawalCode()
+    refused.value = false
     isOtpOpen.value = true
+  } catch (caught) {
+    formError.value = errorMessage(caught)
+  } finally {
+    isSubmitting.value = false
   }
 }
 
-async function send(): Promise<void> {
-  isSubmitting.value = true
-  // Mock request until the withdrawal endpoint exists.
-  await new Promise((resolve) => setTimeout(resolve, 600))
-  isSubmitting.value = false
-  isDone.value = true
+async function send(code: string): Promise<void> {
+  if (!challenge.value) {
+    return
+  }
+  try {
+    const reply = await requestWithdrawal({
+      amount: values.amount,
+      bank_account_id: Number(values.bankAccountId),
+      otp_token: challenge.value.otp_token,
+      code,
+    })
+    doneMessage.value = reply.message
+  } catch (caught) {
+    if (caught instanceof ApiError && caught.status === 422 && caught.code !== 'invalid_code') {
+      refused.value = true
+      formError.value = errorMessage(caught)
+      return
+    }
+    throw caught
+  }
+}
+
+function afterCode(): void {
+  if (!refused.value) {
+    isDone.value = true
+  }
+}
+
+async function resend(): Promise<void> {
+  challenge.value = await requestWithdrawalCode()
 }
 
 watch(isDone, (open, wasOpen) => {
@@ -91,6 +170,14 @@ watch(isDone, (open, wasOpen) => {
       <p class="text-h3 text-secondary">{{ t('wallet.withdrawForm.subtitle') }}</p>
     </header>
 
+    <p
+      v-if="loadError || formError"
+      class="mb-6 flex items-center gap-2 rounded-xl bg-error/10 p-3 text-body-md text-ink"
+      role="alert"
+    >
+      <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+      {{ loadError || formError }}
+    </p>
     <form
       class="flex flex-col gap-[31px] rounded-3xl bg-white p-5 shadow-card sm:p-8"
       novalidate
@@ -114,7 +201,7 @@ watch(isDone, (open, wasOpen) => {
         <div class="flex flex-col gap-4 sm:px-4">
           <BankAccountPicker
             :model-value="values.bankAccountId || null"
-            :accounts="approvedAccounts"
+            :accounts="accounts"
             :legend="t('wallet.withdrawForm.chooseAccount')"
             :error="errors.bankAccountId"
             @update:model-value="values.bankAccountId = $event ?? ''"
@@ -129,13 +216,25 @@ watch(isDone, (open, wasOpen) => {
         </div>
       </StepCard>
 
-      <BaseButton type="submit" :loading="isSubmitting" class="w-full sm:w-[238px] sm:self-start">
+      <BaseButton
+        type="submit"
+        :loading="isSubmitting"
+        :disabled="!canSubmit"
+        class="w-full sm:w-[238px] sm:self-start"
+      >
         {{ t('wallet.withdrawForm.submit') }}
       </BaseButton>
     </form>
   </div>
 
-  <OtpDialog v-model:open="isOtpOpen" @confirmed="send" />
+  <OtpDialog
+    v-model:open="isOtpOpen"
+    :masked-phone="challenge?.masked_identifier"
+    :code-length="challenge?.code_length"
+    :verify="send"
+    :resend="resend"
+    @confirmed="afterCode"
+  />
 
   <BaseModal
     v-model:open="isDone"
@@ -147,7 +246,7 @@ watch(isDone, (open, wasOpen) => {
       <span class="grid size-10 place-items-center rounded-full bg-accent text-primary">
         <TickIcon class="size-8" aria-hidden="true" />
       </span>
-      <p class="text-h4 text-secondary">{{ t('wallet.withdrawForm.sent') }}</p>
+      <p class="text-h4 text-secondary">{{ doneMessage || t('wallet.withdrawForm.sent') }}</p>
     </div>
   </BaseModal>
 </template>

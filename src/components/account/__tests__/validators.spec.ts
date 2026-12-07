@@ -9,7 +9,6 @@ import {
   required,
   saudiIban,
   saudiMobile,
-  unifiedNumber,
   validate,
   vatNumber,
 } from '../validators'
@@ -37,8 +36,6 @@ describe('account validators', () => {
     })
     expect(vatNumber('300123456700003')).toBeNull()
     expect(vatNumber('100123456700003')).not.toBeNull()
-    expect(unifiedNumber('7001234567')).toBeNull()
-    expect(unifiedNumber('6001234567')).not.toBeNull()
   })
 
   it('returns the first failing rule', () => {

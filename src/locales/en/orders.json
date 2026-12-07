@@ -46,7 +46,6 @@
       "reportProblem": "Report a problem",
       "return": "Return order",
       "returnOrder": "Request a return",
-      "deleteSeller": "Delete the {seller} order",
       "retryPayment": "Pay again"
     },
     "status": {
@@ -73,8 +72,6 @@
     "details": {
       "shipping": "Shipping details",
       "address": "Address:",
-      "payment": "Payment",
-      "cardEnding": "Card ending in {digits}",
       "summary": "Order summary",
       "piecesCount": "Number of parts",
       "subtotal": "Products price",
@@ -118,7 +115,11 @@
           ]
         }
       ]
-    }
+    },
+    "loading": "Loading orders…",
+    "loadMore": "Show more",
+    "invoiceMissing": "This order has no invoice yet.",
+    "invoiceOpenFailed": "The invoice could not be opened from here. Try again later."
   },
   "returns": {
     "status": {
@@ -154,7 +155,15 @@
       "photosCount": "PNG or JPG · {count} of {max}",
       "photosFull": "You attached {max} photos, the maximum",
       "removePhoto": "Remove {name}",
-      "oneItemHint": "Each return request is for one part; send another request to return another part"
+      "oneItemHint": "Each return request is for one part; send another request to return another part",
+      "type": "Request type",
+      "types": {
+        "return": "Return a part",
+        "notReceived": "The part did not arrive"
+      },
+      "photosOptional": "Photos of the part or shipment (up to {max}, optional)",
+      "noteRequired": "Write the reason for the return in the notes",
+      "nothingToReturn": "No part of this order can be returned now. A return can be requested once the part is received and before the return period ends."
     },
     "success": {
       "title": "Request sent",

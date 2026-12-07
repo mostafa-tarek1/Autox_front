@@ -1,25 +1,16 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-import { useLocalizedText } from '@/composables/useLocalizedText'
-import { saudiBanks, type BankAccount } from '@/mocks/account'
-
-import { formatIban } from './validators'
+import type { BankAccountChoice } from './types'
 
 /**
  * The bank account a withdrawal goes to (Figma 800:9175): one radio card per approved account with
  * the bank name and IBAN; the parent preselects the default one. Shared by the trader's and the
  * supplier's withdrawals.
  */
-defineProps<{ accounts: BankAccount[]; legend: string; error?: string }>()
+defineProps<{ accounts: BankAccountChoice[]; legend: string; error?: string }>()
 const selected = defineModel<string | null>({ default: null })
 const { t } = useI18n()
-const localized = useLocalizedText()
-
-const bankName = (bankId: string) => {
-  const bank = saudiBanks.find((entry) => entry.id === bankId)
-  return bank ? localized(bank.name) : bankId
-}
 </script>
 
 <template>
@@ -45,10 +36,8 @@ const bankName = (bankId: string) => {
         <span v-if="selected === account.id" class="size-3.5 rounded-full bg-accent" />
       </span>
       <span class="flex min-w-0 flex-1 flex-col items-start gap-1">
-        <span class="text-body-sm text-ink">{{ bankName(account.bankId) }}</span>
-        <span dir="ltr" class="text-body-sm text-ink tabular-nums">{{
-          formatIban(account.iban)
-        }}</span>
+        <span class="text-body-sm text-ink">{{ account.bankName }}</span>
+        <span dir="ltr" class="text-body-sm text-ink tabular-nums">{{ account.iban }}</span>
       </span>
     </label>
     <p v-if="!accounts.length" class="rounded-xl bg-surface p-4 text-body-sm text-secondary">

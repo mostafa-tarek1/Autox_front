@@ -2,8 +2,9 @@
  * Local mock data for the account and wallet screens (UI phase only).
  * Replaced by API calls once the backend endpoints are wired.
  */
+import type { TraderAddressValues } from '@/components/account/types'
 import type { LocalizedText } from '@/composables/useLocalizedText'
-import { bankNames, companyNamePlaceholder, type BankId } from '@/mocks/names'
+import { companyNamePlaceholder } from '@/mocks/names'
 
 export interface AccountProfile {
   name: string
@@ -28,14 +29,7 @@ export interface CompanyInfo {
   documents: CompanyDocument[]
 }
 
-/**
- * What the address form fills in: a city and one address text. The form keeps city, district,
- * street and building as fields and composes the text from them.
- */
-export interface TraderAddressValues {
-  cityId: string
-  address: string
-}
+export type { TraderAddressValues }
 
 /**
  * One of the trader's shipping addresses (Figma "عناوين الشحن"). Exactly one is the default while
@@ -83,16 +77,7 @@ export interface BankAccount {
 }
 
 /** Saudi banks offered in the bank account and withdrawal forms. */
-export const saudiBanks: Array<{ id: BankId; name: LocalizedText }> = [
-  { id: 'alrajhi', name: bankNames.alrajhi },
-  { id: 'snb', name: bankNames.snb },
-  { id: 'riyad', name: bankNames.riyad },
-  { id: 'sab', name: bankNames.sab },
-  { id: 'alinma', name: bankNames.alinma },
-  { id: 'albilad', name: bankNames.albilad },
-  { id: 'aljazira', name: bankNames.aljazira },
-  { id: 'anb', name: bankNames.anb },
-]
+export { saudiBanks } from '@/components/account/banks'
 
 export type WalletOperation =
   'walletWithdrawal' | 'returnRefund' | 'cardFee' | 'deposit' | 'purchase' | 'withdrawal'

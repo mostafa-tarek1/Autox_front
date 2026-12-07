@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 
+import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import CancelIcon from '@/assets/icons/cancel-01--stroke-rounded.svg'
 import FileDropzone from '@/components/form/FileDropzone.vue'
 import SelectField from '@/components/form/SelectField.vue'
@@ -9,18 +11,43 @@ import TextField from '@/components/form/TextField.vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import ReturnItemOption from '@/components/orders/ReturnItemOption.vue'
 import ReturnSuccessModal from '@/components/orders/ReturnSuccessModal.vue'
+import type { OrderItem as UiOrderItem } from '@/components/orders/types'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { orderItemsFor, returnReasons } from '@/mocks/orders'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { ApiError } from '@/services/api/client'
+import {
+  fetchOrder,
+  fetchShipments,
+  openReturn,
+  type OrderShipments,
+  type ReturnReason,
+  type ReturnType,
+} from '@/services/api/orders'
+import { amount } from '@/services/api/types'
 
-type ReturnReason = (typeof returnReasons)[number]
-
-/** A return request covers one part of the order, with up to three photos of it. */
-const MAX_PHOTOS = 3
+/**
+ * A return («إرجاع») or a «لم تصل» report for one paid item of the order (spec 011): only items
+ * the API says can be returned now are offered, up to what is left to refund. A return needs a
+ * reason and photos; «other» needs a note. `?type=not_received` opens the report.
+ */
+const REASONS: Array<{ value: ReturnReason; key: string }> = [
+  { value: 'broken', key: 'damaged' },
+  { value: 'wrong_part', key: 'wrongPart' },
+  { value: 'not_as_described', key: 'notAsDescribed' },
+  { value: 'other', key: 'other' },
+]
 
 const props = defineProps<{ id: string }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const route = useRoute()
+const errorMessage = useApiErrorMessage()
 
-const items = computed(() => orderItemsFor(props.id))
+const state = ref<'loading' | 'ready' | 'error'>('loading')
+const loadError = ref('')
+const shipments = ref<OrderShipments | null>(null)
+const items = ref<UiOrderItem[]>([])
+
+const type = ref<ReturnType>(route.query.type === 'not_received' ? 'not_received' : 'return')
 const reason = ref<ReturnReason | null>(null)
 const photos = ref<File[]>([])
 /** The drop area adds one photo at a time to the list, then empties for the next one. */
@@ -31,13 +58,58 @@ const quantities = reactive<Record<string, number>>({})
 const submitted = ref(false)
 const isSubmitting = ref(false)
 const showSuccess = ref(false)
+const serverError = ref('')
+const fieldErrors = ref<Record<string, string[]>>({})
 
+const limits = computed(() => shipments.value?.photo_limits ?? { count: 3, kb: 5120, types: [] })
+const accept = computed(() =>
+  limits.value.types.length ? limits.value.types.map((ext) => `.${ext}`).join(',') : undefined,
+)
+const isReturn = computed(() => type.value === 'return')
+const typeOptions = computed(() => [
+  { value: 'return' as const, label: t('returns.form.types.return') },
+  { value: 'not_received' as const, label: t('returns.form.types.notReceived') },
+])
 const reasonOptions = computed(() =>
-  returnReasons.map((value) => ({ value, label: t(`returns.form.reasons.${value}`) })),
+  REASONS.map(({ value, key }) => ({ value, label: t(`returns.form.reasons.${key}`) })),
 )
 
+async function load(): Promise<void> {
+  state.value = 'loading'
+  try {
+    const [order, nextShipments] = await Promise.all([
+      fetchOrder(props.id),
+      fetchShipments(props.id),
+    ])
+    const prices = new Map(order.items.map((item) => [item.id, item.unit_price.total]))
+    shipments.value = nextShipments
+    items.value = nextShipments.items
+      .filter((item) => item.can_request_return && item.refundable_quantity > 0)
+      .map((item) => ({
+        id: String(item.order_item_id),
+        title: item.part.name,
+        partNumber: item.part.number,
+        quantity: item.refundable_quantity,
+        price: amount(prices.get(item.order_item_id)),
+      }))
+    if (items.value.length === 1) {
+      selectedItemId.value = items.value[0]!.id
+    }
+    state.value = 'ready'
+  } catch (error) {
+    loadError.value =
+      error instanceof ApiError && error.status === 404
+        ? t('orders.details.notFound')
+        : errorMessage(error)
+    state.value = 'error'
+  }
+}
+
+onMounted(load)
+watch(locale, load)
+
 watch(pickedPhoto, (file) => {
-  if (file && photos.value.length < MAX_PHOTOS) {
+  if (file && photos.value.length < limits.value.count) {
     photos.value.push(file)
   }
   if (file) {
@@ -54,28 +126,61 @@ function quantityOf(itemId: string): number {
   return quantities[itemId]
 }
 
-const hasSelection = computed(() => selectedItemId.value !== null)
+/** The server's message for a field, else ours once the form was sent. */
+function fieldError(field: string, ours: string | false): string {
+  return fieldErrors.value[field]?.[0] ?? (submitted.value && ours ? ours : '')
+}
+
 const reasonError = computed(() =>
-  submitted.value && !reason.value ? t('returns.form.reasonRequired') : '',
+  fieldError('reason', isReturn.value && !reason.value && t('returns.form.reasonRequired')),
 )
-/** Photos are required ("يرجي ارفاق صور الطلب (اجباري)", Figma 753:12283). */
 const photoError = computed(() =>
-  submitted.value && !photos.value.length ? t('returns.form.photoRequired') : '',
+  fieldError('photos', isReturn.value && !photos.value.length && t('returns.form.photoRequired')),
+)
+const notesError = computed(() =>
+  fieldError(
+    'note',
+    reason.value === 'other' && !notes.value.trim() && t('returns.form.noteRequired'),
+  ),
 )
 const itemsError = computed(() =>
-  submitted.value && !hasSelection.value ? t('returns.form.itemsRequired') : '',
+  fieldError('quantity', !selectedItemId.value && t('returns.form.itemsRequired')),
 )
 
 async function submit(): Promise<void> {
   submitted.value = true
-  if (!reason.value || !photos.value.length || !hasSelection.value) {
+  serverError.value = ''
+  fieldErrors.value = {}
+  if (reasonError.value || photoError.value || notesError.value || itemsError.value) {
+    return
+  }
+  const itemId = selectedItemId.value
+  if (!itemId || isSubmitting.value) {
     return
   }
   isSubmitting.value = true
-  // UI phase: simulate the API round-trip.
-  await new Promise((resolve) => setTimeout(resolve, 400))
-  isSubmitting.value = false
-  showSuccess.value = true
+  try {
+    await openReturn(props.id, Number(itemId), {
+      type: type.value,
+      reason: reason.value,
+      note: notes.value,
+      quantity: quantityOf(itemId),
+      photos: isReturn.value || photos.value.length ? photos.value : [],
+    })
+    showSuccess.value = true
+  } catch (error) {
+    if (error instanceof ApiError) {
+      fieldErrors.value = Object.fromEntries(
+        Object.entries(error.fieldErrors).map(([field, messages]) => [
+          field.startsWith('photos') ? 'photos' : field,
+          messages,
+        ]),
+      )
+    }
+    serverError.value = errorMessage(error)
+  } finally {
+    isSubmitting.value = false
+  }
 }
 </script>
 
@@ -91,7 +196,34 @@ async function submit(): Promise<void> {
   />
 
   <div class="page-container mt-12">
+    <div
+      v-if="state !== 'ready' || !items.length"
+      class="mx-auto flex max-w-[792px] flex-col items-center gap-4 rounded-3xl bg-white p-10 text-center shadow-card"
+    >
+      <p
+        class="text-body-md"
+        :class="state === 'error' ? 'text-ink' : 'text-secondary'"
+        :role="state === 'loading' ? 'status' : state === 'error' ? 'alert' : undefined"
+      >
+        {{
+          state === 'loading'
+            ? t('orders.loading')
+            : state === 'error'
+              ? loadError
+              : t('returns.form.nothingToReturn')
+        }}
+      </p>
+      <BaseButton
+        v-if="state !== 'loading'"
+        variant="outline"
+        :to="{ name: 'order-details', params: { id } }"
+      >
+        {{ t('orders.titles.details') }}
+      </BaseButton>
+    </div>
+
     <form
+      v-else
       class="mx-auto flex max-w-[792px] flex-col items-center gap-8 rounded-3xl bg-white p-6 shadow-card sm:p-12"
       novalidate
       @submit.prevent="submit"
@@ -100,24 +232,37 @@ async function submit(): Promise<void> {
 
       <div class="flex w-full flex-col gap-6">
         <SelectField
+          v-model="type"
+          :options="typeOptions"
+          :label="t('returns.form.type')"
+          :error="fieldErrors.type?.[0]"
+          required
+        />
+        <SelectField
           v-model="reason"
           :options="reasonOptions"
           :label="t('returns.form.reason')"
           :placeholder="t('returns.form.reasonPlaceholder')"
           :error="reasonError"
-          required
+          :required="isReturn"
         />
+
         <div class="flex flex-col gap-3">
           <FileDropzone
-            v-if="photos.length < MAX_PHOTOS"
+            v-if="photos.length < limits.count"
             v-model="pickedPhoto"
-            :label="t('returns.form.photos', { max: MAX_PHOTOS })"
-            :hint="t('returns.form.photosCount', { count: photos.length, max: MAX_PHOTOS })"
+            :label="
+              isReturn
+                ? t('returns.form.photos', { max: limits.count })
+                : t('returns.form.photosOptional', { max: limits.count })
+            "
+            :hint="t('returns.form.photosCount', { count: photos.length, max: limits.count })"
             :error="photoError"
-            accept=".png,.jpg,.jpeg"
+            :accept="accept"
+            :max-size-mb="limits.kb / 1024"
           />
           <p v-else class="text-body-sm text-secondary">
-            {{ t('returns.form.photosFull', { max: MAX_PHOTOS }) }}
+            {{ t('returns.form.photosFull', { max: limits.count }) }}
           </p>
           <ul v-if="photos.length" class="flex flex-wrap gap-2">
             <li
@@ -137,10 +282,13 @@ async function submit(): Promise<void> {
             </li>
           </ul>
         </div>
+
         <TextField
           v-model="notes"
           :label="t('returns.form.notes')"
           :placeholder="t('returns.form.notesPlaceholder')"
+          :error="notesError || undefined"
+          :maxlength="1000"
         />
       </div>
 
@@ -164,9 +312,21 @@ async function submit(): Promise<void> {
         <p v-if="itemsError" class="text-caption text-error" role="alert">{{ itemsError }}</p>
       </fieldset>
 
-      <BaseButton type="submit" block :loading="isSubmitting">{{
-        t('returns.form.submit')
-      }}</BaseButton>
+      <p v-if="shipments?.return_policy" class="w-full text-body-sm text-secondary">
+        {{ shipments.return_policy }}
+      </p>
+      <p
+        v-if="serverError"
+        class="flex w-full items-center gap-2 rounded-xl bg-error/10 p-3 text-body-md text-ink"
+        role="alert"
+      >
+        <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+        {{ serverError }}
+      </p>
+
+      <BaseButton type="submit" block :loading="isSubmitting">
+        {{ t('returns.form.submit') }}
+      </BaseButton>
     </form>
   </div>
 

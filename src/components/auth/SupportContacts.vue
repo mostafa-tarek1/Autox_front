@@ -1,28 +1,52 @@
 <script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CallingIcon from '@/assets/icons/calling-02--stroke-rounded.svg'
 import MailIcon from '@/assets/icons/mail-02--stroke-rounded.svg'
 import { contactDetails } from '@/mocks/public'
+import { fetchSupportContact } from '@/services/api/auth'
 
 /**
- * "اتصل بنا" / "راسلنا" tiles shown when an account is suspended.
+ * "اتصل بنا" / "راسلنا" tiles shown when an account is rejected or suspended.
  * - `glass`: on the frosted auth card (Figma 1292:12466), white text on a 10% white tile.
  * - `light`: on the supplier dashboard card (Figma 1292:12640), surface tile with a white icon box.
+ *
+ * The phone is the admin's (`GET structures/contact`, spec 022), read once mounted; its tile stays
+ * out while there is none. That section has no email, so the email is still the mock one.
  */
 withDefaults(defineProps<{ tone?: 'glass' | 'light' }>(), { tone: 'glass' })
 const { t } = useI18n()
 
+const phone = ref('')
+
+onMounted(async () => {
+  try {
+    phone.value = (await fetchSupportContact()).phone?.trim() ?? ''
+  } catch {
+    phone.value = ''
+  }
+})
+
 /** Email first (inline start), then the phone, as in both frames. */
-const items = [
+const items = computed(() => [
   {
     key: 'email',
     icon: MailIcon,
     value: contactDetails.email,
     href: `mailto:${contactDetails.email}`,
   },
-  { key: 'call', icon: CallingIcon, value: contactDetails.phone, href: contactDetails.phoneHref },
-] as const
+  ...(phone.value
+    ? [
+        {
+          key: 'call',
+          icon: CallingIcon,
+          value: phone.value,
+          href: `tel:${phone.value.replace(/[^\d+]/g, '')}`,
+        },
+      ]
+    : []),
+])
 </script>
 
 <template>

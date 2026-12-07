@@ -37,10 +37,6 @@ export function digits(length: number): Validator {
 export const vatNumber: Validator = (value) =>
   /^3\d{13}3$/.test(value.trim()) ? null : { key: 'account.validation.taxNumber' }
 
-/** Saudi unified (700) number: 10 digits starting with 7. */
-export const unifiedNumber: Validator = (value) =>
-  /^7\d{9}$/.test(value.trim()) ? null : { key: 'account.validation.unifiedNumber' }
-
 /** Removes the spaces people type or paste into an IBAN and upper-cases it. */
 export function normalizeIban(value: string): string {
   return value.replace(/\s/g, '').toUpperCase()

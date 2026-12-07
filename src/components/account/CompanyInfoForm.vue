@@ -2,49 +2,47 @@
 import { useI18n } from 'vue-i18n'
 
 import BuildingIcon from '@/assets/icons/building-03--stroke-rounded.svg'
-import FileIcon from '@/assets/icons/file-02--stroke-rounded.svg'
 import LegalIcon from '@/assets/icons/legal-document-01--stroke-rounded.svg'
-import LocationIcon from '@/assets/icons/location-04--stroke-rounded.svg'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import type { CompanyInfo } from '@/mocks/account'
 
 import { useFormValidation } from './useFormValidation'
-import { digits, minLength, required, unifiedNumber, vatNumber } from './validators'
+import { digits, minLength, required, vatNumber } from './validators'
 
-export type CompanyFormValues = Pick<
-  CompanyInfo,
-  'name' | 'commercialRegister' | 'taxNumber' | 'nationalAddress' | 'unifiedNumber'
->
+export interface CompanyFormValues {
+  name: string
+  commercialRegister: string
+  taxNumber: string
+}
 
-const props = defineProps<{ company: CompanyInfo }>()
 /**
- * "معلومات المؤسسة" edit form (Figma 339:5443). Documents are no longer re-uploaded here; the
- * changes go to the admin for review.
+ * "معلومات المؤسسة" edit form (Figma 339:5443): the company name, commercial register and VAT
+ * number. Documents are not re-uploaded here. The changes go to the admin for review.
  */
+const props = defineProps<{
+  company: CompanyFormValues
+  loading?: boolean
+  serverErrors?: Partial<Record<keyof CompanyFormValues, string>>
+}>()
 const emit = defineEmits<{ save: [values: CompanyFormValues] }>()
 const { t } = useI18n()
 
 const { values, errors, check } = useFormValidation(
-  {
-    name: props.company.name,
-    commercialRegister: props.company.commercialRegister,
-    taxNumber: props.company.taxNumber,
-    nationalAddress: props.company.nationalAddress,
-    unifiedNumber: props.company.unifiedNumber,
-  },
+  { ...props.company },
   {
     name: [required, minLength(3)],
     commercialRegister: [required, digits(10)],
     taxNumber: [required, vatNumber],
-    nationalAddress: [required],
-    unifiedNumber: [required, unifiedNumber],
   },
 )
 
 function submit(): void {
   if (check()) {
-    emit('save', { ...values })
+    emit('save', {
+      name: values.name.trim(),
+      commercialRegister: values.commercialRegister.trim(),
+      taxNumber: values.taxNumber.trim(),
+    })
   }
 }
 </script>
@@ -57,35 +55,30 @@ function submit(): void {
         :label="t('account.company.companyName')"
         :placeholder="t('account.company.companyName')"
         :icon="BuildingIcon"
-        :error="errors.name"
+        :error="errors.name ?? serverErrors?.name"
         autocomplete="organization"
       />
       <TextField
         v-model="values.commercialRegister"
         :label="t('account.company.commercialRegister')"
         :icon="LegalIcon"
-        :error="errors.commercialRegister"
+        :error="errors.commercialRegister ?? serverErrors?.commercialRegister"
+        inputmode="numeric"
+        dir="ltr"
+        class="rtl:text-right"
       />
       <TextField
         v-model="values.taxNumber"
         :label="t('account.company.taxNumber')"
         :icon="LegalIcon"
-        :error="errors.taxNumber"
-      />
-      <TextField
-        v-model="values.nationalAddress"
-        :label="t('account.company.nationalAddress')"
-        :placeholder="t('account.company.nationalAddressPlaceholder')"
-        :icon="LocationIcon"
-        :error="errors.nationalAddress"
-      />
-      <TextField
-        v-model="values.unifiedNumber"
-        :label="t('account.company.unifiedNumber')"
-        :icon="FileIcon"
-        :error="errors.unifiedNumber"
+        :error="errors.taxNumber ?? serverErrors?.taxNumber"
+        inputmode="numeric"
+        dir="ltr"
+        class="rtl:text-right"
       />
     </div>
-    <BaseButton type="submit" class="self-start">{{ t('account.company.submit') }}</BaseButton>
+    <BaseButton type="submit" class="self-start" :loading="loading">
+      {{ t('account.company.submit') }}
+    </BaseButton>
   </form>
 </template>

@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 
+import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import BuildingIcon from '@/assets/icons/building-03--stroke-rounded.svg'
 import FileIcon from '@/assets/icons/file-02--stroke-rounded.svg'
 import MailIcon from '@/assets/icons/mail-01--stroke-rounded.svg'
@@ -11,145 +12,296 @@ import AuthCard from '@/components/auth/AuthCard.vue'
 import AuthHeading from '@/components/auth/AuthHeading.vue'
 import DocumentTile from '@/components/auth/DocumentTile.vue'
 import {
+  isValidCommercialRegister,
   isValidEmail,
   isValidSaudiMobile,
-  isValidUnifiedNumber,
   isValidVatNumber,
 } from '@/components/auth/validation'
 import PhoneField from '@/components/form/PhoneField.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { accountStatusRoute } from '@/router/authGuard'
 import {
-  canResubmit,
+  REGISTRATION_DOCUMENTS,
   registerTrader,
-  registrationDocuments,
-  rejectedApplication,
   resubmitApplication,
-  type RegistrationDocumentKey,
-} from '@/mocks/auth'
+  type TraderApplication,
+  type TraderDocumentType,
+} from '@/services/api/auth'
+import { ApiError } from '@/services/api/client'
+import { readStoredToken, useAuthStore } from '@/stores/auth'
 
 /**
- * Trader registration: personal and company details with the VAT number, then the documents the
- * API asks for, each marked required or optional. No address: the trader adds it later. A number
- * whose application was rejected cannot register again (`409 account_rejected`).
- * «هل لديك حساب؟ تسجيل الدخول» under the form leads back to sign-in.
+ * Trader registration (`POST traders/register`, multipart): personal and company details, then
+ * the documents, each marked required or optional. No address: the trader adds one later. The
+ * server texts a code; its `otp_token` goes to the OTP screen through history state (never the
+ * URL), and verifying it signs the trader in, under review. «هل لديك حساب؟ تسجيل الدخول» under the
+ * form leads back to sign-in.
  *
- * `resubmit` (route `account-resubmit`, spec 022): a rejected trader the admin let resubmit sends
- * the same form once more, prefilled, without the phone; the documents on file stay unless one is
- * sent again. It then waits for review. The phone comes from the rejected screen (history state).
+ * `resubmit` (route `account-resubmit`, spec 022): a signed-in rejected trader the admin let
+ * resubmit (`can_resubmit`) sends the form once more (`POST traders/me/resubmit`), prefilled from
+ * `GET traders/me`, without the phone. The documents on file stay unless one is sent again.
+ *
+ * Server refusals come in the UI language: validation errors land on their fields, the others
+ * (409, `registration_not_possible`…) above the button.
  */
 const props = withDefaults(defineProps<{ resubmit?: boolean }>(), { resubmit: false })
 const { t } = useI18n()
 const router = useRouter()
+const auth = useAuthStore()
+const errorMessage = useApiErrorMessage()
 
-const historyPhone = router.options.history.state.phone
-const resubmitPhone = typeof historyPhone === 'string' ? historyPhone : null
+type Field = 'name' | 'phone' | 'email' | 'organization_name' | 'commercial_register' | 'vat_number'
 
-onMounted(() => {
-  if (props.resubmit && !canResubmit(resubmitPhone)) {
-    router.replace({ name: 'account-rejected', state: { phone: resubmitPhone } })
-  }
-})
+const FIELDS: readonly Field[] = [
+  'name',
+  'phone',
+  'email',
+  'organization_name',
+  'commercial_register',
+  'vat_number',
+]
 
-const form = reactive({
-  ...(props.resubmit
-    ? rejectedApplication
-    : { fullName: '', email: '', companyName: '', unifiedNumber: '', vatNumber: '' }),
+const DOCUMENT_LABELS: Record<TraderDocumentType, string> = {
+  commercial_register: 'auth.register.documents.commercialRegister',
+  vat_certificate: 'auth.register.documents.vatCertificate',
+  national_address: 'auth.register.documents.nationalAddress',
+}
+
+/** Keys are the API's field names, so its 422 errors map one to one. */
+const form = reactive<Record<Field, string>>({
+  name: '',
   phone: '',
+  email: '',
+  organization_name: '',
+  commercial_register: '',
+  vat_number: '',
 })
+const documents = reactive<Partial<Record<TraderDocumentType, File | null>>>({})
+/** Resubmission: the document types already on file. */
+const documentsOnFile = ref<string[]>([])
 
-const documents = reactive<Partial<Record<RegistrationDocumentKey, File | null>>>({})
+/** Resubmission waits for the account before it can be sent. */
+const isLoading = ref(props.resubmit)
+const submitted = ref(false)
+const isSubmitting = ref(false)
+/** A refusal that is not about one field. */
+const formError = ref('')
+/** `403` on resubmission: the admin closed it, or it was already used. */
+const isClosed = ref(false)
+/** A file the tile refused (size or type), or the server's `missing_documents`. */
+const documentError = ref('')
+/** The server's 422 messages by field (`documents.<type>` for a file), until it changes. */
+const serverErrors = reactive<Record<string, string>>({})
 
-/** On resubmission the documents on file count: none is missing. */
-const missingDocuments = computed(() =>
-  props.resubmit
-    ? []
-    : registrationDocuments.filter((document) => document.required && !documents[document.key]),
-)
-
-/** The API refused the number (`account_rejected`); cleared once the number changes. */
-const phoneRefusal = ref('')
 watch(
-  () => form.phone,
-  () => {
-    phoneRefusal.value = ''
+  () => ({ ...form }),
+  (now, before) => {
+    for (const field of FIELDS) {
+      if (now[field] !== before[field]) {
+        delete serverErrors[field]
+        if (!isClosed.value) {
+          formError.value = ''
+        }
+      }
+    }
   },
 )
 
-const submitted = ref(false)
-const isSubmitting = ref(false)
-const documentError = ref('')
-
-const errors = computed(() => {
-  if (!submitted.value) {
-    return {}
-  }
-  return {
-    fullName: form.fullName.trim().length < 3 ? t('auth.errors.fullName') : '',
-    phone:
-      props.resubmit || isValidSaudiMobile(form.phone)
-        ? phoneRefusal.value
-        : t('auth.errors.phone'),
-    email: isValidEmail(form.email) ? '' : t('auth.errors.email'),
-    companyName: form.companyName.trim().length < 2 ? t('auth.errors.companyName') : '',
-    unifiedNumber: isValidUnifiedNumber(form.unifiedNumber) ? '' : t('auth.errors.unifiedNumber'),
-    vatNumber: isValidVatNumber(form.vatNumber) ? '' : t('auth.errors.vatNumber'),
-    documents: missingDocuments.value.length ? t('auth.errors.documents') : '',
+onMounted(async () => {
+  if (props.resubmit) {
+    await loadApplication()
   }
 })
 
-const hasErrors = computed(() => Object.values(errors.value).some(Boolean))
+/**
+ * The rejected application, from `GET traders/me`. Read once mounted (the pre-rendered page has
+ * no session). A trader who cannot resubmit goes back to their status screen.
+ */
+async function loadApplication(): Promise<void> {
+  if (!readStoredToken()) {
+    await router.replace({ name: 'login' })
+    return
+  }
+  try {
+    const account = await auth.loadAccount()
+    if (account.status !== 'rejected') {
+      await router.replace(accountStatusRoute(account.status) ?? { name: 'home' })
+      return
+    }
+    if (!account.can_resubmit) {
+      await router.replace({ name: 'account-rejected' })
+      return
+    }
+    Object.assign(form, {
+      name: account.name,
+      email: account.email ?? '',
+      organization_name: account.organization.name,
+      commercial_register: account.organization.commercial_register,
+      vat_number: account.organization.vat_number,
+    })
+    documentsOnFile.value = (account.documents ?? []).map((document) => document.type)
+    isLoading.value = false
+  } catch (error) {
+    formError.value = errorMessage(error)
+  }
+}
+
+/** Required documents neither picked nor (on resubmission) on file. */
+const missingDocuments = computed(() =>
+  REGISTRATION_DOCUMENTS.filter(
+    ({ type, required }) => required && !documents[type] && !documentsOnFile.value.includes(type),
+  ).map(({ type }) => type),
+)
+
+function localError(field: Field): string {
+  switch (field) {
+    case 'name':
+      return form.name.trim().length < 3 ? t('auth.errors.fullName') : ''
+    case 'phone':
+      return props.resubmit || isValidSaudiMobile(form.phone) ? '' : t('auth.errors.phone')
+    case 'email':
+      return isValidEmail(form.email) ? '' : t('auth.errors.email')
+    case 'organization_name':
+      return form.organization_name.trim().length < 2 ? t('auth.errors.companyName') : ''
+    case 'commercial_register':
+      return isValidCommercialRegister(form.commercial_register)
+        ? ''
+        : t('auth.errors.commercialRegister')
+    case 'vat_number':
+      return isValidVatNumber(form.vat_number) ? '' : t('auth.errors.vatNumber')
+  }
+}
+
+const errors = computed(
+  () =>
+    Object.fromEntries(
+      FIELDS.map((field) => [
+        field,
+        (submitted.value && localError(field)) || serverErrors[field] || '',
+      ]),
+    ) as Record<Field, string>,
+)
+
+const hasLocalErrors = computed(
+  () => FIELDS.some((field) => localError(field)) || missingDocuments.value.length > 0,
+)
+
+/** Under the tiles: a refused file, the missing ones, then the server's file errors. */
+const documentMessages = computed(() => {
+  const messages = [
+    documentError.value,
+    submitted.value && missingDocuments.value.length ? t('auth.errors.documents') : '',
+    serverErrors.documents ?? '',
+    ...REGISTRATION_DOCUMENTS.map(({ type }) => serverErrors[`documents.${type}`] ?? ''),
+  ]
+  return [...new Set(messages.filter(Boolean))]
+})
+
+function isDocumentInvalid(type: TraderDocumentType): boolean {
+  return (
+    (submitted.value && missingDocuments.value.includes(type)) ||
+    Boolean(serverErrors[`documents.${type}`])
+  )
+}
+
+function requirementOf(type: TraderDocumentType, required: boolean): string {
+  if (documentsOnFile.value.includes(type)) {
+    return t('auth.resubmit.documentOnFile')
+  }
+  return required ? t('auth.register.documents.required') : t('auth.register.documents.optional')
+}
 
 function onRejected(reason: 'size' | 'type'): void {
   documentError.value =
     reason === 'size' ? t('auth.errors.fileSize', { size: 5 }) : t('auth.errors.fileType')
 }
 
-function onDocumentPicked(key: RegistrationDocumentKey, file: File | null): void {
-  documents[key] = file
+function onDocumentPicked(type: TraderDocumentType, file: File | null): void {
+  documents[type] = file
   documentError.value = ''
+  delete serverErrors.documents
+  delete serverErrors[`documents.${type}`]
 }
 
 /** Digits only, at most 15. */
 function onVatInput(value: string): void {
-  form.vatNumber = value.replace(/\D/g, '').slice(0, 15)
+  form.vat_number = value.replace(/\D/g, '').slice(0, 15)
+}
+
+function application(): TraderApplication {
+  const attached = Object.fromEntries(
+    Object.entries(documents).filter((entry): entry is [TraderDocumentType, File] =>
+      Boolean(entry[1]),
+    ),
+  )
+  return {
+    name: form.name.trim(),
+    email: form.email.trim(),
+    organization_name: form.organization_name.trim(),
+    commercial_register: form.commercial_register.trim(),
+    vat_number: form.vat_number,
+    documents: attached,
+  }
 }
 
 async function submit(): Promise<void> {
   submitted.value = true
-  if (hasErrors.value || isSubmitting.value) {
+  if (hasLocalErrors.value || isSubmitting.value || isLoading.value || isClosed.value) {
     return
   }
   isSubmitting.value = true
+  formError.value = ''
   try {
-    const attached = Object.fromEntries(
-      Object.entries(documents).filter((entry): entry is [string, File] => Boolean(entry[1])),
-    )
     if (props.resubmit) {
-      const result = await resubmitApplication(resubmitPhone ?? '', {
-        fullName: form.fullName,
-        email: form.email,
-        companyName: form.companyName,
-        unifiedNumber: form.unifiedNumber,
-        vatNumber: form.vatNumber,
-        documents: attached,
-      })
-      await router.replace(
-        result.status === 'underReview'
-          ? { name: 'pending-approval' }
-          : { name: 'account-rejected', state: { phone: resubmitPhone } },
-      )
+      auth.account = await resubmitApplication(application())
+      await router.replace({ name: 'pending-approval' })
       return
     }
-    const result = await registerTrader({ ...form, documents: attached })
-    if (result.status === 'accountRejected') {
-      phoneRefusal.value = t('auth.errors.accountRejected')
-      return
-    }
-    await router.push({ name: 'verify-otp', state: { phone: result.phone, flow: 'register' } })
+    const challenge = await registerTrader({ ...application(), phone: form.phone })
+    await router.push({ name: 'verify-otp', state: { otpToken: challenge.otp_token } })
+  } catch (error) {
+    onRefused(error)
   } finally {
     isSubmitting.value = false
   }
+}
+
+/** Whether a 422 field has a place on this form. */
+function isShown(field: string): boolean {
+  if (field === 'phone') {
+    return !props.resubmit
+  }
+  return (FIELDS as readonly string[]).includes(field) || field.startsWith('documents')
+}
+
+function onRefused(error: unknown): void {
+  if (!(error instanceof ApiError)) {
+    formError.value = errorMessage(error)
+    return
+  }
+  const fields = Object.entries(error.fieldErrors)
+  if (error.status === 422 && fields.length) {
+    for (const [field, messages] of fields) {
+      serverErrors[field] = messages[0] ?? error.message
+    }
+    if (!fields.some(([field]) => isShown(field))) {
+      formError.value = error.message
+    }
+    return
+  }
+  if (props.resubmit && error.status === 403) {
+    isClosed.value = true
+    formError.value = error.message
+    return
+  }
+  if (props.resubmit && error.status === 422) {
+    // `missing_documents`: the message names them.
+    documentError.value = error.message
+    return
+  }
+  formError.value = errorMessage(error)
 }
 </script>
 
@@ -164,16 +316,17 @@ async function submit(): Promise<void> {
     <form
       class="flex w-full flex-col gap-6 [&_label]:text-white"
       novalidate
+      :aria-busy="isLoading || undefined"
       @submit.prevent="submit"
     >
       <!-- Text-field labels are Plex 400 14/24 in this design; the phone label and documents title stay Noto. -->
       <div class="contents [&_label]:font-sans [&_label]:text-body-sm [&_label]:font-normal">
         <TextField
-          v-model="form.fullName"
+          v-model="form.name"
           :label="t('auth.fields.fullName')"
           :placeholder="t('auth.placeholders.fullName')"
           :icon="UserIcon"
-          :error="errors.fullName"
+          :error="errors.name"
           autocomplete="name"
         />
       </div>
@@ -200,31 +353,32 @@ async function submit(): Promise<void> {
           autocomplete="email"
         />
         <TextField
-          v-model="form.companyName"
+          v-model="form.organization_name"
           :label="t('auth.fields.companyName')"
           :placeholder="t('auth.placeholders.companyName')"
           :icon="BuildingIcon"
-          :error="errors.companyName"
+          :error="errors.organization_name"
           autocomplete="organization"
         />
         <TextField
-          v-model="form.unifiedNumber"
+          v-model="form.commercial_register"
           dir="ltr"
           class="rtl:text-right"
-          :label="t('auth.fields.unifiedNumber')"
-          :placeholder="t('auth.placeholders.unifiedNumber')"
+          inputmode="numeric"
+          :label="t('auth.fields.commercialRegister')"
+          :placeholder="t('auth.placeholders.commercialRegister')"
           :icon="FileIcon"
-          :error="errors.unifiedNumber"
+          :error="errors.commercial_register"
         />
         <TextField
-          :model-value="form.vatNumber"
+          :model-value="form.vat_number"
           dir="ltr"
           class="rtl:text-right"
           inputmode="numeric"
           :label="t('auth.fields.vatNumber')"
           :placeholder="t('auth.placeholders.vatNumber')"
           :icon="FileIcon"
-          :error="errors.vatNumber"
+          :error="errors.vat_number"
           @update:model-value="onVatInput"
         />
       </div>
@@ -238,28 +392,36 @@ async function submit(): Promise<void> {
         </div>
         <div class="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3">
           <DocumentTile
-            v-for="document in registrationDocuments"
-            :key="document.key"
-            :model-value="documents[document.key] ?? null"
-            :label="t(`auth.register.documents.${document.key}`)"
-            :requirement="
-              resubmit
-                ? t('auth.resubmit.documentOnFile')
-                : document.required
-                  ? t('auth.register.documents.required')
-                  : t('auth.register.documents.optional')
-            "
-            :invalid="Boolean(errors.documents) && document.required && !documents[document.key]"
-            @update:model-value="onDocumentPicked(document.key, $event)"
+            v-for="document in REGISTRATION_DOCUMENTS"
+            :key="document.type"
+            :model-value="documents[document.type] ?? null"
+            :label="t(DOCUMENT_LABELS[document.type])"
+            :requirement="requirementOf(document.type, document.required)"
+            :invalid="isDocumentInvalid(document.type)"
+            @update:model-value="onDocumentPicked(document.type, $event)"
             @rejected="onRejected"
           />
         </div>
-        <p v-if="documentError || errors.documents" class="text-caption text-white" role="alert">
-          {{ documentError || errors.documents }}
+        <p
+          v-for="message in documentMessages"
+          :key="message"
+          class="text-caption text-white"
+          role="alert"
+        >
+          {{ message }}
         </p>
       </div>
 
-      <BaseButton type="submit" block :loading="isSubmitting">{{
+      <p
+        v-if="formError"
+        class="flex items-start gap-2 rounded-2xl bg-white p-4 text-body-sm text-error"
+        role="alert"
+      >
+        <AlertIcon class="size-5 shrink-0" aria-hidden="true" />
+        <span>{{ formError }}</span>
+      </p>
+
+      <BaseButton type="submit" block :disabled="isLoading || isClosed" :loading="isSubmitting">{{
         resubmit ? t('auth.resubmit.submit') : t('auth.register.submit')
       }}</BaseButton>
     </form>

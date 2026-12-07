@@ -6,6 +6,7 @@ import CalendarIcon from '@/assets/icons/calendar-02--stroke-rounded.svg'
 import HelpIcon from '@/assets/icons/help-circle--stroke-rounded.svg'
 
 import OrderMeta from './OrderMeta.vue'
+import ReturnPhoto from './ReturnPhoto.vue'
 import OrderStatusChip from './OrderStatusChip.vue'
 import type { ReturnRequest } from './types'
 
@@ -19,7 +20,7 @@ const { t } = useI18n()
       class="flex flex-col gap-4 rounded-lg bg-surface px-4 py-3 md:flex-row md:items-center md:justify-between"
     >
       <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <OrderStatusChip kind="return" :status="request.status" />
+        <OrderStatusChip kind="return" :status="request.status" :label="request.statusLabel" />
         <OrderMeta :icon="BorderIcon" :label="t('orders.meta.orderNumber')">
           <span dir="ltr">{{ request.orderNumber }}</span>
         </OrderMeta>
@@ -27,6 +28,7 @@ const { t } = useI18n()
           request.date
         }}</OrderMeta>
       </div>
+      <p v-if="request.part" class="text-body-md text-ink">{{ request.part }}</p>
     </header>
 
     <div
@@ -53,7 +55,10 @@ const { t } = useI18n()
       </div>
     </dl>
 
-    <section class="flex flex-col gap-2 rounded-2xl border border-line p-3">
+    <section
+      v-if="request.photos.length"
+      class="flex flex-col gap-2 rounded-2xl border border-line p-3"
+    >
       <h3 class="text-h4 text-ink">{{ t('returns.photos') }}</h3>
       <!-- Phones: two photos per row, each filling its column. -->
       <ul class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
@@ -62,13 +67,11 @@ const { t } = useI18n()
           :key="index"
           class="aspect-[156/126] overflow-hidden bg-surface sm:h-[126px] sm:w-[156px]"
         >
-          <img
-            :src="photo"
+          <ReturnPhoto
+            :url="photo.url"
+            :name="photo.name"
+            :mime="photo.mime"
             :alt="t('returns.photoAlt', { index: index + 1 })"
-            width="156"
-            height="126"
-            loading="lazy"
-            class="size-full scale-110 object-cover"
           />
         </li>
       </ul>

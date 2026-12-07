@@ -6,35 +6,46 @@ import SelectField from '@/components/form/SelectField.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
-import { saudiBanks, type BankAccount } from '@/mocks/account'
 
-import type { BankAccountValues } from './useAccountState'
+import { findBank, saudiBanks } from './banks'
+import type { BankAccountValues } from './types'
 import { useFormValidation } from './useFormValidation'
 import { formatIban, minLength, normalizeIban, required, saudiIban } from './validators'
 
 /**
- * Bank name, beneficiary and IBAN (Figma "add new" 675:18374, also step 2 of the withdrawal
- * request). Emits normalized values; the parent decides what saving means.
+ * Bank name, beneficiary and IBAN (Figma "add new" 675:18374). Emits normalized values; the
+ * parent decides what saving means (a code, then the API).
  */
 const props = withDefaults(
-  defineProps<{ account?: BankAccount; submitLabel: string; loading?: boolean }>(),
-  { loading: false },
+  defineProps<{
+    account?: BankAccountValues
+    submitLabel: string
+    loading?: boolean
+    serverErrors?: Partial<Record<keyof BankAccountValues, string>>
+  }>(),
+  { account: undefined, loading: false, serverErrors: () => ({}) },
 )
 const emit = defineEmits<{ save: [values: BankAccountValues] }>()
 const { t } = useI18n()
 const localized = useLocalizedText()
 
-const bankOptions = computed(() =>
-  saudiBanks.map((bank) => ({ value: bank.id, label: localized(bank.name) })),
-)
+/** A stored name that is not in the list stays selectable as it was typed. */
+const storedName = props.account?.bankName ?? ''
+const storedBank = findBank(storedName)
+const OTHER = 'other'
+
+const bankOptions = computed(() => [
+  ...saudiBanks.map((bank) => ({ value: bank.id as string, label: localized(bank.name) })),
+  ...(storedName && !storedBank ? [{ value: OTHER, label: storedName }] : []),
+])
 
 const { values, errors, check } = useFormValidation(
   {
-    bankId: props.account?.bankId ?? '',
-    beneficiary: props.account ? localized(props.account.beneficiary) : '',
+    bankId: storedBank?.id ?? (storedName ? OTHER : ''),
+    holder: props.account?.holder ?? '',
     iban: props.account ? formatIban(props.account.iban) : '',
   },
-  { bankId: [required], beneficiary: [required, minLength(3)], iban: [required, saudiIban] },
+  { bankId: [required], holder: [required, minLength(3)], iban: [required, saudiIban] },
 )
 
 /** Keeps the IBAN readable while typing: upper-case, grouped in fours, 24 characters max. */
@@ -43,13 +54,15 @@ function onIbanInput(value: string): void {
 }
 
 function submit(): void {
-  if (check()) {
-    emit('save', {
-      bankId: values.bankId,
-      beneficiary: values.beneficiary.trim(),
-      iban: normalizeIban(values.iban),
-    })
+  if (!check()) {
+    return
   }
+  const bank = saudiBanks.find((entry) => entry.id === values.bankId)
+  emit('save', {
+    bankName: bank ? bank.name.ar : storedName,
+    holder: values.holder.trim(),
+    iban: normalizeIban(values.iban),
+  })
 }
 
 defineExpose({ submit })
@@ -63,21 +76,21 @@ defineExpose({ submit })
         :options="bankOptions"
         :label="t('account.bank.bankName')"
         :placeholder="t('form.choose')"
-        :error="errors.bankId"
+        :error="errors.bankId ?? serverErrors.bankName"
         @update:model-value="values.bankId = $event ?? ''"
       />
       <TextField
-        v-model="values.beneficiary"
+        v-model="values.holder"
         :label="t('account.bank.beneficiary')"
         :placeholder="t('account.bank.beneficiaryPlaceholder')"
-        :error="errors.beneficiary"
+        :error="errors.holder ?? serverErrors.holder"
         autocomplete="name"
       />
       <TextField
         :model-value="values.iban"
         :label="t('account.bank.iban')"
         placeholder="SA00 0000 0000 0000 0000 0000"
-        :error="errors.iban"
+        :error="errors.iban ?? serverErrors.iban"
         dir="ltr"
         inputmode="text"
         autocomplete="off"

@@ -43,7 +43,6 @@ const prerenderRoutes = [
   '/returns',
   '/quotes',
   '/quotes/request',
-  '/quotes/quote-1/payment',
   '/account',
   '/account/company',
   '/account/addresses',

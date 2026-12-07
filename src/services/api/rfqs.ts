@@ -1,0 +1,136 @@
+import type { QuoteRequest } from '@/components/quotes/types'
+import { api, apiEnvelope, type ApiEnvelope } from '@/services/api/client'
+import type { PageMeta } from '@/services/api/types'
+
+/**
+ * Quotation requests (spec 014, ../Autox/specs/014-rfq/api.md): the trader lists catalog parts,
+ * every supplier offering all of them is invited, offers come back as «المورد N». Accepting one
+ * creates an order paid by bank transfer only. Amounts here are halalas (integers).
+ */
+
+export type RfqStatus = QuoteRequest['status']
+
+export interface RfqListEntry {
+  reference: string
+  status: RfqStatus
+  status_label: string
+  items_count: number
+  offers_count: number
+  response_deadline_at: string
+  valid_until: string
+  created_at: string
+}
+
+export interface RfqOffer {
+  label: string
+  label_position: number
+  accepted: boolean
+  version: number
+  subtotal_halalas: number
+  vat_halalas: number
+  total_halalas: number
+  quoted_at: string
+  lines: Array<{
+    part_id: number
+    part_number: string
+    part_name: string
+    quantity: number
+    unit_total_halalas: number
+    line_total_halalas: number
+  }>
+}
+
+export interface Rfq extends Omit<RfqListEntry, 'items_count' | 'offers_count'> {
+  cancelled_at: string | null
+  closed_at: string | null
+  order_reference: string | null
+  can_accept: boolean
+  can_cancel: boolean
+  items: Array<{ part_id: number; part_number: string; part_name: string; quantity: number }>
+  /** Standing offers only, cheapest first. */
+  offers: RfqOffer[]
+}
+
+export interface RfqLine {
+  part_id: number
+  quantity: number
+}
+
+export interface RfqPreview {
+  eligible_suppliers: number
+  blocking_parts: Array<{ id: number; number: string; name: string }>
+  no_single_supplier: boolean
+}
+
+/** 20 per page, newest first. */
+export function fetchRfqs(page = 1): Promise<{ rfqs: RfqListEntry[]; meta: PageMeta }> {
+  return api<{ rfqs: RfqListEntry[]; meta: PageMeta }>('rfqs', { query: { page } })
+}
+
+export function fetchRfq(reference: string): Promise<Rfq> {
+  return api<Rfq>(`rfqs/${encodeURIComponent(reference)}`)
+}
+
+/** How many suppliers offer every part, without sending anything. */
+export function previewRfq(items: RfqLine[]): Promise<RfqPreview> {
+  return api<RfqPreview>('rfqs/preview', { method: 'POST', body: { items } })
+}
+
+/**
+ * Sends the request to every eligible supplier. `422` `too_many_open_rfqs` (5 open at most),
+ * `no_eligible_suppliers` (+ `blocking_parts`, `no_single_supplier`), or validation on `items.N.*`.
+ */
+export function sendRfq(items: RfqLine[]): Promise<ApiEnvelope<Rfq>> {
+  return apiEnvelope<Rfq>('rfqs', { method: 'POST', body: { items } })
+}
+
+/**
+ * Accepts one offer at the version the trader saw. `409 offer_changed` (read it again and show
+ * the new prices), `409 offer_not_available`, `422 rfq_not_open`, `rfq_offer_expired`,
+ * `supplier_unavailable`.
+ */
+export function acceptOffer(
+  reference: string,
+  position: number,
+  version: number,
+): Promise<{ order_reference: string; rfq: Rfq }> {
+  return api<{ order_reference: string; rfq: Rfq }>(
+    `rfqs/${encodeURIComponent(reference)}/offers/${position}/accept`,
+    { method: 'POST', body: { version } },
+  )
+}
+
+/** From `open` or `quoting_closed` only (`422 rfq_not_open` otherwise). */
+export function cancelRfq(reference: string): Promise<Rfq> {
+  return api<Rfq>(`rfqs/${encodeURIComponent(reference)}/cancel`, { method: 'POST' })
+}
+
+export function toQuoteRequest(
+  rfq: Rfq,
+  formatDate: (value: string | null | undefined) => string,
+): QuoteRequest {
+  return {
+    id: rfq.reference,
+    date: formatDate(rfq.created_at),
+    status: rfq.status,
+    statusLabel: rfq.status_label,
+    respondBy: formatDate(rfq.response_deadline_at),
+    validUntil: formatDate(rfq.valid_until),
+    items: rfq.items.map((item) => ({
+      id: String(item.part_id),
+      name: item.part_name,
+      partNumber: item.part_number,
+      quantity: item.quantity,
+    })),
+    offers: rfq.offers.map((offer) => ({
+      id: offer.label_position,
+      supplier: offer.label,
+      price: offer.total_halalas / 100,
+      version: offer.version,
+      accepted: offer.accepted,
+    })),
+    canAccept: rfq.can_accept,
+    canCancel: rfq.can_cancel,
+    orderReference: rfq.order_reference,
+  }
+}

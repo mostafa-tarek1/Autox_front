@@ -38,6 +38,16 @@ const { t } = useI18n()
 const localized = useLocalizedText()
 const { state, saveBankAccount } = useAccountState()
 const approvedAccounts = computed(() => approvedBankAccounts(state.bankAccounts))
+const accountChoices = computed(() =>
+  approvedAccounts.value.map((account) => {
+    const bank = saudiBanks.find((entry) => entry.id === account.bankId)
+    return {
+      id: account.id,
+      bankName: bank ? localized(bank.name) : account.bankId,
+      iban: formatIban(account.iban),
+    }
+  }),
+)
 
 /** `accountSent`: the new account went to the admin for review (Figma 800:9175 variant 3). */
 type Step = 'withdraw' | 'addAccount' | 'accountSent'
@@ -184,7 +194,7 @@ const title = computed(() =>
 
         <BankAccountPicker
           v-model="selectedAccountId"
-          :accounts="approvedAccounts"
+          :accounts="accountChoices"
           :legend="t('dashboard.finance.withdraw.account')"
           :error="errors.account"
         />

@@ -46,7 +46,6 @@
       "reportProblem": "الابلاغ عن مشكلة",
       "return": "ارجاع الطلب",
       "returnOrder": "طلب ارجاع للطلب",
-      "deleteSeller": "حذف طلب {seller}",
       "retryPayment": "اعادة الدفع"
     },
     "status": {
@@ -73,8 +72,6 @@
     "details": {
       "shipping": "تفاصيل الشحن",
       "address": "العنوان:",
-      "payment": "الدفع",
-      "cardEnding": "بطاقة الدفع تنتهي ب {digits}",
       "summary": "ملخص الطلب",
       "piecesCount": "عدد القطع",
       "subtotal": "سعر المنتجات",
@@ -118,7 +115,11 @@
           ]
         }
       ]
-    }
+    },
+    "loading": "جارٍ تحميل الطلبات…",
+    "loadMore": "عرض المزيد",
+    "invoiceMissing": "لم تصدر فاتورة هذا الطلب بعد.",
+    "invoiceOpenFailed": "تعذّر فتح الفاتورة من هنا. حاول مرة أخرى لاحقًا."
   },
   "returns": {
     "status": {
@@ -154,7 +155,15 @@
       "photosCount": "PNG أو JPG · {count} من {max}",
       "photosFull": "أرفقت {max} صور، وهو الحد الأقصى",
       "removePhoto": "حذف {name}",
-      "oneItemHint": "كل طلب ارجاع لقطعة واحدة؛ لإرجاع قطعة أخرى أرسل طلبا جديدا"
+      "oneItemHint": "كل طلب ارجاع لقطعة واحدة؛ لإرجاع قطعة أخرى أرسل طلبا جديدا",
+      "type": "نوع الطلب",
+      "types": {
+        "return": "إرجاع قطعة",
+        "notReceived": "القطعة لم تصل"
+      },
+      "photosOptional": "صور القطعة أو الشحنة (حتى {max} صور، اختياري)",
+      "noteRequired": "اكتب سبب الإرجاع في الملاحظات",
+      "nothingToReturn": "لا توجد قطع يمكن إرجاعها في هذا الطلب الآن. يمكن طلب الإرجاع بعد استلام القطعة وقبل انتهاء مدة الإرجاع."
     },
     "success": {
       "title": "تم ارسال الطلب",

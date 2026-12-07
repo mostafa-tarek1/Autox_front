@@ -1,29 +1,24 @@
 {
   "pageTitles": {
     "quotes": "Quotation requests",
-    "quoteRequest": "Request a quote",
-    "quotePayment": "Payment"
+    "quoteRequest": "Request a quote"
   },
   "quotes": {
     "title": "Quotation requests",
     "offersSubmitted": "{count} offers received",
-    "awaitingOffers": "Awaiting offers",
     "requestDate": "Request date:",
-    "deleteRequest": "Delete request",
     "quantity": "Qty: {count}",
     "viewOffers": "View offers",
     "submittedOffers": "Submitted price offers",
     "offersCount": "{count} offers submitted",
     "lowestPrice": "Lowest price",
     "accept": "Accept",
-    "offerAccepted": "Offer from {supplier} accepted",
     "empty": "You have no quotation requests yet",
-    "searchParts": "Search for parts",
     "request": {
       "title": "Quote requests",
       "heading": "Enter the number or name of the parts you need and set the quantity",
-      "part": "Part number or name",
-      "partPlaceholder": "Part number",
+      "part": "Part",
+      "partPlaceholder": "Search by part number or name",
       "quantity": "Quantity",
       "more": "More",
       "removeRow": "Remove part {index}",
@@ -31,49 +26,35 @@
       "success": "Request sent to suppliers",
       "track": "Track request status",
       "errors": {
-        "part": "Enter a part number or name"
-      }
+        "part": "Pick the part from the search results",
+        "duplicate": "This part is already in the request",
+        "noSupplier": "No supplier offers this part"
+      },
+      "changePart": "Change part {part}",
+      "searching": "Searching…",
+      "noParts": "No matching parts in the catalog",
+      "checking": "Checking suppliers…",
+      "eligible": "Your request will reach the suppliers who offer every part: {count}",
+      "blockingParts": "No supplier offers some of the selected parts. Remove them or pick others.",
+      "noSingleSupplier": "Every part has a supplier, but no single supplier offers them all. Split the request.",
+      "maxRows": "Limit reached: {count} parts per request"
     },
-    "payment": {
-      "title": "Payment",
-      "backToOffers": "Back to offers",
-      "summary": "Order summary",
-      "pieces": "Pieces",
-      "piecesCount": "{count} pieces",
-      "subtotal": "Products price",
-      "vat": "VAT",
-      "total": "Total price",
-      "bankTitle": "Pay by bank transfer",
-      "bankIntro": "After transferring, enter the reference number and attach the transfer receipt",
-      "amountDue": "Amount to transfer",
-      "accountDetails": "Bank account details",
-      "bankName": "Bank name",
-      "beneficiary": "Beneficiary name",
-      "iban": "IBAN",
-      "copy": "Copy",
-      "copied": "Copied",
-      "copyLabel": "Copy {field}",
-      "instructionsTitle": "Important instructions",
-      "instructions": [
-        "Make sure the beneficiary name matches before transferring.",
-        "Transfer the full amount due.",
-        "Keep the transfer receipt to confirm the payment.",
-        "Payment is confirmed only after the transfer is reviewed and verified."
-      ],
-      "confirmTitle": "Confirm bank transfer",
-      "reference": "Transfer reference number",
-      "referencePlaceholder": "Enter the transfer reference number",
-      "date": "Transfer date",
-      "datePlaceholder": "Date",
-      "receipt": "Transfer receipt",
-      "receiptUpload": "Upload transfer receipt",
-      "submit": "Confirm transfer and send receipt",
-      "success": "Receipt sent; it will be reviewed",
-      "errors": {
-        "reference": "Enter the transfer reference number",
-        "date": "Choose the transfer date",
-        "receipt": "Attach the transfer receipt"
-      }
+    "reference": "Request no.:",
+    "respondBy": "Suppliers reply by:",
+    "validUntil": "Offers valid until:",
+    "cancelRequest": "Cancel request",
+    "viewOrder": "Track the order",
+    "acceptedOffer": "Accepted offer",
+    "includesVat": "VAT included",
+    "transferOnly": "Accepting an offer creates an order paid by bank transfer only.",
+    "newRequest": "New quotation request",
+    "loading": "Loading requests…",
+    "loadMore": "Show more",
+    "cancel": {
+      "title": "Cancel this quotation request?",
+      "hint": "Suppliers can no longer send offers on it. This cannot be undone.",
+      "yes": "Yes, cancel it",
+      "no": "No"
     }
   }
 }

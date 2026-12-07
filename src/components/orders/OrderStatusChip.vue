@@ -25,8 +25,10 @@ interface ChipStyle {
   iconColor: string
 }
 
+/** `label`: the API's own wording, shown instead of ours (the style still follows `status`). */
 const props = defineProps<
-  { kind?: 'order'; status: OrderStatus } | { kind: 'return'; status: ReturnStatus }
+  | { kind?: 'order'; status: OrderStatus; label?: string }
+  | { kind: 'return'; status: ReturnStatus; label?: string }
 >()
 
 const { t } = useI18n()
@@ -123,8 +125,14 @@ const returnStyles: Record<ReturnStatus, ChipStyle> = {
 
 const chip = computed(() =>
   props.kind === 'return'
-    ? { style: returnStyles[props.status], label: t(`returns.status.${props.status}`) }
-    : { style: orderStyles[props.status], label: t(`orders.status.${props.status}`) },
+    ? {
+        style: returnStyles[props.status],
+        label: props.label || t(`returns.status.${props.status}`),
+      }
+    : {
+        style: orderStyles[props.status],
+        label: props.label || t(`orders.status.${props.status}`),
+      },
 )
 </script>
 

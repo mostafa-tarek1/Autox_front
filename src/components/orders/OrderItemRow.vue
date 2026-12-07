@@ -26,12 +26,12 @@ const localized = useLocalizedText()
   >
     <div class="flex min-w-0 flex-1 items-center gap-4">
       <span
-        v-if="variant === 'rich'"
+        v-if="variant === 'rich' && item.brandLogo"
         class="grid size-20 shrink-0 place-items-center rounded-xl bg-surface sm:size-24"
       >
         <img
           :src="item.brandLogo"
-          :alt="localized(item.brandName)"
+          :alt="item.brandName ? localized(item.brandName) : ''"
           width="55"
           height="28"
           class="h-7 w-[55px] object-contain"
@@ -43,6 +43,7 @@ const localized = useLocalizedText()
         </h3>
         <p dir="ltr" class="text-body-md text-primary">{{ item.partNumber }}</p>
         <PartTags
+          v-if="item.type"
           :type="item.type"
           :country-id="item.countryId"
           :tone="variant === 'rich' ? 'white' : 'surface'"
@@ -50,6 +51,11 @@ const localized = useLocalizedText()
       </div>
     </div>
     <div class="flex shrink-0 items-center gap-6 sm:gap-8">
+      <span
+        v-if="item.statusLabel"
+        class="rounded-full bg-surface px-2 py-1 text-body-sm whitespace-nowrap text-secondary"
+        >{{ item.statusLabel }}</span
+      >
       <span class="text-body-sm text-secondary">{{
         t('orders.pieces', { count: item.quantity })
       }}</span>

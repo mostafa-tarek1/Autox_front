@@ -7,7 +7,7 @@ import TextField from '@/components/form/TextField.vue'
 import { nextAddressDetails } from '@/components/shop/deliveryAddress'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useLocalizedText, type LocalizedText } from '@/composables/useLocalizedText'
-import type { TraderAddressValues } from '@/mocks/account'
+import type { TraderAddressValues } from './types'
 import { deliveryCities } from '@/mocks/shop'
 
 import { useFormValidation } from './useFormValidation'

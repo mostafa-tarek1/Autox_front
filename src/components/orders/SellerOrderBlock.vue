@@ -3,7 +3,6 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import BuildingIcon from '@/assets/icons/building-03--stroke-rounded.svg'
-import DeleteIcon from '@/assets/icons/delete-01--stroke-standard.svg'
 import PaymentIcon from '@/assets/icons/payment-02--stroke-rounded.svg'
 import PriceTag from '@/components/ui/PriceTag.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
@@ -15,8 +14,8 @@ import OrderStatusChip from './OrderStatusChip.vue'
 import type { SellerOrder } from './types'
 
 /** One seller's part of an order (Figma 588:17789): status, seller, total, actions and lines. */
-const props = defineProps<{ entry: SellerOrder; orderId: string }>()
-const emit = defineEmits<{ delete: [id: string] }>()
+const props = defineProps<{ entry: SellerOrder; orderId: string; invoiceLoading?: boolean }>()
+const emit = defineEmits<{ invoice: [] }>()
 const { t } = useI18n()
 const localized = useLocalizedText()
 
@@ -32,15 +31,7 @@ const payLabel = computed(() => {
     : undefined
 })
 
-/**
- * A short transfer is completed by another transfer for what is left (a new receipt), not by
- * choosing a payment method again.
- */
-const payTarget = computed(() =>
-  props.entry.status === 'paymentIncomplete'
-    ? { name: 'checkout-bank-transfer', query: { order: props.orderId, remaining: '1' } }
-    : { name: 'checkout-payment', query: { order: props.orderId } },
-)
+const payTarget = computed(() => ({ name: 'checkout-payment', query: { order: props.orderId } }))
 </script>
 
 <template>
@@ -74,23 +65,16 @@ const payTarget = computed(() =>
 
       <div class="flex flex-wrap items-center gap-4">
         <template v-if="isPaid">
-          <OrderActionButton>{{ t('orders.actions.invoice') }}</OrderActionButton>
+          <OrderActionButton :aria-busy="invoiceLoading || undefined" @click="emit('invoice')">
+            {{ t('orders.actions.invoice') }}
+          </OrderActionButton>
           <OrderActionButton :to="{ name: 'order-return', params: { id: orderId } }">
             {{ t('orders.actions.returnOrder') }}
           </OrderActionButton>
         </template>
-        <template v-else>
-          <OrderActionButton v-if="payLabel" tone="accent" :to="payTarget">
-            {{ payLabel }}
-          </OrderActionButton>
-          <OrderActionButton
-            icon-only
-            :label="t('orders.actions.deleteSeller', { seller: localized(entry.seller) })"
-            @click="emit('delete', entry.id)"
-          >
-            <DeleteIcon class="size-4 text-error" aria-hidden="true" />
-          </OrderActionButton>
-        </template>
+        <OrderActionButton v-else-if="payLabel" tone="accent" :to="payTarget">
+          {{ payLabel }}
+        </OrderActionButton>
       </div>
     </div>
 

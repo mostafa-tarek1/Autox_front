@@ -1,36 +1,132 @@
 <script setup lang="ts">
-import PriceTag from '@/components/ui/PriceTag.vue'
-import { computed } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import CreditCardIcon from '@/assets/icons/credit-card--stroke-rounded.svg'
+import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import LocationIcon from '@/assets/icons/location-04--stroke-rounded.svg'
+import PageHero from '@/components/layout/PageHero.vue'
 import OrderActionButton from '@/components/orders/OrderActionButton.vue'
 import OrderMeta from '@/components/orders/OrderMeta.vue'
 import OrderSummaryBar from '@/components/orders/OrderSummaryBar.vue'
-import PageHero from '@/components/layout/PageHero.vue'
 import OrderTracker from '@/components/orders/OrderTracker.vue'
+import SellerOrderBlock from '@/components/orders/SellerOrderBlock.vue'
 import ShipmentCard from '@/components/orders/ShipmentCard.vue'
+import type { Order as UiOrder } from '@/components/orders/types'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { findOrderDetails } from '@/mocks/orders'
+import PriceTag from '@/components/ui/PriceTag.vue'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { useDateTime } from '@/composables/useDateTime'
+import { useOrderInvoice } from '@/composables/useOrderInvoice'
+import { ApiError } from '@/services/api/client'
+import {
+  fetchOrder,
+  fetchShipments,
+  sellerStatus,
+  toSellerOrders,
+  toShipments,
+  type Order,
+  type OrderShipments,
+} from '@/services/api/orders'
+import { summarize } from '@/services/api/payments'
+import { useAuthStore } from '@/stores/auth'
 
+/**
+ * One order (`/orders/{reference}`): its totals, the delivery address, the supplier parts still
+ * waiting (availability or payment), and the paid ones as shipments with their stage and the way
+ * to a return or a «لم تصل» report (spec 011).
+ */
 const props = defineProps<{ id: string }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const errorMessage = useApiErrorMessage()
+const { formatDateTime } = useDateTime()
+const invoice = useOrderInvoice()
+const auth = useAuthStore()
 
-const order = computed(() => findOrderDetails(props.id))
-const piecesCount = computed(
-  () =>
-    order.value?.shipments.reduce(
-      (sum, shipment) => sum + shipment.items.reduce((acc, item) => acc + item.quantity, 0),
-      0,
-    ) ?? 0,
-)
-const completedSteps = computed(() => {
-  const statuses = order.value?.shipments.map((shipment) => shipment.status) ?? []
-  if (statuses.length && statuses.every((status) => status === 'delivered')) {
-    return 3
+const state = ref<'loading' | 'ready' | 'missing' | 'error'>('loading')
+const order = ref<Order | null>(null)
+const shipments = ref<OrderShipments | null>(null)
+const loadError = ref('')
+
+async function load(): Promise<void> {
+  state.value = 'loading'
+  try {
+    const [nextOrder, nextShipments] = await Promise.all([
+      fetchOrder(props.id),
+      fetchShipments(props.id),
+    ])
+    order.value = nextOrder
+    shipments.value = nextShipments
+    state.value = 'ready'
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      state.value = 'missing'
+      return
+    }
+    loadError.value = errorMessage(error)
+    state.value = 'error'
   }
-  return 2
+}
+
+onMounted(() => {
+  void load()
+  if (!auth.account) {
+    void auth.loadAccount().catch(() => null)
+  }
+})
+watch(() => props.id, load)
+/** Statuses and supplier labels come back in the request's language only. */
+watch(locale, load)
+
+/** The items still in the order: not refused by their supplier, not lapsed. */
+const kept = computed(
+  () =>
+    order.value?.items.filter(
+      (item) => item.status !== 'unavailable' && item.status !== 'lapsed',
+    ) ?? [],
+)
+const isPaid = computed(() => order.value?.items.some((item) => item.status === 'paid') ?? false)
+const summary = computed(() =>
+  summarize(
+    kept.value,
+    kept.value.reduce((sum, item) => sum + Number(item.line_total), 0).toFixed(2),
+  ),
+)
+const header = computed<UiOrder | null>(() =>
+  order.value
+    ? {
+        id: order.value.reference,
+        number: order.value.reference,
+        kind: isPaid.value ? 'placed' : 'request',
+        status: sellerStatus(order.value.items),
+        date: formatDateTime(order.value.requested_at),
+        total: summary.value.total,
+        items: [],
+        shipments: [],
+      }
+    : null,
+)
+/** Supplier parts with nothing paid yet: availability, payment, or dropped. */
+const waiting = computed(() =>
+  order.value
+    ? toSellerOrders(order.value, formatDateTime).filter(
+        (entry) =>
+          !order.value?.items.some((item) => item.label === entry.seller && item.status === 'paid'),
+      )
+    : [],
+)
+const shipmentCards = computed(() =>
+  order.value && shipments.value ? toShipments(order.value, shipments.value) : [],
+)
+/** paid → shipping → delivered: delivered once every paid item counts as received. */
+const completedSteps = computed(() => {
+  const stages = shipments.value?.items.map((item) => item.stage.value) ?? []
+  return stages.length && stages.every((stage) => stage !== 'in_transit' && stage !== 'on_hold')
+    ? 3
+    : 2
+})
+const address = computed(() => {
+  const current = auth.account?.default_address
+  return current ? `${current.delivery_city.name}، ${current.address}` : ''
 })
 </script>
 
@@ -45,22 +141,48 @@ const completedSteps = computed(() => {
   />
 
   <div class="page-container mt-12">
+    <p
+      v-if="state === 'loading'"
+      class="rounded-2xl bg-white p-10 text-center text-body-md text-secondary"
+      role="status"
+    >
+      {{ t('orders.loading') }}
+    </p>
     <div
-      v-if="!order"
+      v-else-if="state !== 'ready' || !header || !order"
       class="flex flex-col items-center gap-4 rounded-2xl bg-white p-10 text-center"
     >
-      <p class="text-h3 text-ink">{{ t('orders.details.notFound') }}</p>
-      <BaseButton :to="{ name: 'orders' }">{{ t('orders.orders') }}</BaseButton>
+      <p class="text-h3 text-ink" :role="state === 'error' ? 'alert' : undefined">
+        {{ state === 'error' ? loadError : t('orders.details.notFound') }}
+      </p>
+      <BaseButton v-if="state === 'error'" variant="outline" @click="load">
+        {{ t('shop.payment.retry') }}
+      </BaseButton>
+      <BaseButton v-else :to="{ name: 'orders' }">{{ t('orders.orders') }}</BaseButton>
     </div>
 
     <article v-else class="flex flex-col gap-8 rounded-2xl border border-line bg-white p-4">
-      <OrderSummaryBar :order="order">
+      <OrderSummaryBar :order="header">
         <template #actions>
-          <OrderActionButton>{{ t('orders.actions.invoice') }}</OrderActionButton>
+          <OrderActionButton
+            v-if="isPaid"
+            :aria-busy="invoice.loadingFor.value === order.reference || undefined"
+            @click="invoice.open(order.reference)"
+          >
+            {{ t('orders.actions.invoice') }}
+          </OrderActionButton>
         </template>
       </OrderSummaryBar>
+      <p
+        v-if="invoice.error.value"
+        class="flex items-center gap-2 rounded-xl bg-error/10 p-3 text-body-md text-ink"
+        role="alert"
+      >
+        <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+        {{ invoice.error.value }}
+      </p>
 
-      <OrderTracker :completed="completedSteps" />
+      <OrderTracker v-if="isPaid" :completed="completedSteps" />
 
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section
@@ -77,7 +199,7 @@ const completedSteps = computed(() => {
                 <dd>
                   <i18n-t keypath="orders.pieces" tag="span" scope="global">
                     <template #count>
-                      <span class="text-h4 text-ink">{{ piecesCount }}</span>
+                      <span class="text-h4 text-ink">{{ summary.count }}</span>
                     </template>
                   </i18n-t>
                 </dd>
@@ -87,7 +209,7 @@ const completedSteps = computed(() => {
                 <dd>
                   <PriceTag
                     :grouping="false"
-                    :amount="order.subtotal"
+                    :amount="summary.subtotal"
                     class="text-h4 text-primary"
                   />
                 </dd>
@@ -95,7 +217,7 @@ const completedSteps = computed(() => {
               <div class="flex h-7 items-center justify-between">
                 <dt>{{ t('orders.details.vat') }}</dt>
                 <dd>
-                  <PriceTag :grouping="false" :amount="order.vat" class="text-h4 text-primary" />
+                  <PriceTag :grouping="false" :amount="summary.vat" class="text-h4 text-primary" />
                 </dd>
               </div>
             </dl>
@@ -103,7 +225,7 @@ const completedSteps = computed(() => {
               class="flex items-center justify-between rounded-lg bg-surface p-2 text-body-md text-secondary"
             >
               <span>{{ t('orders.details.grandTotal') }}</span>
-              <PriceTag :grouping="false" :amount="order.grandTotal" class="text-h3 text-primary" />
+              <PriceTag :grouping="false" :amount="summary.total" class="text-h3 text-primary" />
             </div>
           </div>
         </section>
@@ -117,40 +239,38 @@ const completedSteps = computed(() => {
               {{ t('orders.details.shipping') }}
             </h2>
             <div class="flex flex-col items-start gap-2 px-6">
-              <p class="text-body-md text-ink">{{ order.recipient }}</p>
+              <p class="text-body-md text-ink">{{ auth.account?.name }}</p>
               <!-- The address may be long: let it wrap inside the card on phones. -->
               <OrderMeta
                 :icon="LocationIcon"
                 :label="t('orders.details.address')"
                 class="max-w-full flex-wrap whitespace-normal!"
-                >{{ order.address }}</OrderMeta
+                >{{ address }}</OrderMeta
               >
             </div>
-          </section>
-          <section
-            class="flex flex-col gap-4 rounded-2xl border border-line bg-white pb-6"
-            aria-labelledby="payment-title"
-          >
-            <h2 id="payment-title" class="border-b border-line p-4 text-h4 text-ink">
-              {{ t('orders.details.payment') }}
-            </h2>
-            <p class="flex items-center gap-1 px-4 text-body-sm text-ink">
-              <CreditCardIcon class="size-6 text-primary" aria-hidden="true" />
-              {{ t('orders.details.cardEnding', { digits: order.cardLast4 }) }}
-            </p>
           </section>
         </div>
       </div>
 
-      <div class="flex flex-col gap-2">
+      <SellerOrderBlock
+        v-for="entry in waiting"
+        :key="entry.id"
+        :entry="entry"
+        :order-id="order.reference"
+      />
+
+      <div v-if="shipmentCards.length" class="flex flex-col gap-2">
         <ShipmentCard
-          v-for="shipment in order.shipments"
+          v-for="shipment in shipmentCards"
           :key="shipment.id"
           :shipment="shipment"
-          :order-id="order.id"
+          :order-id="order.reference"
           allow-return
         />
       </div>
+      <p v-if="isPaid && shipments?.return_policy" class="text-body-sm text-secondary">
+        {{ shipments.return_policy }}
+      </p>
     </article>
   </div>
 </template>

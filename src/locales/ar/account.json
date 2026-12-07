@@ -32,20 +32,13 @@
       "formTitle": "معلومات المؤسسة",
       "name": "اسم المؤسسة",
       "companyName": "اسم الشركة",
-      "unifiedNumber": "الرقم الموحد",
       "commercialRegister": "رقم السجل التجاري",
       "taxNumber": "رقم السجل الضريبي",
-      "nationalAddress": "العنوان الوطني",
-      "nationalAddressPlaceholder": "العنوان",
       "documents": "المستندات",
       "submit": "اضافة البيانات",
-      "viewDocument": "عرض {name}",
-      "replaceDocument": "تعديل {name}",
-      "documentKinds": {
-        "commercialRegister": "السجل التجاري",
-        "taxRegister": "السجل الضريبي",
-        "nationalAddress": "اثبات العنوان الوطني"
-      }
+      "pendingChange": "طلب تعديل {kind} قيد مراجعة الإدارة",
+      "requestedAt": "أُرسل في {date}",
+      "withdrawChange": "سحب الطلب"
     },
     "addresses": {
       "title": "عناوين الشحن",
@@ -69,7 +62,6 @@
       "email": "أدخل بريدا الكترونيا صحيحا",
       "digits": "يجب أن يتكون من {length} أرقام",
       "taxNumber": "الرقم الضريبي يتكون من 15 رقما ويبدأ وينتهي بـ 3",
-      "unifiedNumber": "الرقم الموحد يتكون من 10 أرقام ويبدأ بـ 7",
       "iban": "أدخل رقم آيبان سعودي صحيح يبدأ بـ SA ويتبعه 22 رقما"
     },
     "bank": {
@@ -108,14 +100,13 @@
       "title": "تم ارسال البيانات الجديدة",
       "subtitle": "سيتم مراجعتها من خلال الإدارة",
       "ok": "حسنا"
-    }
+    },
+    "loading": "جاري التحميل…"
   },
   "wallet": {
     "title": "المحفظة",
     "balance": "رصيد المحفظة",
     "transactions": "العمليات",
-    "startDate": "تاريخ البداية",
-    "endDate": "تاريخ الانتهاء",
     "downloadExcel": "تحميل Excel",
     "empty": "لا توجد عمليات في هذه الفترة",
     "columns": {
@@ -123,21 +114,7 @@
       "operation": "العملية",
       "amount": "المبلغ",
       "date": "التاريخ",
-      "note": "ملاحظات",
-      "status": "الحالة"
-    },
-    "operations": {
-      "walletWithdrawal": "سحب من المحفظة",
-      "returnRefund": "ايداع اموال مرتجع",
-      "cardFee": "سحب عمولة دفع بطاقة",
-      "deposit": "ايداع",
-      "purchase": "عملية شراء",
-      "withdrawal": "سحب"
-    },
-    "statuses": {
-      "accepted": "مقبولة",
-      "rejected": "مرفوضة",
-      "pending": "قيد المراجعة"
+      "note": "ملاحظات"
     },
     "noNote": "لا يوجد",
     "withdrawForm": {
@@ -158,6 +135,14 @@
     "withdrawableBalance": "رصيد قابل للسحب",
     "pendingInfo": "تحت مراجعة الادارة لطلب السحب",
     "pendingInfoLabel": "ما هو الرصيد المعلق؟",
-    "requestWithdraw": "طلب سحب"
+    "requestWithdraw": "طلب سحب",
+    "noReference": "—",
+    "withdrawals": {
+      "title": "طلبات السحب",
+      "receipt": "إيصال التحويل",
+      "cancel": "إلغاء الطلب",
+      "reason": "سبب الرفض: {reason}",
+      "transferReference": "مرجع التحويل:"
+    }
   }
 }

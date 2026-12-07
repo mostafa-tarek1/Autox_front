@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 
 import EditIcon from '@/assets/icons/pencil-edit-02--solid-rounded.svg'
 import AddressForm from '@/components/account/AddressForm.vue'
-import type { TraderAddressValues } from '@/mocks/account'
+import type { TraderAddressValues } from '@/components/account/types'
 import { addAddress, fetchCities } from '@/services/api/account'
 import { ApiError } from '@/services/api/client'
 import { useAuthStore } from '@/stores/auth'

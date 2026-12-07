@@ -1,28 +1,25 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-import StatusChip, { type StatusTone } from '@/components/ui/StatusChip.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
-import type { WalletStatus, WalletTransaction } from '@/mocks/account'
-
 import SignedAmount from './SignedAmount.vue'
 
-defineProps<{ transactions: WalletTransaction[] }>()
+/** One wallet movement as the table shows it (`GET wallet` entries). */
+export interface WalletRow {
+  id: number
+  /** The order it belongs to, when there is one. */
+  reference: string | null
+  /** Signed: positive credits the wallet. */
+  amount: number
+  /** The server's label for the movement («استرداد مرتجع», «سحب»…). */
+  operation: string
+  date: string
+  note: string | null
+}
+
+defineProps<{ transactions: WalletRow[] }>()
 const { t } = useI18n()
-const localized = useLocalizedText()
 
-const walletTones: Record<WalletStatus, StatusTone> = {
-  accepted: 'success',
-  rejected: 'error',
-  pending: 'pending',
-}
-
-function formatDate(iso: string): string {
-  const [year, month, day] = iso.split('-')
-  return `${Number(day)}/${Number(month)}/${year}`
-}
-
-const columns = ['reference', 'amount', 'operation', 'date', 'note', 'status'] as const
+const columns = ['reference', 'amount', 'operation', 'date', 'note'] as const
 </script>
 
 <template>
@@ -42,21 +39,20 @@ const columns = ['reference', 'amount', 'operation', 'date', 'note', 'status'] a
         class="flex flex-col gap-3 rounded-2xl border border-line p-4"
       >
         <div class="flex items-center justify-between gap-2">
-          <span dir="ltr" class="text-body-md text-secondary">{{ transaction.reference }}</span>
-          <StatusChip :tone="walletTones[transaction.status]" :with-icon="false">{{
-            t(`wallet.statuses.${transaction.status}`)
-          }}</StatusChip>
+          <span dir="ltr" class="text-body-md text-secondary">{{
+            transaction.reference ?? t('wallet.noReference')
+          }}</span>
         </div>
         <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-body-sm">
           <dt class="text-secondary">{{ t('wallet.columns.amount') }}</dt>
           <dd><SignedAmount :amount="transaction.amount" /></dd>
           <dt class="text-secondary">{{ t('wallet.columns.operation') }}</dt>
-          <dd class="text-ink">{{ t(`wallet.operations.${transaction.operation}`) }}</dd>
+          <dd class="text-ink">{{ transaction.operation }}</dd>
           <dt class="text-secondary">{{ t('wallet.columns.date') }}</dt>
-          <dd class="text-ink tabular-nums">{{ formatDate(transaction.date) }}</dd>
+          <dd class="text-ink tabular-nums">{{ transaction.date }}</dd>
           <dt class="text-secondary">{{ t('wallet.columns.note') }}</dt>
           <dd class="text-ink">
-            {{ transaction.note ? localized(transaction.note) : t('wallet.noNote') }}
+            {{ transaction.note ?? t('wallet.noNote') }}
           </dd>
         </dl>
       </li>
@@ -74,7 +70,7 @@ const columns = ['reference', 'amount', 'operation', 'date', 'note', 'status'] a
               :class="[
                 index === 0 && 'w-[129px] rounded-s-2xl ps-6',
                 index === columns.length - 1 && 'rounded-e-2xl',
-                index > 0 && index < columns.length - 1 && 'w-[195px]',
+                index > 0 && index < columns.length - 1 && 'w-[220px]',
                 index > 0 && 'ps-6',
               ]"
             >
@@ -94,22 +90,13 @@ const columns = ['reference', 'amount', 'operation', 'date', 'note', 'status'] a
             class="[&>td]:border-b [&>td]:border-line/60 [&>td+td]:ps-6"
           >
             <td class="h-16 ps-6 text-body-md text-secondary">
-              <span dir="ltr">{{ transaction.reference }}</span>
+              <span dir="ltr">{{ transaction.reference ?? t('wallet.noReference') }}</span>
             </td>
             <td><SignedAmount :amount="transaction.amount" /></td>
+            <td class="text-body-md text-secondary">{{ transaction.operation }}</td>
+            <td class="text-body-md text-secondary tabular-nums">{{ transaction.date }}</td>
             <td class="text-body-md text-secondary">
-              {{ t(`wallet.operations.${transaction.operation}`) }}
-            </td>
-            <td class="text-body-md text-secondary tabular-nums">
-              {{ formatDate(transaction.date) }}
-            </td>
-            <td class="text-body-md text-secondary">
-              {{ transaction.note ? localized(transaction.note) : t('wallet.noNote') }}
-            </td>
-            <td>
-              <StatusChip :tone="walletTones[transaction.status]" :with-icon="false">{{
-                t(`wallet.statuses.${transaction.status}`)
-              }}</StatusChip>
+              {{ transaction.note ?? t('wallet.noNote') }}
             </td>
           </tr>
         </tbody>

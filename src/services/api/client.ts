@@ -18,11 +18,7 @@ export interface ApiEnvelope<T> {
 
 /** What a 403 says about a trader whose account cannot use the platform (`trader.approved`). */
 export type TraderAccountStatus =
-  | 'unverified'
-  | 'under_review'
-  | 'rejected'
-  | 'approved'
-  | 'suspended'
+  'unverified' | 'under_review' | 'rejected' | 'approved' | 'suspended'
 
 export interface ApiConfig {
   /** API host and folder, without `/web/v1` (`/partsx-dashboard` on the test server). */
@@ -120,6 +116,34 @@ export async function apiEnvelope<T>(
   }
 }
 
+/**
+ * A file the API streams only to its owner (invoice documents, return photos): fetched with the
+ * token, never put in `<img src>` or a link directly. `url` is the full URL the API gives
+ * (`{APP_URL}/web/v1/…`) or a path under `/web/v1`.
+ */
+export async function apiBlob(url: string, signal?: AbortSignal): Promise<Blob> {
+  if (!config || !client) {
+    throw new Error('The API client is not configured (src/nuxt/plugins/api.ts).')
+  }
+  const token = config.getToken()
+  const headers: Record<string, string> = { 'Accept-Language': config.getLocale() }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+  try {
+    return await client(apiPath(url), { headers, responseType: 'blob', signal })
+  } catch (error) {
+    throw toApiError(error, Boolean(token))
+  }
+}
+
+/** `https://host/partsx-dashboard/web/v1/invoices/X/document` → `invoices/X/document`. */
+export function apiPath(url: string): string {
+  const marker = '/web/v1/'
+  const index = url.indexOf(marker)
+  return (index >= 0 ? url.slice(index + marker.length) : url).replace(/^\/+/, '')
+}
+
 /** The reply's `data`. */
 export async function api<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   return (await apiEnvelope<T>(path, options)).data
@@ -153,7 +177,9 @@ function toApiError(error: unknown, signedIn: boolean): ApiError {
 /** Leaves out unset parameters (`null`, `undefined`, `''`): Laravel would read them as empty. */
 function withoutEmpty(query: NonNullable<ApiRequestOptions['query']>): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(query).filter(([, value]) => value !== null && value !== undefined && value !== ''),
+    Object.entries(query).filter(
+      ([, value]) => value !== null && value !== undefined && value !== '',
+    ),
   )
 }
 

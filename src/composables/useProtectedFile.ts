@@ -1,0 +1,73 @@
+import { onBeforeUnmount, onMounted, ref, watch, type MaybeRefOrGetter, toValue } from 'vue'
+
+import { apiBlob } from '@/services/api/client'
+
+/**
+ * Opens a file the API serves to its owner only (an invoice PDF): a tab is opened at the click, so
+ * the browser does not block it as a pop-up, then pointed at the downloaded copy. `resolveUrl` may
+ * look the file up first; `null` means there is none (the tab closes, `false` is returned).
+ */
+export async function openProtectedFile(
+  resolveUrl: () => Promise<string | null>,
+): Promise<boolean> {
+  const tab = window.open('', '_blank')
+  try {
+    const url = await resolveUrl()
+    if (!url) {
+      tab?.close()
+      return false
+    }
+    const objectUrl = URL.createObjectURL(await apiBlob(url))
+    if (tab) {
+      tab.location.href = objectUrl
+    } else {
+      window.location.assign(objectUrl)
+    }
+    // The tab keeps its own copy once loaded.
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+    return true
+  } catch (error) {
+    tab?.close()
+    throw error
+  }
+}
+
+/** An object URL for a protected image, loaded in the browser and released with the component. */
+export function useProtectedImage(url: MaybeRefOrGetter<string | null | undefined>) {
+  const src = ref<string | null>(null)
+  const failed = ref(false)
+  let controller: AbortController | undefined
+
+  function release(): void {
+    controller?.abort()
+    if (src.value) {
+      URL.revokeObjectURL(src.value)
+    }
+    src.value = null
+  }
+
+  async function load(): Promise<void> {
+    release()
+    const next = toValue(url)
+    failed.value = false
+    if (!next) {
+      return
+    }
+    const current = new AbortController()
+    controller = current
+    try {
+      const blob = await apiBlob(next, current.signal)
+      if (!current.signal.aborted) {
+        src.value = URL.createObjectURL(blob)
+      }
+    } catch {
+      failed.value = !current.signal.aborted
+    }
+  }
+
+  onMounted(load)
+  watch(() => toValue(url), load)
+  onBeforeUnmount(release)
+
+  return { src, failed }
+}
