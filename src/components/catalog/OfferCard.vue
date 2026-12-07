@@ -11,8 +11,7 @@ import type { Product } from '@/types/catalog'
 
 /**
  * Grid card on the offers page (Figma "product card" 1167:9460): part details on top, then the
- * discounted price with the old one struck through and the quantity on a grey bar. Hover lifts it
- * with the soft shadow (variant 2).
+ * price and quantity on a grey bar. Hover lifts it with the soft shadow (variant 2).
  */
 defineProps<{ product: Product }>()
 const quantity = defineModel<number>('quantity', { default: 0 })
@@ -45,25 +44,22 @@ const localized = useLocalizedText()
       <p class="text-body-md text-muted">
         {{ t('catalog.supplierLabel', { position: product.supplierPosition }) }}
       </p>
-      <PartTags :type="product.type" :country-id="product.countryId" />
+      <PartTags
+        :type="product.type"
+        :country-id="product.countryId"
+        icon="solid"
+        chip-class="px-3!"
+      />
     </div>
 
     <div class="flex items-center justify-between gap-6 rounded-xl bg-surface p-2">
-      <p class="flex flex-wrap items-baseline gap-x-2">
-        <PriceTag
-          :amount="product.price"
-          decimals
-          size="md"
-          tone="primary"
-          class="whitespace-nowrap"
-        />
-        <template v-if="product.priceBefore">
-          <span class="sr-only">{{ t('offers.priceBefore') }}</span>
-          <del class="text-body-sm whitespace-nowrap text-muted">
-            <PriceTag :amount="product.priceBefore" decimals small-symbol />
-          </del>
-        </template>
-      </p>
+      <PriceTag
+        :amount="product.price"
+        decimals
+        size="md"
+        tone="primary"
+        class="whitespace-nowrap"
+      />
       <QuantityStepper
         v-model="quantity"
         variant="white"

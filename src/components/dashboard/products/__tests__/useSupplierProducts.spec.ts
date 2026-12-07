@@ -58,13 +58,16 @@ describe('useSupplierProducts', () => {
     expect(store.find(part.id)?.offer).toEqual(offer)
   })
 
-  it('stops a discount, then removes it', () => {
+  it('stops a discount, applies it again, then removes it', () => {
     const store = useSupplierProducts()
     const part = store.add({ ...draft })
-    store.setOffer(part.id, { priceAfter: 40, startsOn: '2026-12-01', endsOn: '2026-12-31' })
+    const offer = { priceAfter: 40, startsOn: '2026-12-01', endsOn: '2026-12-31' }
+    store.setOffer(part.id, offer)
 
     store.stopOffer(part.id)
     expect(store.find(part.id)?.offer?.stopped).toBe(true)
+    store.setOffer(part.id, offer)
+    expect(store.find(part.id)?.offer?.stopped).toBeUndefined()
     store.removeOffer(part.id)
     expect(store.find(part.id)?.offer).toBeUndefined()
   })
@@ -79,5 +82,16 @@ describe('useSupplierProducts', () => {
 
     expect(store.products.value.length).toBe(before + 1)
     expect(store.products.value[0]).toMatchObject({ partNumber: 'OK-1', quantity: 4 })
+  })
+
+  it('keeps the quantity set for each part picked from the catalog', () => {
+    const store = useSupplierProducts()
+    const entry = { ...row, partNumber: 'CAT-1' }
+    store.addFromCatalog([
+      { ...entry, id: 'cat-a', quantity: 7 },
+      { ...entry, id: 'cat-b', quantity: null },
+    ])
+
+    expect(store.products.value.slice(0, 2).map((part) => part.quantity)).toEqual([null, 7])
   })
 })

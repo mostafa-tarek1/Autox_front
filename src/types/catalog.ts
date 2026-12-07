@@ -41,20 +41,18 @@ export interface Product {
   partNumber: string
   /** Opaque key of the supplier: groups the cart lines, never shown to the trader. */
   supplierId: string
-  /** The trader sees «المورد N», never the supplier's name; N comes with the search result. */
+  /** The trader sees «الشركة رقم N», never the supplier's name; N comes with the search result. */
   supplierPosition: number
   brandLogo: string
   type: PartType
   countryId: string
   price: number
-  /** Price before the supplier's discount, struck through next to `price` while it runs. */
-  priceBefore?: number
-  highlight?: ProductHighlight
   /**
-   * Quantity the supplier says it holds; absent when the supplier left it blank. A cart line is
-   * bought straight away only when this covers the requested quantity.
+   * A supplier discount runs on this offer: the "عليها خصم" chip (the API's `discounted` /
+   * `has_discount`). The trader never gets the price before the discount (C-270).
    */
-  stockQuantity?: number
+  discounted?: boolean
+  highlight?: ProductHighlight
   /** Other suppliers' parts that can replace this one (Figma "القطع البديلة"). */
   alternatives?: Product[]
 }

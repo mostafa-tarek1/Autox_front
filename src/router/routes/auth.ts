@@ -38,6 +38,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'accountRejected', authBannerGap: 45 },
       },
       {
+        path: 'account-rejected/resubmit',
+        name: 'account-resubmit',
+        component: () => import('@/views/auth/RegisterView.vue'),
+        props: { resubmit: true },
+        meta: { title: 'accountResubmit', authBannerGap: 20 },
+      },
+      {
         path: 'account-suspended',
         name: 'account-suspended',
         component: () => import('@/views/auth/AccountSuspendedView.vue'),

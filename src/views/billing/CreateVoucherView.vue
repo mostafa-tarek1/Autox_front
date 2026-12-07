@@ -98,7 +98,7 @@ async function submit(): Promise<void> {
       class="page-container flex flex-col-reverse gap-6 sm:flex-row sm:items-center sm:justify-between"
     >
       <div class="flex flex-col gap-3">
-        <h2 class="text-[26px]/9 font-bold text-ink sm:text-h1">
+        <h2 class="text-h1 text-ink">
           {{ t('billing.voucherForm.welcome') }}
         </h2>
         <p class="text-h3 text-secondary">{{ t('billing.voucherForm.intro') }}</p>

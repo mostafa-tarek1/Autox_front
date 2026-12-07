@@ -22,7 +22,11 @@ function nextId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${sequence}`
 }
 
-export type ProductDraft = Omit<SupplierProduct, 'id' | 'alternativeIds' | 'available' | 'offer'>
+/** What the add / edit form sets; the reserved quantity is the platform's, never the supplier's. */
+export type ProductDraft = Omit<
+  SupplierProduct,
+  'id' | 'alternativeIds' | 'available' | 'offer' | 'reservedQuantity'
+>
 
 export function useSupplierProducts() {
   const all = computed(() => [...products.value, ...alternatives.value])
@@ -59,11 +63,11 @@ export function useSupplierProducts() {
   function setOffer(id: string, offer: ProductOffer): void {
     const product = find(id)
     if (product) {
-      product.offer = offer
+      product.offer = { ...offer }
     }
   }
 
-  /** Ends a running discount now; the supplier can apply it again or remove it. */
+  /** Ends a running discount now; the supplier can apply it again or remove it (C-260). */
   function stopOffer(id: string): void {
     const offer = find(id)?.offer
     if (offer) {
@@ -83,9 +87,11 @@ export function useSupplierProducts() {
   }
 
   /** A catalog part keeps the catalog's type, country and brand; the supplier sets the price. */
-  function addFromCatalog(entries: Array<CatalogEntry & { price: number }>): void {
+  function addFromCatalog(
+    entries: Array<CatalogEntry & { price: number; quantity: number | null }>,
+  ): void {
     for (const { id: _id, ...entry } of entries) {
-      add({ ...entry, quantity: null })
+      add(entry)
     }
   }
 

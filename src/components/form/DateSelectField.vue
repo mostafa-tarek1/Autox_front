@@ -6,9 +6,9 @@ import ArrowDownIcon from '@/assets/icons/arrow-down-01--stroke-standard.svg'
 import FormField from './FormField.vue'
 
 /**
- * Date picker drawn like the design's select ("اختر التاريخ" + chevron, Figma "Add offer"
- * 1167:15924). A transparent native date input covers it, so the OS picker, keyboard and screen
- * readers keep working. Value is an ISO date (yyyy-mm-dd).
+ * Date picker drawn like the design's select ("اختر التاريخ" in the placeholder grey + chevron,
+ * Figma "Add offer", Nov 30). A transparent native date input covers it, so the OS picker,
+ * keyboard and screen readers keep working. Value is an ISO date (yyyy-mm-dd).
  */
 const props = defineProps<{ label: string; placeholder: string; min?: string; error?: string }>()
 const date = defineModel<string>({ default: '' })
@@ -40,7 +40,7 @@ function openPicker(): void {
     >
       <span
         class="flex-1 truncate"
-        :class="date ? 'text-body-md text-ink' : 'text-label text-secondary'"
+        :class="date ? 'text-body-md text-ink' : 'text-body-md text-placeholder'"
         aria-hidden="true"
         >{{ display }}</span
       >

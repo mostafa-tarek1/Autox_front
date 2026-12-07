@@ -40,7 +40,7 @@ function go(delta: number): void {
     <div class="page-container flex flex-col items-center gap-[52px]">
       <header class="flex flex-col items-center gap-4 text-center">
         <SectionBadge>{{ t('public.landing.testimonials.badge') }}</SectionBadge>
-        <h2 id="testimonials-title" class="text-h2 text-ink sm:text-h1 sm:leading-10">
+        <h2 id="testimonials-title" class="text-h1 text-ink">
           {{ t('public.landing.testimonials.title') }}
         </h2>
       </header>

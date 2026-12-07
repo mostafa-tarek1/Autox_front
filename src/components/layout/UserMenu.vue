@@ -12,14 +12,16 @@ import UserIcon from '@/assets/icons/user--duotone-rounded.svg'
 import BaseDropdown from '@/components/ui/BaseDropdown.vue'
 import DropdownItem from '@/components/ui/DropdownItem.vue'
 
-defineProps<{ name: string }>()
+withDefaults(defineProps<{ name: string; placement?: 'bottom' | 'top' }>(), {
+  placement: 'bottom',
+})
 const emit = defineEmits<{ logout: [] }>()
 const { t } = useI18n()
 const open = ref(false)
 </script>
 
 <template>
-  <BaseDropdown v-model:open="open" align="end" width="w-[194px]">
+  <BaseDropdown v-model:open="open" align="end" width="w-[194px]" :placement="placement">
     <template #trigger="{ toggle, menuId }">
       <button
         type="button"

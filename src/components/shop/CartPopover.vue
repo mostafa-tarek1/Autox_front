@@ -15,7 +15,8 @@ import BrandThumb from './BrandThumb.vue'
 
 /**
  * Mini cart opened from the navbar cart button (Figma "cart" 173:1645).
- * The navbar is shared, so it is mounted there by the layout owner.
+ * The navbar is shared, so it is mounted there by the layout owner. A line that can no longer be
+ * ordered shows "غير متاحة" in place of its price; it is removed from the cart page.
  */
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
@@ -69,7 +70,13 @@ const { items } = storeToRefs(cart)
               <p dir="ltr" class="text-body-sm text-primary">{{ item.partNumber }}</p>
             </div>
           </div>
-          <div class="flex min-w-[82px] shrink-0 flex-col items-center gap-2">
+          <span
+            v-if="!item.available"
+            class="inline-flex h-6 shrink-0 items-center rounded-full bg-error/10 px-2 py-1 text-sm leading-4 text-error"
+          >
+            {{ t('shop.cart.unavailable') }}
+          </span>
+          <div v-else class="flex min-w-[82px] shrink-0 flex-col items-center gap-2">
             <PriceTag tone="ink" size="md" :amount="item.unitPrice" class="whitespace-nowrap" />
             <QuantityStepper
               variant="surface"

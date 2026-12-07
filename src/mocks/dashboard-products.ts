@@ -21,6 +21,12 @@ export interface SupplierProduct {
    * away; otherwise (or when blank) the trader sends an availability request.
    */
   quantity: number | null
+  /**
+   * The API's `reserved_quantity`: what direct purchases took off `quantity` and hold until they
+   * are paid or lapse (absent = none). Shown to the supplier only, next to what is left, so the
+   * smaller number is not mistaken for an error (C-266).
+   */
+  reservedQuantity?: number
   /** The "متوفر / غير متوفر" switch in the parts table. */
   available: boolean
   /** Discount set from "اضافة عرض" (Figma "Add offer" 1167:15924). */
@@ -34,7 +40,7 @@ export interface ProductOffer {
   /** ISO dates (yyyy-mm-dd). */
   startsOn: string
   endsOn: string
-  /** The supplier stopped it before its end date; it can be applied again or removed. */
+  /** The supplier stopped it before its end date; it can be applied again or removed (C-260). */
   stopped?: boolean
 }
 
@@ -76,6 +82,7 @@ export const supplierProducts: SupplierProduct[] = Array.from({ length: 10 }, (_
   countryId: 'japan',
   price: 100,
   quantity: index % 3 === 0 ? null : 10 * (index + 1),
+  reservedQuantity: index === 1 ? 2 : 0,
   available: index !== 4,
   offer: index === 1 ? { priceAfter: 80, startsOn: '2026-11-20', endsOn: '2026-12-20' } : undefined,
   alternativeIds: index === 0 ? ['sp-alt-1'] : [],

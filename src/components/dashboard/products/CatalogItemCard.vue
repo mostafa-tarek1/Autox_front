@@ -7,19 +7,31 @@ import PartTags from '@/components/catalog/PartTags.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
 import type { CatalogEntry } from '@/mocks/dashboard-products'
 
-/** Catalog row (910:16685): checkbox card; once selected, a "سعر القطعة" input appears beside it. */
+/**
+ * Catalog row (910:16685): checkbox card; once selected, the "سعر القطعة" input appears beside it,
+ * with the optional «الكمية المتوفرة» under it, as in the manual add (spec 020: blank = no quantity).
+ */
 defineProps<{ entry: CatalogEntry; error?: string }>()
 const selected = defineModel<boolean>('selected', { default: false })
 const price = defineModel<string>('price', { default: '0' })
+const quantity = defineModel<string>('quantity', { default: '' })
 const { t } = useI18n()
 const localized = useLocalizedText()
 const checkboxId = useId()
 const priceId = useId()
+const quantityId = useId()
 
 function onPrice(event: Event): void {
   const target = event.target as HTMLInputElement
   price.value = target.value.replace(/[^\d.]/g, '')
   target.value = price.value
+}
+
+/** Whole pieces only, so the field never holds a fraction or a sign. */
+function onQuantity(event: Event): void {
+  const target = event.target as HTMLInputElement
+  quantity.value = target.value.replace(/\D/g, '')
+  target.value = quantity.value
 }
 </script>
 
@@ -47,8 +59,11 @@ function onPrice(event: Event): void {
       </span>
     </label>
 
-    <div v-if="selected" class="flex items-center gap-2 md:w-[299px]">
-      <label :for="priceId" class="shrink-0 text-body-md text-muted">{{
+    <div
+      v-if="selected"
+      class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-3 md:w-[320px]"
+    >
+      <label :for="priceId" class="text-body-md text-muted">{{
         t('dashboard.products.priceBeforeTax')
       }}</label>
       <input
@@ -57,9 +72,21 @@ function onPrice(event: Event): void {
         inputmode="decimal"
         dir="ltr"
         :aria-invalid="error ? true : undefined"
-        class="h-12 min-w-0 flex-1 rounded-xl border bg-surface px-4 py-3 text-body-sm text-ink outline-none focus:border-accent rtl:text-right"
+        class="h-12 min-w-0 rounded-xl border bg-surface px-4 py-3 text-body-sm text-ink outline-none focus:border-accent rtl:text-right"
         :class="error ? 'border-error' : 'border-line'"
         @input="onPrice"
+      />
+      <label :for="quantityId" class="text-body-md text-muted">{{
+        t('dashboard.products.quantity')
+      }}</label>
+      <input
+        :id="quantityId"
+        :value="quantity"
+        inputmode="numeric"
+        dir="ltr"
+        :placeholder="t('dashboard.products.quantityPlaceholder')"
+        class="h-12 min-w-0 rounded-xl border border-line bg-surface px-4 py-3 text-body-sm text-ink outline-none placeholder:text-ink/60 focus:border-accent rtl:text-right"
+        @input="onQuantity"
       />
     </div>
   </div>

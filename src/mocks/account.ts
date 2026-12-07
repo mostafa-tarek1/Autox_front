@@ -29,16 +29,35 @@ export interface CompanyInfo {
 }
 
 /**
- * The trader's one delivery address, as the API stores it: a city and one address text. The forms
- * keep city, district, street and building as fields and compose the text from them.
+ * What the address form fills in: a city and one address text. The form keeps city, district,
+ * street and building as fields and composes the text from them.
  */
-export interface TraderAddress {
+export interface TraderAddressValues {
   cityId: string
   address: string
 }
 
-/** A new or edited account waits for the admin («قيد المراجعة») before it can be used. */
-export type BankAccountStatus = 'pending' | 'approved'
+/**
+ * One of the trader's shipping addresses (Figma "عناوين الشحن"). Exactly one is the default while
+ * there are any: the cart delivers to it.
+ */
+export interface TraderAddress extends TraderAddressValues {
+  id: string
+  isDefault: boolean
+}
+
+/**
+ * How many shipping addresses and bank accounts a trader may keep: the API returns them as `max`
+ * with every list (settings, 10 and 5); past them it answers `422`.
+ */
+export const ADDRESS_LIMIT = 10
+export const BANK_ACCOUNT_LIMIT = 5
+
+/**
+ * A new account waits for the admin («قيد المراجعة») before it can be used; the admin approves it
+ * or rejects it with a reason (spec 022).
+ */
+export type BankAccountStatus = 'pending' | 'approved' | 'rejected'
 
 export interface BankAccount {
   id: string
@@ -49,6 +68,18 @@ export interface BankAccount {
   status: BankAccountStatus
   /** Only an approved account can be the default, which withdrawals preselect. */
   isDefault: boolean
+  /**
+   * An edit of an approved account waiting for the admin. Until it is approved the account keeps
+   * the details above, stays usable for withdrawals and keeps its default (C-257).
+   */
+  pendingChange?: Pick<BankAccount, 'bankId' | 'beneficiary' | 'iban'>
+  /** Why the admin rejected a `rejected` account. Editing it sends it for review again. */
+  rejectionReason?: LocalizedText
+  /**
+   * Why the admin rejected the last edit of an approved account: the account kept its details and
+   * stays in force (the API's `change_rejection_reason`).
+   */
+  changeRejectionReason?: LocalizedText
 }
 
 /** Saudi banks offered in the bank account and withdrawal forms. */
@@ -100,10 +131,10 @@ export const companyInfo: CompanyInfo = {
 }
 
 /**
- * Registration no longer asks for an address, so a new trader has none: the cart asks for it once
- * and saves it to the profile.
+ * Registration no longer asks for an address, so a new trader has none: the cart asks for the
+ * first one and saves it to the profile as the default; more are added from the profile.
  */
-export const traderAddress: TraderAddress | null = null
+export const traderAddresses: TraderAddress[] = []
 
 export const bankAccounts: BankAccount[] = [
   {
@@ -121,6 +152,11 @@ export const bankAccounts: BankAccount[] = [
     iban: 'SA0310000000000000000000',
     status: 'approved',
     isDefault: false,
+    changeRejectionReason: {
+      ar: 'الآيبان الجديد لا يخص المنشأة',
+      en: 'The new IBAN does not belong to the company',
+      ur: 'نیا آئی بین کمپنی کا نہیں ہے',
+    },
   },
   {
     id: 'bank-3',
@@ -129,6 +165,19 @@ export const bankAccounts: BankAccount[] = [
     iban: 'SA2020000000000000000000',
     status: 'pending',
     isDefault: false,
+  },
+  {
+    id: 'bank-4',
+    bankId: 'alinma',
+    beneficiary: companyNamePlaceholder,
+    iban: 'SA0505000000000000000000',
+    status: 'rejected',
+    isDefault: false,
+    rejectionReason: {
+      ar: 'اسم المستفيد لا يطابق السجل التجاري',
+      en: 'The beneficiary name does not match the commercial register',
+      ur: 'وصول کنندہ کا نام کمرشل رجسٹر سے مطابقت نہیں رکھتا',
+    },
   },
 ]
 

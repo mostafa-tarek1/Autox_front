@@ -2,16 +2,25 @@ import type { LocalizedText } from '@/composables/useLocalizedText'
 import type { PartType } from '@/types/catalog'
 
 /**
- * Whether a cart line is bought straight away (the supplier gave a quantity that covers it) or
- * goes through the availability request first ("متوفر في المخزن" / "يحتاج لتأكيد التوفر").
+ * Whether a cart line is bought straight away (the supplier gave a quantity that covers it), goes
+ * through the availability request first, or can no longer be ordered at all ("متوفر في المخزن" /
+ * "يحتاج لتأكيد التوفر" / "غير متاحة").
  */
-export type CartAvailability = 'inStock' | 'needsConfirmation'
+export type CartAvailability = 'inStock' | 'needsConfirmation' | 'unavailable'
 
 export interface CartItem {
   id: string
   title: LocalizedText
   partNumber: string
-  /** Opaque key of the supplier: groups the lines, never shown to the trader. */
+  /**
+   * The number the part showed in search, «الشركة رقم N» (the API's `label`): kept from the line's
+   * first add and never renumbered (C-30). The cart groups its lines by it.
+   */
+  supplierPosition: number
+  /**
+   * Opaque key of the real supplier, mock-only: the server splits a direct order per supplier by
+   * it. The API never sends it to the trader.
+   */
   supplierId: string
   brandName: LocalizedText
   brandLogo: string
@@ -19,16 +28,25 @@ export interface CartItem {
   countryId: string
   unitPrice: number
   quantity: number
-  /** Quantity the supplier says it holds; `null` when it gave none. */
-  stockQuantity: number | null
+  /**
+   * The API's `available`: false once the offer was stopped or deleted (spec 008). The API still
+   * names the part but sends no price; the line is out of the totals and blocks both cart actions
+   * until the trader removes it.
+   */
+  available: boolean
+  /**
+   * The API's `in_stock`: the supplier's quantity covers this line's quantity, so it is bought
+   * straight away. Only the yes/no reaches the trader, never the quantity itself (C-263).
+   */
+  inStock: boolean
 }
 
 /**
- * Cart lines grouped per supplier (Figma 588:16341). The trader never sees who the supplier is:
- * the group is labelled «المورد {position}», in the order suppliers first appear in the cart.
+ * Cart lines grouped under «الشركة رقم {position}» (Figma 588:16341), the number each line showed
+ * in search (C-30), lowest first. The trader never learns the supplier, so one supplier found in
+ * two searches may sit under two numbers, and two suppliers under one: that is accepted (spec 008).
  */
 export interface CartSupplierGroup {
-  supplierId: string
   position: number
   total: number
   items: CartItem[]

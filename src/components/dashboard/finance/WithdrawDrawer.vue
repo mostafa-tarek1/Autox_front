@@ -21,13 +21,14 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import OtpDialog from '@/components/ui/OtpDialog.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
-import { saudiBanks } from '@/mocks/account'
+import { BANK_ACCOUNT_LIMIT, saudiBanks } from '@/mocks/account'
 
 /**
  * Supplier withdraw request (Figma "Add Product" set 800:9175): amount + one of the supplier's
  * approved bank accounts (the default preselected), confirmed with an OTP. The inline "add another
  * account" step (800:9173) sends the new account for the admin's review (variant 3); it shows as
- * «قيد المراجعة» in the profile and becomes selectable once approved.
+ * «قيد المراجعة» in the profile and becomes selectable once approved. It is not offered once the
+ * supplier has as many accounts as the API's `max`.
  */
 const props = defineProps<{ withdrawable: number }>()
 const emit = defineEmits<{ submitted: [payload: { amount: number; bankAccountId: string }] }>()
@@ -188,7 +189,12 @@ const title = computed(() =>
           :error="errors.account"
         />
 
-        <BaseButton variant="soft" class="self-start px-4" @click="openAddAccount">
+        <BaseButton
+          v-if="state.bankAccounts.length < BANK_ACCOUNT_LIMIT"
+          variant="soft"
+          class="self-start px-4"
+          @click="openAddAccount"
+        >
           <template #icon><AddIcon class="size-5" aria-hidden="true" /></template>
           {{ t('dashboard.finance.withdraw.addAnother') }}
         </BaseButton>

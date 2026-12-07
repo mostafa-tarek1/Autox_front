@@ -163,7 +163,7 @@ const contactLink = '/contact'
         <SupportLargeIcon class="size-10" aria-hidden="true" />
       </span>
       <div class="flex max-w-[800px] flex-col gap-4">
-        <h2 id="cta-title" class="text-[26px]/9 font-bold text-white sm:text-h1">
+        <h2 id="cta-title" class="text-h1 text-white">
           {{ t('billing.installments.ctaTitle') }}
         </h2>
         <p class="mx-auto max-w-[720px] text-body-lg text-white/80">

@@ -22,7 +22,7 @@
       "aftermarket": "Aftermarket"
     },
     "countryOfOrigin": "Country of origin",
-    "supplierLabel": "Supplier {position}",
+    "supplierLabel": "Company {position}",
     "filter": {
       "partTypes": "Type",
       "countries": "Country of origin"
@@ -44,7 +44,6 @@
     "heroSubtitle": "Special offers and discounts on spare parts. Browse now",
     "title": "Spare parts on offer",
     "count": "{count} parts on offer",
-    "priceBefore": "Price before the discount",
     "searchPlaceholder": "Search for a part in the offers",
     "empty": "No matching parts in the offers"
   },

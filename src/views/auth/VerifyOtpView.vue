@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRouter, type RouteLocationRaw } from 'vue-router'
 
 import AuthCard from '@/components/auth/AuthCard.vue'
 import AuthHeading from '@/components/auth/AuthHeading.vue'
@@ -54,14 +54,17 @@ async function submit(): Promise<void> {
   }
 }
 
-/** After the code: new accounts wait for approval; rejected or suspended ones get their screen. */
-function nextRoute(verifiedPhone: string): { name: string } {
+/**
+ * After the code: new accounts wait for approval; rejected or suspended ones get their screen. The
+ * rejected screen gets the phone, to know whether the admin let this trader resubmit.
+ */
+function nextRoute(verifiedPhone: string): RouteLocationRaw {
   if (flow === 'register') {
     return { name: 'pending-approval' }
   }
   const status = accountStatus(verifiedPhone)
   if (status === 'rejected') {
-    return { name: 'account-rejected' }
+    return { name: 'account-rejected', state: { phone: verifiedPhone } }
   }
   return status === 'suspended' ? { name: 'account-suspended' } : { name: 'home' }
 }

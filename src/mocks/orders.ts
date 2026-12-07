@@ -12,6 +12,7 @@ import type {
   SellerOrder,
   Shipment,
 } from '@/components/orders/types'
+import type { CartItem, PaymentSummary } from '@/components/shop/types'
 import type { LocalizedText } from '@/composables/useLocalizedText'
 import { brandNames, partNames, supplierName } from '@/mocks/names'
 
@@ -98,6 +99,70 @@ export const previousOrders: OrderRequest[] = Array.from({ length: 3 }, (_, inde
   date: base.date,
   sellers: [seller(`ord-90${index}-a`, 'paid', supplierName(9), 2000, [2000, 160])],
 }))
+
+/** Orders made from the cart's in-stock lines in this visit: their number and what they charge. */
+const directOrders = new Map<string, { number: string; summary: PaymentSummary }>()
+let lastDirectOrder = 0
+
+function twoDigits(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+/**
+ * Mock of the order `POST cart/purchases` creates once the lines are reserved (spec 020): a part
+ * per supplier, every part «بانتظار الدفع» with the payment deadline counted from now (24 hours,
+ * C-265). It is listed first in "الطلبات الحالية", so a trader who leaves the payment page pays it
+ * from there before the deadline.
+ */
+export function placeDirectOrder(lines: CartItem[], summary: PaymentSummary): string {
+  lastDirectOrder += 1
+  const id = `ord-direct-${lastDirectOrder}`
+  const number = `#AX-2${String(lastDirectOrder).padStart(4, '0')}`
+  const now = new Date()
+  const deadline = new Date(now.getTime() + 24 * 60 * 60 * 1000)
+
+  const sellers = new Map<string, SellerOrder>()
+  for (const line of lines) {
+    const part = sellers.get(line.supplierId) ?? {
+      id: `${id}-${sellers.size + 1}`,
+      seller: supplierName(line.supplierPosition),
+      status: 'awaitingPayment',
+      total: 0,
+      items: [],
+      paymentDeadline: deadline.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+    }
+    const lineTotal = line.unitPrice * line.quantity
+    part.total += lineTotal
+    part.items.push({
+      id: `${part.id}-${line.id}`,
+      title: line.title,
+      partNumber: line.partNumber,
+      type: line.type,
+      countryId: line.countryId,
+      brandName: line.brandName,
+      brandLogo: line.brandLogo,
+      quantity: line.quantity,
+      price: lineTotal,
+    })
+    sellers.set(line.supplierId, part)
+  }
+
+  currentOrders.unshift({
+    id,
+    number,
+    date: `${twoDigits(now.getDate())}/${twoDigits(now.getMonth() + 1)}/${now.getFullYear()}`,
+    sellers: [...sellers.values()],
+  })
+  directOrders.set(id, { number, summary })
+  return id
+}
+
+/** A direct order made from the cart in this visit, if `id` is one. */
+export function findDirectOrder(
+  id: string,
+): { number: string; summary: PaymentSummary } | undefined {
+  return directOrders.get(id)
+}
 
 /** Sample shipments for the order details screen (reached from payments and the return form). */
 function placedOrder(id: string): Order {

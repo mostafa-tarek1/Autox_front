@@ -27,11 +27,16 @@ export interface SupplierTransaction {
 /** Where the invoice stands with the accounting system (the API's document status). */
 export type SupplierInvoiceStatus = 'pending' | 'issued' | 'failed'
 
-/** The supplier's invoice for an order. It never carries the trader's details. */
+/** The supplier's invoice for an order. */
 export interface SupplierInvoice {
   id: string
   orderNumber: string
   amount: number
+  /**
+   * «العميل» column of the design (Figma 879:14858). The owner's decision C-262 keeps the trader off
+   * the supplier's invoices, so the API does not send it yet: shown as designed, pending the owner.
+   */
+  customer: string
   status: SupplierInvoiceStatus
   date: string
   /** The invoice's page on the accounting system, once issued; «تحميل» opens it in a new tab. */
@@ -73,17 +78,15 @@ export const supplierTransactions: SupplierTransaction[] = [
   ...Array.from({ length: 5 }, (_, index) => transaction(index + 6, 3000, 'partsSale', 'accepted')),
 ]
 
-export const supplierInvoices: SupplierInvoice[] = Array.from({ length: 10 }, (_, index) => {
-  const status: SupplierInvoiceStatus = index === 0 ? 'pending' : 'issued'
-  return {
-    id: `inv-${index + 1}`,
-    orderNumber: `#${index + 1}`,
-    amount: 3000,
-    status,
-    date: '2026-11-15',
-    url: status === 'issued' ? `https://accounting.example.com/invoices/inv-${index + 1}` : null,
-  }
-})
+export const supplierInvoices: SupplierInvoice[] = Array.from({ length: 10 }, (_, index) => ({
+  id: `inv-${index + 1}`,
+  orderNumber: `#${index + 1}`,
+  amount: 3000,
+  customer: 'فهد العتيبي',
+  status: 'issued',
+  date: '2026-11-15',
+  url: `https://accounting.example.com/invoices/inv-${index + 1}`,
+}))
 
 /** "2026-11-15" → "15/11/2026", as shown in the tables. */
 export function formatFinanceDate(iso: string): string {

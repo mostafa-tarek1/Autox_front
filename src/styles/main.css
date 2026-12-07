@@ -76,6 +76,22 @@
   --container-page: 75rem; /* 1200px content column at the 1440px design width */
 }
 
+/*
+ * Phones (below Tailwind's `sm`, 640px): the headings step down so a section title does not
+ * crowd a 375px screen. The order h1 > h2 > h3 ≥ h4 holds; from `sm` up the Figma sizes apply.
+ * A heading meant to stay larger on phones uses the next token up (e.g. `text-h1` for 24px).
+ */
+@media (width < 40rem) {
+  :root {
+    --text-h1: 24px;
+    --text-h1--line-height: 32px;
+    --text-h2: 18px;
+    --text-h2--line-height: 28px;
+    --text-h3: 16px;
+    --text-h3--line-height: 24px;
+  }
+}
+
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
@@ -116,11 +132,25 @@
  * way to black, hence the explicit intermediate stops.
  */
 @utility photo-fade-about {
-  background-image: linear-gradient(to bottom, rgb(21.0 128.0 61.0 / 0.0) 12.0%, rgb(15.8 96.0 45.8 / 0.25) 34.0%, rgb(10.5 64.0 30.5 / 0.5) 56.0%, rgb(5.2 32.0 15.2 / 0.75) 78.0%, rgb(0.0 0.0 0.0 / 1.0) 100.0%);
+  background-image: linear-gradient(
+    to bottom,
+    rgb(21 128 61 / 0) 12%,
+    rgb(15.8 96 45.8 / 0.25) 34%,
+    rgb(10.5 64 30.5 / 0.5) 56%,
+    rgb(5.2 32 15.2 / 0.75) 78%,
+    rgb(0 0 0 / 1) 100%
+  );
 }
 
 @utility photo-fade-vouchers {
-  background-image: linear-gradient(to bottom, rgb(21.0 128.0 61.0 / 0.0) 0.0%, rgb(15.8 96.0 45.8 / 0.25) 25.0%, rgb(10.5 64.0 30.5 / 0.5) 50.0%, rgb(5.2 32.0 15.2 / 0.75) 75.0%, rgb(0.0 0.0 0.0 / 1.0) 100.0%);
+  background-image: linear-gradient(
+    to bottom,
+    rgb(21 128 61 / 0) 0%,
+    rgb(15.8 96 45.8 / 0.25) 25%,
+    rgb(10.5 64 30.5 / 0.5) 50%,
+    rgb(5.2 32 15.2 / 0.75) 75%,
+    rgb(0 0 0 / 1) 100%
+  );
 }
 
 @utility hero-x-end {

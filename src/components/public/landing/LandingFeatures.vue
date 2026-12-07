@@ -29,7 +29,7 @@ const features = [
     <div class="page-container flex flex-col items-center gap-12 sm:gap-[72px]">
       <header class="flex flex-col items-center gap-4 text-center">
         <SectionBadge>{{ t('public.landing.features.badge') }}</SectionBadge>
-        <h2 id="features-title" class="text-h2 text-ink sm:text-h1 sm:leading-10">
+        <h2 id="features-title" class="text-h1 text-ink">
           {{ t('public.landing.features.title') }}
         </h2>
       </header>

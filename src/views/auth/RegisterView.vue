@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 
 import BuildingIcon from '@/assets/icons/building-03--stroke-rounded.svg'
 import FileIcon from '@/assets/icons/file-02--stroke-rounded.svg'
@@ -19,28 +19,61 @@ import {
 import PhoneField from '@/components/form/PhoneField.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { registerTrader, registrationDocuments, type RegistrationDocumentKey } from '@/mocks/auth'
+import {
+  canResubmit,
+  registerTrader,
+  registrationDocuments,
+  rejectedApplication,
+  resubmitApplication,
+  type RegistrationDocumentKey,
+} from '@/mocks/auth'
 
 /**
  * Trader registration: personal and company details with the VAT number, then the documents the
- * API asks for, each marked required or optional. No address: the trader adds it later.
+ * API asks for, each marked required or optional. No address: the trader adds it later. A number
+ * whose application was rejected cannot register again (`409 account_rejected`).
+ * «هل لديك حساب؟ تسجيل الدخول» under the form leads back to sign-in.
+ *
+ * `resubmit` (route `account-resubmit`, spec 022): a rejected trader the admin let resubmit sends
+ * the same form once more, prefilled, without the phone; the documents on file stay unless one is
+ * sent again. It then waits for review. The phone comes from the rejected screen (history state).
  */
+const props = withDefaults(defineProps<{ resubmit?: boolean }>(), { resubmit: false })
 const { t } = useI18n()
 const router = useRouter()
 
+const historyPhone = router.options.history.state.phone
+const resubmitPhone = typeof historyPhone === 'string' ? historyPhone : null
+
+onMounted(() => {
+  if (props.resubmit && !canResubmit(resubmitPhone)) {
+    router.replace({ name: 'account-rejected', state: { phone: resubmitPhone } })
+  }
+})
+
 const form = reactive({
-  fullName: '',
+  ...(props.resubmit
+    ? rejectedApplication
+    : { fullName: '', email: '', companyName: '', unifiedNumber: '', vatNumber: '' }),
   phone: '',
-  email: '',
-  companyName: '',
-  unifiedNumber: '',
-  vatNumber: '',
 })
 
 const documents = reactive<Partial<Record<RegistrationDocumentKey, File | null>>>({})
 
+/** On resubmission the documents on file count: none is missing. */
 const missingDocuments = computed(() =>
-  registrationDocuments.filter((document) => document.required && !documents[document.key]),
+  props.resubmit
+    ? []
+    : registrationDocuments.filter((document) => document.required && !documents[document.key]),
+)
+
+/** The API refused the number (`account_rejected`); cleared once the number changes. */
+const phoneRefusal = ref('')
+watch(
+  () => form.phone,
+  () => {
+    phoneRefusal.value = ''
+  },
 )
 
 const submitted = ref(false)
@@ -53,7 +86,10 @@ const errors = computed(() => {
   }
   return {
     fullName: form.fullName.trim().length < 3 ? t('auth.errors.fullName') : '',
-    phone: isValidSaudiMobile(form.phone) ? '' : t('auth.errors.phone'),
+    phone:
+      props.resubmit || isValidSaudiMobile(form.phone)
+        ? phoneRefusal.value
+        : t('auth.errors.phone'),
     email: isValidEmail(form.email) ? '' : t('auth.errors.email'),
     companyName: form.companyName.trim().length < 2 ? t('auth.errors.companyName') : '',
     unifiedNumber: isValidUnifiedNumber(form.unifiedNumber) ? '' : t('auth.errors.unifiedNumber'),
@@ -89,8 +125,28 @@ async function submit(): Promise<void> {
     const attached = Object.fromEntries(
       Object.entries(documents).filter((entry): entry is [string, File] => Boolean(entry[1])),
     )
-    const { phone } = await registerTrader({ ...form, documents: attached })
-    await router.push({ name: 'verify-otp', state: { phone, flow: 'register' } })
+    if (props.resubmit) {
+      const result = await resubmitApplication(resubmitPhone ?? '', {
+        fullName: form.fullName,
+        email: form.email,
+        companyName: form.companyName,
+        unifiedNumber: form.unifiedNumber,
+        vatNumber: form.vatNumber,
+        documents: attached,
+      })
+      await router.replace(
+        result.status === 'underReview'
+          ? { name: 'pending-approval' }
+          : { name: 'account-rejected', state: { phone: resubmitPhone } },
+      )
+      return
+    }
+    const result = await registerTrader({ ...form, documents: attached })
+    if (result.status === 'accountRejected') {
+      phoneRefusal.value = t('auth.errors.accountRejected')
+      return
+    }
+    await router.push({ name: 'verify-otp', state: { phone: result.phone, flow: 'register' } })
   } finally {
     isSubmitting.value = false
   }
@@ -99,7 +155,11 @@ async function submit(): Promise<void> {
 
 <template>
   <AuthCard aria-labelledby="register-title" class="sm:-mt-4">
-    <AuthHeading title-id="register-title" :title="t('auth.register.title')" />
+    <AuthHeading
+      title-id="register-title"
+      :title="resubmit ? t('auth.resubmit.title') : t('auth.register.title')"
+      :subtitle="resubmit ? t('auth.resubmit.subtitle') : undefined"
+    />
 
     <form
       class="flex w-full flex-col gap-6 [&_label]:text-white"
@@ -118,6 +178,7 @@ async function submit(): Promise<void> {
         />
       </div>
       <PhoneField
+        v-if="!resubmit"
         v-model="form.phone"
         :bordered="false"
         size="sm"
@@ -182,9 +243,11 @@ async function submit(): Promise<void> {
             :model-value="documents[document.key] ?? null"
             :label="t(`auth.register.documents.${document.key}`)"
             :requirement="
-              document.required
-                ? t('auth.register.documents.required')
-                : t('auth.register.documents.optional')
+              resubmit
+                ? t('auth.resubmit.documentOnFile')
+                : document.required
+                  ? t('auth.register.documents.required')
+                  : t('auth.register.documents.optional')
             "
             :invalid="Boolean(errors.documents) && document.required && !documents[document.key]"
             @update:model-value="onDocumentPicked(document.key, $event)"
@@ -197,8 +260,17 @@ async function submit(): Promise<void> {
       </div>
 
       <BaseButton type="submit" block :loading="isSubmitting">{{
-        t('auth.register.submit')
+        resubmit ? t('auth.resubmit.submit') : t('auth.register.submit')
       }}</BaseButton>
     </form>
+
+    <p v-if="!resubmit" class="flex flex-wrap justify-center gap-2 text-body-md text-white">
+      {{ t('auth.register.haveAccount') }}
+      <RouterLink
+        :to="{ name: 'login' }"
+        class="text-accent underline-offset-4 transition-opacity hover:underline hover:opacity-90"
+        >{{ t('auth.register.signIn') }}</RouterLink
+      >
+    </p>
   </AuthCard>
 </template>

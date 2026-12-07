@@ -37,6 +37,8 @@ const isAlternativesOpen = ref(false)
 const offerId = ref<string | null>(null)
 const isOfferOpen = ref(false)
 const isOfferApplied = ref(false)
+/** What the confirmation says after the discount was applied, stopped or removed. */
+const offerResult = ref('')
 const offerProduct = computed(() => (offerId.value ? (store.find(offerId.value) ?? null) : null))
 
 const filtered = computed(() => {
@@ -92,11 +94,16 @@ function openOffer(id: string): void {
   isOfferOpen.value = true
 }
 
-function applyOffer(offer: ProductOffer): void {
+function changeOffer(change: (id: string) => void, result: string): void {
   if (offerId.value) {
-    store.setOffer(offerId.value, offer)
+    change(offerId.value)
+    offerResult.value = result
     isOfferApplied.value = true
   }
+}
+
+function applyOffer(offer: ProductOffer): void {
+  changeOffer((id) => store.setOffer(id, offer), t('dashboard.products.offer.applied'))
 }
 
 function onExcelUploaded(file: File): void {
@@ -148,13 +155,10 @@ function onExcelUploaded(file: File): void {
       v-model:open="isOfferOpen"
       :product="offerProduct"
       @apply="applyOffer"
-      @stop="offerId && store.stopOffer(offerId)"
-      @remove="offerId && store.removeOffer(offerId)"
+      @stop="changeOffer(store.stopOffer, t('dashboard.products.offer.stoppedDone'))"
+      @remove="changeOffer(store.removeOffer, t('dashboard.products.offer.removedDone'))"
     />
-    <ProductsSuccessModal
-      v-model:open="isOfferApplied"
-      :message="t('dashboard.products.offer.applied')"
-    />
+    <ProductsSuccessModal v-model:open="isOfferApplied" :message="offerResult" />
     <AlternativesDrawer
       v-model:open="isAlternativesOpen"
       :product-id="alternativesId"

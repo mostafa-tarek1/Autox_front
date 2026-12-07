@@ -19,7 +19,7 @@ const { t } = useI18n()
       >
         <ArrowIcon class="size-4 ltr:-scale-x-100" aria-hidden="true" />
       </RouterLink>
-      <h1 class="text-[24px]/9 font-bold text-ink sm:text-h1">{{ title }}</h1>
+      <h1 class="text-h1 text-ink">{{ title }}</h1>
     </div>
     <slot name="action" />
   </div>

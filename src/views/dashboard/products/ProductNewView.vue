@@ -61,6 +61,7 @@ function save(draft: ProductDraft): void {
         :key="editId ?? 'new'"
         :initial="editing"
         :edit="Boolean(editing)"
+        :reserved="editing?.reservedQuantity ?? 0"
         :submit-label="editing ? t('dashboard.products.edit') : t('dashboard.products.add')"
         @submit="save"
       />

@@ -91,7 +91,7 @@ const links = [
             {{ t(`public.landing.nav.${link.key}`) }}
           </a>
         </li>
-        <li class="p-3 sm:hidden"><LanguageSwitcher align="start" /></li>
+        <li class="p-3 sm:hidden"><LanguageSwitcher align="start" placement="top" /></li>
       </ul>
     </nav>
   </header>

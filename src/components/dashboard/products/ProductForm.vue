@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import ClockIcon from '@/assets/icons/clock-01--duotone-rounded.svg'
 import InfoIcon from '@/assets/icons/information-circle--solid-rounded.svg'
 import SelectField from '@/components/form/SelectField.vue'
 import TextField from '@/components/form/TextField.vue'
@@ -18,8 +19,14 @@ import type { ProductDraft } from './useSupplierProducts'
  * car brand, the price before VAT and the optional available quantity.
  * - A part number the catalog already has brings its type, country and brand, read-only.
  * - Editing (`edit`) changes the offer only: the price and the quantity.
+ * - While direct purchases hold some of it (`reserved`), the quantity field is what is left to sell
+ *   and a line under it reads «متاح N + محجوز M بانتظار الدفع» (C-266). Only the supplier sees
+ *   quantities; traders only see whether a part is in stock (C-263).
  */
-const props = defineProps<{ initial?: ProductDraft; submitLabel: string; edit?: boolean }>()
+const props = withDefaults(
+  defineProps<{ initial?: ProductDraft; submitLabel: string; edit?: boolean; reserved?: number }>(),
+  { initial: undefined, reserved: 0 },
+)
 const emit = defineEmits<{ submit: [draft: ProductDraft] }>()
 const { t } = useI18n()
 const localized = useLocalizedText()
@@ -28,7 +35,7 @@ const form = reactive({
   partNumber: props.initial?.partNumber ?? '',
   name: props.initial ? localized(props.initial.name) : '',
   type: (props.initial?.type ?? 'original') as PartType | null,
-  countryId: (props.initial?.countryId ?? 'japan') as string | null,
+  countryId: (props.initial?.countryId ?? 'taiwan') as string | null,
   brandId: (props.initial?.brandId ?? 'toyota') as string | null,
   price: props.initial ? String(props.initial.price) : '0',
   quantity: props.initial?.quantity != null ? String(props.initial.quantity) : '',
@@ -182,6 +189,14 @@ function sanitizeQuantity(value: string): string {
       :error="errors.quantity"
       @update:model-value="form.quantity = sanitizeQuantity($event)"
     />
+    <p
+      v-if="reserved > 0"
+      class="-mt-2 flex items-center gap-2 rounded-lg bg-surface p-2 text-body-sm text-secondary"
+      role="status"
+    >
+      <ClockIcon class="size-4 shrink-0 text-orange" aria-hidden="true" />
+      {{ t('dashboard.products.stockSummary', { available: form.quantity || 0, reserved }) }}
+    </p>
     <BaseButton type="submit" class="w-[115px] self-start px-10">{{ submitLabel }}</BaseButton>
   </form>
 </template>

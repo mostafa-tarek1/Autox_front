@@ -22,7 +22,7 @@
       "aftermarket": "کمرشل"
     },
     "countryOfOrigin": "ملکِ ساخت",
-    "supplierLabel": "سپلائر {position}",
+    "supplierLabel": "کمپنی نمبر {position}",
     "filter": {
       "partTypes": "قسم",
       "countries": "ملکِ ساخت"
@@ -44,7 +44,6 @@
     "heroSubtitle": "پرزوں پر خاص آفرز اور رعایتیں.. ابھی دیکھیں",
     "title": "آفر والے پرزے",
     "count": "آفرز میں {count} پرزے",
-    "priceBefore": "رعایت سے پہلے کی قیمت",
     "searchPlaceholder": "آفرز میں پرزہ تلاش کریں",
     "empty": "آفرز میں کوئی مماثل پرزہ نہیں"
   },

@@ -19,12 +19,16 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import OtpDialog from '@/components/ui/OtpDialog.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
-import { saudiBanks, type BankAccount } from '@/mocks/account'
+import { BANK_ACCOUNT_LIMIT, saudiBanks, type BankAccount } from '@/mocks/account'
 
 /**
- * Bank accounts of the trader (and of the supplier, in its profile). Several are allowed; a new or
- * edited account shows «قيد المراجعة» until the admin approves it, and the default is picked among
- * the approved ones (withdrawals preselect it).
+ * Bank accounts of the trader (and of the supplier, in its profile). Several are allowed (C-257):
+ * a new account shows «قيد المراجعة» until the admin approves it; an edit of an approved account
+ * shows «تعديل قيد المراجعة» while the account keeps working with its current details. A rejected
+ * account shows «مرفوض» with the admin's reason, and editing it sends it for review again; a
+ * rejected edit shows «تم رفض التعديل» with its reason while the account keeps working (spec 022).
+ * The default is picked among the approved ones (withdrawals preselect it). At the API's `max`
+ * adding is disabled and the card says why.
  *
  * `drawer`: the supplier profile adds an account in a side panel that ends on "تم ارسال بيانات
  * الحساب" (Figma "Add Account" 1212:12819); editing stays a dialog there too (1330:14657).
@@ -37,6 +41,9 @@ const localized = useLocalizedText()
 const isAddDrawerOpen = ref(false)
 const isAddSent = ref(false)
 const { state, saveBankAccount, removeBankAccount, setDefaultBankAccount } = useAccountState()
+
+/** The API's `max`: no more accounts can be added past it. */
+const isAtLimit = computed(() => state.bankAccounts.length >= BANK_ACCOUNT_LIMIT)
 const { copy, copied } = useClipboard({ legacy: true })
 
 /** `null` = closed, `'new'` = adding, otherwise the account being edited. */
@@ -72,6 +79,13 @@ const isFormOpen = computed({
 const editedAccount = computed(() =>
   editing.value && editing.value !== 'new' ? editing.value : undefined,
 )
+/** An edit already waiting for the admin is what the form shows, so it can be corrected. */
+const formAccount = computed(() => {
+  const account = editedAccount.value
+  return account?.pendingChange ? { ...account, ...account.pendingChange } : account
+})
+/** The saved dialog's hint: a new account waits to be usable; an edit leaves it usable meanwhile. */
+const savedHint = ref('')
 
 const bankName = (bankId: string) => {
   const bank = saudiBanks.find((entry) => entry.id === bankId)
@@ -93,7 +107,14 @@ function confirmSave(): void {
   if (!pending.value) {
     return
   }
-  saveBankAccount(pending.value.values, pending.value.id)
+  const { id } = pending.value
+  const wasApproved = state.bankAccounts.some(
+    (account) => account.id === id && account.status === 'approved',
+  )
+  savedHint.value = wasApproved
+    ? t('account.bank.changePendingHint')
+    : t('account.bank.pendingHint')
+  saveBankAccount(pending.value.values, id)
   if (isAddDrawerOpen.value) {
     isAddSent.value = true
   } else {
@@ -106,25 +127,67 @@ function confirmSave(): void {
 <template>
   <AccountCard :title="t('account.bank.title')" :icon="BankIcon" heading-id="bank-title">
     <template #action>
-      <BaseButton variant="soft" @click="startAdding">
+      <BaseButton variant="soft" :disabled="isAtLimit" @click="startAdding">
         <template #icon><AddIcon class="size-5" aria-hidden="true" /></template>
         {{ t('account.bank.add') }}
       </BaseButton>
     </template>
 
+    <p v-if="isAtLimit" class="mb-4 text-body-sm text-secondary" role="status">
+      {{ t('account.bank.limitReached', { max: BANK_ACCOUNT_LIMIT }) }}
+    </p>
     <ul v-if="state.bankAccounts.length" class="flex flex-col gap-6">
       <li
         v-for="account in state.bankAccounts"
         :key="account.id"
         class="flex flex-col items-start gap-6 rounded-lg border border-line p-4"
       >
-        <DefaultChoice
-          v-if="account.status === 'approved'"
-          :selected="account.isDefault"
-          :selected-label="t('account.bank.default')"
-          :select-label="t('account.bank.setDefault')"
-          @select="setDefaultBankAccount(account.id)"
-        />
+        <div v-if="account.status === 'approved'" class="flex flex-col items-start gap-3">
+          <DefaultChoice
+            :selected="account.isDefault"
+            :selected-label="t('account.bank.default')"
+            :select-label="t('account.bank.setDefault')"
+            @select="setDefaultBankAccount(account.id)"
+          />
+          <p v-if="account.pendingChange" class="flex flex-col items-start gap-1" role="status">
+            <span
+              class="inline-flex h-[34px] items-center rounded-lg bg-orange/10 px-2 py-1 text-body-sm text-orange"
+            >
+              {{ t('account.bank.changePending') }}
+            </span>
+            <span class="text-body-sm text-secondary">
+              {{ t('account.bank.changePendingHint') }}
+            </span>
+          </p>
+          <p
+            v-else-if="account.changeRejectionReason"
+            class="flex flex-col items-start gap-1"
+            role="status"
+          >
+            <span
+              class="inline-flex h-[34px] items-center rounded-lg bg-error/10 px-2 py-1 text-body-sm text-error"
+            >
+              {{ t('account.bank.changeRejected') }}
+            </span>
+            <span class="text-body-sm text-ink">
+              {{ t('account.bank.reason', { reason: localized(account.changeRejectionReason) }) }}
+            </span>
+            <span class="text-body-sm text-secondary">
+              {{ t('account.bank.changeRejectedHint') }}
+            </span>
+          </p>
+        </div>
+        <p v-else-if="account.status === 'rejected'" class="flex flex-col items-start gap-1">
+          <span
+            class="inline-flex h-[34px] items-center rounded-lg bg-error/10 px-2 py-1 text-body-sm text-error"
+          >
+            {{ t('account.bank.rejected') }}
+          </span>
+          <span v-if="account.rejectionReason" class="text-body-sm text-ink">
+            {{ t('account.bank.reason', { reason: localized(account.rejectionReason) }) }}
+          </span>
+          <span class="text-body-sm text-secondary">{{ t('account.bank.rejectedHint') }}</span>
+        </p>
         <p v-else class="flex flex-col items-start gap-1">
           <span
             class="inline-flex h-[34px] items-center rounded-lg bg-orange/10 px-2 py-1 text-body-sm text-orange"
@@ -227,7 +290,7 @@ function confirmSave(): void {
     <BankAccountForm
       v-if="editing"
       :key="editedAccount?.id ?? 'new'"
-      :account="editedAccount"
+      :account="formAccount"
       :submit-label="editedAccount ? t('account.edit') : t('account.bank.submitAdd')"
       @save="save"
     />
@@ -272,7 +335,7 @@ function confirmSave(): void {
         <TickIcon class="size-8" aria-hidden="true" />
       </span>
       <p class="text-h4 text-secondary">{{ t('account.bank.saved') }}</p>
-      <p class="text-body-md text-secondary">{{ t('account.bank.pendingHint') }}</p>
+      <p class="text-body-md text-secondary">{{ savedHint }}</p>
     </div>
   </BaseModal>
 </template>

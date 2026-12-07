@@ -127,7 +127,8 @@
           "orderNumber": "Order no.",
           "amount": "Amount",
           "date": "Date",
-          "actions": "Actions"
+          "actions": "Actions",
+          "customer": "Customer"
         },
         "status": "Status",
         "statuses": {
@@ -303,23 +304,27 @@
       "deleteRow": "Remove row {row}",
       "offer": {
         "title": "Add an offer on the part",
-        "priceBefore": "Price before",
-        "priceAfter": "Price after",
         "startsOn": "Starts on",
         "endsOn": "Ends on",
         "datePlaceholder": "Choose a date",
         "apply": "Apply discount",
         "applied": "Discount applied",
         "errors": {
-          "priceAfter": "Enter a price below the current one",
           "date": "Choose a date",
-          "order": "The end date must be after the start date"
+          "order": "The end date must be after the start date",
+          "price": "Enter a price below the current one"
         },
-        "running": "Discount running until {date}",
-        "stopped": "Discount stopped",
+        "price": "Offer price",
+        "current": "Current discount",
+        "running": "Running",
+        "stopped": "Stopped",
+        "period": "Period",
         "stop": "Stop discount",
-        "remove": "Remove discount"
-      }
+        "remove": "Remove discount",
+        "stoppedDone": "Discount stopped",
+        "removedDone": "Discount removed"
+      },
+      "stockSummary": "{available} available + {reserved} reserved, awaiting payment"
     },
     "back": "Back",
     "pin": {
@@ -333,9 +338,20 @@
       "invalidFormat": "The PIN is 4 digits",
       "saved": "PIN updated",
       "enterTitle": "Enter your PIN to sign in",
-      "linkHint": "Enter your PIN to open the request sent to you on WhatsApp",
       "enter": "Enter",
-      "wrong": "Incorrect PIN"
+      "wrong": "Incorrect PIN",
+      "chooseTitle": "Choose a PIN to continue",
+      "chooseHint": "We sent a code to your phone. Enter it, then pick a 4-digit PIN you will use to open your WhatsApp links from now on",
+      "codeLabel": "Code sent to your phone",
+      "newPinLabel": "Your new PIN",
+      "chooseSubmit": "Save and continue",
+      "wrongCode": "The code is not correct",
+      "alreadySet": "A PIN was already chosen from another link; enter it to continue",
+      "lockedTitle": "Your WhatsApp links are locked",
+      "lockedHint": "Too many wrong PINs locked all your links. Change your PIN from your profile to unlock them",
+      "changeFromProfile": "Change PIN",
+      "lockedInProfile": "Your WhatsApp links are locked after too many wrong tries. Change your PIN to unlock them",
+      "notSet": "You have not chosen a PIN yet. You will pick it on your first WhatsApp link, or here"
     },
     "suspended": {
       "title": "Your account is suspended. Contact us to reactivate it"

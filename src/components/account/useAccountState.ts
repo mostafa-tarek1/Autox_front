@@ -1,22 +1,25 @@
 import { reactive } from 'vue'
 
 import {
+  ADDRESS_LIMIT,
+  BANK_ACCOUNT_LIMIT,
   accountProfile,
   bankAccounts,
   companyInfo,
-  traderAddress,
+  traderAddresses,
   walletBalances,
   type AccountProfile,
   type BankAccount,
   type CompanyInfo,
   type TraderAddress,
+  type TraderAddressValues,
 } from '@/mocks/account'
 
 interface AccountState {
   profile: AccountProfile
   company: CompanyInfo
-  /** The trader has one delivery address, or none yet. */
-  address: TraderAddress | null
+  /** The trader's shipping addresses, one of them the default; none yet for a new trader. */
+  addresses: TraderAddress[]
   bankAccounts: BankAccount[]
   wallet: typeof walletBalances
 }
@@ -30,12 +33,18 @@ export type BankAccountValues = Pick<BankAccount, 'bankId' | 'beneficiary' | 'ib
 const state = reactive<AccountState>({
   profile: structuredClone(accountProfile),
   company: structuredClone(companyInfo),
-  address: structuredClone(traderAddress),
+  addresses: structuredClone(traderAddresses),
   bankAccounts: structuredClone(bankAccounts),
   wallet: { ...walletBalances },
 })
 
 let nextBankAccountId = state.bankAccounts.length + 1
+let nextAddressId = state.addresses.length + 1
+
+/** The address the cart delivers to, or nothing while the trader has no address. */
+export function defaultAddress(addresses: TraderAddress[]): TraderAddress | undefined {
+  return addresses.find((address) => address.isDefault)
+}
 
 /** Accounts the admin approved: the only ones a default or a withdrawal can use. */
 export function approvedBankAccounts(accounts: BankAccount[]): BankAccount[] {
@@ -63,16 +72,69 @@ export function useAccountState() {
     Object.assign(state.company, changes)
   }
 
-  function saveAddress(address: TraderAddress): void {
-    state.address = { ...address }
+  /**
+   * Edits the address `id`, or adds a new one; the first address becomes the default. Past
+   * `ADDRESS_LIMIT` nothing is added (the API answers `422`).
+   */
+  function saveAddress(values: TraderAddressValues, id?: string): void {
+    const existing = id ? state.addresses.find((address) => address.id === id) : undefined
+    if (existing) {
+      Object.assign(existing, values)
+      return
+    }
+    if (state.addresses.length >= ADDRESS_LIMIT) {
+      return
+    }
+    state.addresses.push({
+      id: `address-${nextAddressId++}`,
+      ...values,
+      isDefault: state.addresses.length === 0,
+    })
   }
 
-  /** A new or edited account goes back to the admin's review and cannot stay the default. */
+  /**
+   * Deletes an address (C-283). When it was the default, the most recently added one left takes
+   * over; with none left the cart asks for an address again.
+   */
+  function removeAddress(id: string): void {
+    const removed = state.addresses.find((address) => address.id === id)
+    if (!removed) {
+      return
+    }
+    state.addresses = state.addresses.filter((address) => address.id !== id)
+    const latest = state.addresses.at(-1)
+    if (removed.isDefault && latest) {
+      latest.isDefault = true
+    }
+  }
+
+  function setDefaultAddress(id: string): void {
+    if (!state.addresses.some((address) => address.id === id)) {
+      return
+    }
+    for (const address of state.addresses) {
+      address.isDefault = address.id === id
+    }
+  }
+
+  /**
+   * Every new account and every edit goes to the admin first (C-257, spec 022):
+   * - a new account is «قيد المراجعة» and cannot be used or made the default yet;
+   * - an edit of an approved account waits as `pendingChange`, while the account keeps its current
+   *   details, stays usable and keeps its default until the admin approves the edit; a rejection
+   *   of an earlier edit is cleared;
+   * - an edit of an account under review or rejected sends the new details for review again.
+   * Past `BANK_ACCOUNT_LIMIT` nothing is added (the API answers `422 bank_accounts_limit`).
+   */
   function saveBankAccount(values: BankAccountValues, id?: string): void {
     const existing = id ? state.bankAccounts.find((account) => account.id === id) : undefined
-    if (existing) {
-      Object.assign(existing, values, { status: 'pending', isDefault: false })
-    } else {
+    if (existing?.status === 'approved') {
+      existing.pendingChange = { ...values }
+      delete existing.changeRejectionReason
+    } else if (existing) {
+      Object.assign(existing, values, { status: 'pending' })
+      delete existing.rejectionReason
+    } else if (state.bankAccounts.length < BANK_ACCOUNT_LIMIT) {
       state.bankAccounts.push({
         id: `bank-${nextBankAccountId++}`,
         ...values,
@@ -80,7 +142,6 @@ export function useAccountState() {
         isDefault: false,
       })
     }
-    ensureDefault(state.bankAccounts)
   }
 
   function removeBankAccount(id: string): void {
@@ -103,6 +164,8 @@ export function useAccountState() {
     updateProfile,
     updateCompany,
     saveAddress,
+    removeAddress,
+    setDefaultAddress,
     saveBankAccount,
     removeBankAccount,
     setDefaultBankAccount,

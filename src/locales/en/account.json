@@ -16,7 +16,7 @@
     "nav": {
       "personal": "Personal information",
       "company": "Company information",
-      "addresses": "Delivery address",
+      "addresses": "Shipping addresses",
       "bank": "Bank account"
     },
     "personal": {
@@ -48,12 +48,19 @@
       }
     },
     "addresses": {
-      "title": "Delivery address",
-      "add": "Add address",
-      "addTitle": "Add delivery address",
+      "title": "Shipping addresses",
+      "add": "Add new",
+      "addTitle": "Add a new address",
       "editTitle": "Edit address",
-      "empty": "You have not added a delivery address yet",
-      "submitAdd": "Add"
+      "empty": "No shipping addresses yet",
+      "submitAdd": "Add",
+      "editAddress": "Edit {name}",
+      "label": "Address {number}",
+      "default": "Default address",
+      "setDefault": "Set as default address",
+      "limitReached": "You have reached the maximum of {max} shipping addresses",
+      "delete": "Delete",
+      "deleteAddress": "Delete {name}"
     },
     "validation": {
       "required": "This field is required",
@@ -87,7 +94,15 @@
       "deleteAccount": "Delete {name} account",
       "submitAdd": "Add",
       "empty": "No bank accounts yet",
-      "saved": "Account details sent for review"
+      "saved": "Account details sent for review",
+      "changePending": "Change under review",
+      "changePendingHint": "The account keeps working with its current details until the administration approves the change",
+      "limitReached": "You have reached the maximum of {max} bank accounts",
+      "rejected": "Rejected",
+      "rejectedHint": "Edit the account details to send them for review again",
+      "reason": "Reason: {reason}",
+      "changeRejected": "Edit rejected",
+      "changeRejectedHint": "The account keeps working with its current details; you can edit it again"
     },
     "review": {
       "title": "Your new details were sent",

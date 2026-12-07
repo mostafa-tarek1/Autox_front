@@ -38,9 +38,9 @@ withDefaults(
         v-if="currency"
         :amount="value"
         :decimals="value !== 0"
-        class="text-h3 text-ink sm:text-h2 [&_svg]:text-secondary"
+        class="text-h2 text-ink [&_svg]:text-secondary"
       />
-      <span v-else class="text-h3 text-ink tabular-nums sm:text-h2">{{ value }}</span>
+      <span v-else class="text-h2 text-ink tabular-nums">{{ value }}</span>
       <span class="text-body-sm text-ink">{{ label }}</span>
     </span>
     <InfoHint

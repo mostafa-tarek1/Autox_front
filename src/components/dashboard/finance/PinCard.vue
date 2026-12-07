@@ -11,16 +11,19 @@ import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import OtpDialog from '@/components/ui/OtpDialog.vue'
-import { supplierPin } from '@/mocks/dashboard'
+
+import { useSupplierPin } from './useSupplierPin'
 
 /**
  * "رمز PIN" card of the supplier profile (Figma 800:9646): the PIN, hidden until asked for. Editing
- * asks for the OTP first (1301:13592), then the new PIN (1301:13617).
+ * asks for the OTP first (1301:13592), then the new PIN (1301:13617). Before the supplier picks one
+ * (on its first WhatsApp link, or here) the card says so; while too many wrong tries keep its links
+ * locked it says that changing the PIN unlocks them (spec 022).
  */
 const { t } = useI18n()
 const headingId = useId()
+const supplierPin = useSupplierPin()
 
-const pin = ref(supplierPin)
 const isVisible = ref(false)
 const isOtpOpen = ref(false)
 const isNewPinOpen = ref(false)
@@ -39,7 +42,7 @@ function save(): void {
     error.value = t('dashboard.pin.invalidFormat')
     return
   }
-  pin.value = newPin.value
+  supplierPin.changePin(newPin.value)
   isNewPinOpen.value = false
   isSaved.value = true
 }
@@ -50,11 +53,22 @@ function save(): void {
     <template #action>
       <BaseButton variant="soft" @click="isOtpOpen = true">{{ t('account.edit') }}</BaseButton>
     </template>
-    <div class="flex flex-col items-start gap-1">
+    <p
+      v-if="supplierPin.isLocked.value"
+      class="mb-4 flex items-center gap-2 rounded-xl bg-error/10 p-3 text-body-sm text-ink"
+      role="alert"
+    >
+      <LockIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+      {{ t('dashboard.pin.lockedInProfile') }}
+    </p>
+    <p v-if="!supplierPin.hasPin.value" class="text-body-md text-secondary">
+      {{ t('dashboard.pin.notSet') }}
+    </p>
+    <div v-else class="flex flex-col items-start gap-1">
       <span class="text-body-sm text-secondary">{{ t('dashboard.pin.yourPin') }}</span>
       <span class="flex items-center gap-2">
         <span dir="ltr" class="text-body-lg text-ink tabular-nums">
-          {{ isVisible ? pin : '****' }}
+          {{ isVisible ? supplierPin.state.pin : '****' }}
         </span>
         <button
           type="button"

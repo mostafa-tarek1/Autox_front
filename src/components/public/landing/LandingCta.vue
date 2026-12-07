@@ -11,7 +11,7 @@ const { t } = useI18n()
   <section class="bg-primary py-16 sm:py-20" aria-labelledby="cta-title">
     <div class="page-container flex flex-col items-center gap-8 text-center">
       <div class="flex max-w-[800px] flex-col items-center gap-4">
-        <h2 id="cta-title" class="text-h2 text-white sm:text-h1 sm:leading-10">
+        <h2 id="cta-title" class="text-h1 text-white">
           {{ t('public.landing.cta.title') }}
         </h2>
         <p class="text-body-lg text-white/80">{{ t('public.landing.cta.description') }}</p>

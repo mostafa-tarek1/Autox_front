@@ -2,10 +2,14 @@
 import { onClickOutside, onKeyStroke } from '@vueuse/core'
 import { useId, useTemplateRef } from 'vue'
 
-withDefaults(defineProps<{ align?: 'start' | 'end'; width?: string }>(), {
-  align: 'start',
-  width: 'w-[132px]',
-})
+/**
+ * Menu under its trigger. `placement="top"` opens it above instead, for a trigger at the bottom of
+ * a panel that cannot scroll (the mobile menu inside the sticky navbar).
+ */
+withDefaults(
+  defineProps<{ align?: 'start' | 'end'; width?: string; placement?: 'bottom' | 'top' }>(),
+  { align: 'start', width: 'w-[132px]', placement: 'bottom' },
+)
 
 const open = defineModel<boolean>('open', { default: false })
 const root = useTemplateRef<HTMLElement>('root')
@@ -32,8 +36,12 @@ onKeyStroke('Escape', () => open.value && close())
         v-if="open"
         :id="menuId"
         role="menu"
-        class="absolute top-full z-30 mt-2 flex flex-col gap-3 rounded-2xl border border-line bg-white p-2 shadow-soft"
-        :class="[width, align === 'start' ? 'start-0' : 'end-0']"
+        class="absolute z-30 flex flex-col gap-3 rounded-2xl border border-line bg-white p-2 shadow-soft"
+        :class="[
+          width,
+          align === 'start' ? 'start-0' : 'end-0',
+          placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2',
+        ]"
         @click="close"
       >
         <slot />

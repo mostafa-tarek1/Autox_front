@@ -6,6 +6,8 @@ import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import ArrowLeftIcon from '@/assets/icons/arrow-left-01--stroke-standard.svg'
 import XPattern from '@/components/ui/XPattern.vue'
 
+import BackButton from './BackButton.vue'
+
 export interface Breadcrumb {
   label: string
   to?: RouteLocationRaw
@@ -13,7 +15,8 @@ export interface Breadcrumb {
 
 /**
  * Green header of every inner page (Figma "hero", 152px): title + glass breadcrumb pill.
- * Without `breadcrumbs` it renders "Home › <title>".
+ * Without `breadcrumbs` it renders "Home › <title>". A "رجوع" button leads the title:
+ * back to the previous page, or to the closest page above in the trail when there is none.
  */
 const props = defineProps<{ title: string; breadcrumbs?: Breadcrumb[] }>()
 const { t } = useI18n()
@@ -21,6 +24,11 @@ const { t } = useI18n()
 const trail = computed<Breadcrumb[]>(
   () =>
     props.breadcrumbs ?? [{ label: t('nav.home'), to: { name: 'home' } }, { label: props.title }],
+)
+
+/** The page above this one: the last linked crumb before the current page. */
+const parent = computed<RouteLocationRaw>(
+  () => trail.value.slice(0, -1).findLast((crumb) => crumb.to)?.to ?? { name: 'home' },
 )
 </script>
 
@@ -30,7 +38,10 @@ const trail = computed<Breadcrumb[]>(
     <div
       class="page-container flex min-h-[152px] flex-col-reverse items-start justify-center gap-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:py-10"
     >
-      <h1 class="text-[28px]/[44px] font-bold text-white sm:text-display">{{ title }}</h1>
+      <div class="flex min-w-0 items-center gap-3">
+        <BackButton :fallback="parent" />
+        <h1 class="text-[28px]/[44px] font-bold text-white sm:text-display">{{ title }}</h1>
+      </div>
       <nav :aria-label="t('nav.breadcrumb')" class="max-w-full">
         <ol
           class="flex h-[34px] w-fit max-w-full items-center gap-2 overflow-x-auto rounded-3xl border border-white/30 bg-linear-to-r from-white/30 to-white/10 px-3 py-1 [scrollbar-width:none] backdrop-blur-[8px]"

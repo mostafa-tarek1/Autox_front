@@ -14,7 +14,7 @@ import { useLocalizedText } from '@/composables/useLocalizedText'
 import type { Product } from '@/types/catalog'
 
 /**
- * Search result card (Figma "product card" 1024:7577). The supplier shows as «المورد N» only, and
+ * Search result card (Figma "product card" 1024:7577). The supplier shows as «الشركة رقم N» only, and
  * the part as its type with the country of origin next to it.
  * - `default`: white card; the cheapest offer gets an accent outline and, when the part has
  *   alternatives, the collapsible "القطع البديلة" panel below it.
@@ -77,7 +77,7 @@ const cardClass = computed(() => {
             <template #icon><TickIcon class="size-3.5" aria-hidden="true" /></template>
             {{ t('catalog.badges.matchesRequest') }}
           </BaseChip>
-          <BaseChip v-if="product.priceBefore" tone="warning" class="h-6! px-2! py-1!">
+          <BaseChip v-if="product.discounted" tone="warning" class="h-6! px-2! py-1!">
             <template #icon><DiscountIcon class="size-3.5" aria-hidden="true" /></template>
             {{ t('catalog.badges.discounted') }}
           </BaseChip>
@@ -86,7 +86,12 @@ const cardClass = computed(() => {
         <p class="text-body-md text-muted">
           {{ t('catalog.supplierLabel', { position: product.supplierPosition }) }}
         </p>
-        <PartTags :type="product.type" :country-id="product.countryId" />
+        <PartTags
+          :type="product.type"
+          :country-id="product.countryId"
+          icon="solid"
+          :type-tone="product.type === 'original' || isAlternative ? 'primary' : 'neutral'"
+        />
       </div>
 
       <div

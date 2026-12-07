@@ -16,7 +16,10 @@ import BasePagination from '@/components/ui/BasePagination.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
 import { catalogEntries } from '@/mocks/dashboard-products'
 
-/** "اضافة قطع غيار" from the platform catalog (910:16426): pick parts and set a price for each. */
+/**
+ * "اضافة قطع غيار" from the platform catalog (910:16426): pick parts and set a price for each, and
+ * an optional available quantity as in the manual add (`POST supplier/offers`, spec 020).
+ */
 const { t } = useI18n()
 const localized = useLocalizedText()
 const route = useRoute()
@@ -31,9 +34,12 @@ const isSuccessOpen = ref(false)
 const formError = ref('')
 
 /** The design shows the first three parts already picked. */
-const selection = reactive<Record<string, { selected: boolean; price: string }>>(
+const selection = reactive<Record<string, { selected: boolean; price: string; quantity: string }>>(
   Object.fromEntries(
-    catalogEntries.map((entry, index) => [entry.id, { selected: index < 3, price: '0' }]),
+    catalogEntries.map((entry, index) => [
+      entry.id,
+      { selected: index < 3, price: '0', quantity: '' },
+    ]),
   ),
 )
 
@@ -72,10 +78,10 @@ function submit(): void {
     return
   }
   formError.value = ''
-  const picked = selectedEntries.value.map((entry) => ({
-    ...entry,
-    price: Number(selection[entry.id]!.price),
-  }))
+  const picked = selectedEntries.value.map((entry) => {
+    const { price, quantity } = selection[entry.id]!
+    return { ...entry, price: Number(price), quantity: quantity ? Number(quantity) : null }
+  })
   if (alternativeFor.value) {
     for (const entry of picked) {
       store.addAlternative(alternativeFor.value, {
@@ -85,7 +91,7 @@ function submit(): void {
         brandId: entry.brandId,
         countryId: entry.countryId,
         price: entry.price,
-        quantity: null,
+        quantity: entry.quantity,
       })
     }
   } else {
@@ -136,6 +142,7 @@ function submit(): void {
       <p class="text-body-md text-primary" aria-live="polite">
         {{ t('dashboard.products.selectedCount', { count: selectedEntries.length }) }}
       </p>
+      <p class="-mt-2 text-caption text-secondary">{{ t('dashboard.products.quantityHint') }}</p>
       <p v-if="formError" class="text-caption text-error" role="alert">{{ formError }}</p>
 
       <ul class="flex flex-col gap-4">
@@ -143,6 +150,7 @@ function submit(): void {
           <CatalogItemCard
             v-model:selected="selection[entry.id]!.selected"
             v-model:price="selection[entry.id]!.price"
+            v-model:quantity="selection[entry.id]!.quantity"
             :entry="entry"
             :error="priceError(entry.id)"
           />

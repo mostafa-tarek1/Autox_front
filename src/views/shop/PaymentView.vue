@@ -25,11 +25,12 @@ import { walletBalance } from '@/mocks/shop'
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
-const { summary, settle } = useCheckoutSummary()
+const { summary } = useCheckoutSummary()
 
 /**
- * Payment of an order whose availability the suppliers confirmed (Figma 622:9608), or of the cart's
- * in-stock lines bought straight away.
+ * Payment of an order (Figma 622:9608): one whose availability the suppliers confirmed, or one the
+ * cart created from its in-stock lines (spec 020). The order exists already, so leaving this page
+ * keeps it in the orders list, payable until its deadline.
  */
 const methods: Array<{ value: PaymentMethod; logo?: string }> = [
   { value: 'wallet' },
@@ -81,20 +82,18 @@ function onPaid(): void {
 /** Closing the payment confirmation takes the trader to the order, as its hint says. */
 watch(isPaidDialogOpen, (isOpen, wasOpen) => {
   if (wasOpen && !isOpen) {
-    settle()
     router.push({ name: 'orders' })
   }
 })
 
 function trackOrder(): void {
   isSentDialogOpen.value = false
-  settle()
   router.push({ name: 'orders' })
 }
 </script>
 
 <template>
-  <CheckoutLayout :title="t('shop.payment.title')">
+  <CheckoutLayout :title="t('shop.payment.title')" :back="{ name: 'orders' }">
     <ShopCard body-class="flex flex-col gap-4 px-6 pt-4 pb-6" header-class="py-3.5">
       <template #header>
         <h2 id="payment-methods-title" class="text-h3 text-black">

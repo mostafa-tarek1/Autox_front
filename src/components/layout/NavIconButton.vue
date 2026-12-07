@@ -15,7 +15,7 @@ defineProps<{ label: string; count?: number; to?: RouteLocationRaw }>()
     <slot />
     <span
       v-if="count"
-      class="absolute top-0 right-0 grid size-[18px] place-items-center rounded-full bg-error text-button text-white"
+      class="absolute top-0 right-0 grid size-[18px] place-items-center rounded-full bg-error text-caption font-medium text-white"
       aria-hidden="true"
     >
       {{ count > 9 ? '9+' : count }}

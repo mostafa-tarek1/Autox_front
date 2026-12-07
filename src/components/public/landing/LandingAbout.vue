@@ -18,7 +18,7 @@ const localized = useLocalizedText()
       <header class="flex max-w-[792px] flex-col items-center gap-6 text-center">
         <div class="flex flex-col items-center gap-4">
           <SectionBadge>{{ t('public.landing.about.badge') }}</SectionBadge>
-          <h2 id="about-title" class="text-h2 text-ink sm:text-h1 sm:leading-10">
+          <h2 id="about-title" class="text-h1 text-ink">
             {{ t('public.landing.about.title') }}
           </h2>
         </div>
@@ -50,7 +50,7 @@ const localized = useLocalizedText()
             <dt class="order-2 text-body-md text-white">
               {{ t(`public.landing.stats.${stat.key}`) }}
             </dt>
-            <dd class="order-1 text-h1 leading-10 text-accent tabular-nums" dir="ltr">
+            <dd class="order-1 text-h1 text-accent tabular-nums" dir="ltr">
               {{ localized(stat.value) }}
             </dd>
           </div>

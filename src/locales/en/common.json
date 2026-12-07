@@ -37,7 +37,8 @@
     "breadcrumb": "Breadcrumb",
     "wallet": "Wallet",
     "quoteRequest": "Request a quote",
-    "offers": "Offers"
+    "offers": "Offers",
+    "back": "Back"
   },
   "footer": {
     "terms": "Terms & conditions",

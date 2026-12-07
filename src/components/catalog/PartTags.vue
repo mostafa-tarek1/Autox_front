@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import SecurityCheckIcon from '@/assets/icons/security-check--solid-rounded.svg'
+import SecurityCheckSolidIcon from '@/assets/icons/security-check--solid-rounded.svg'
+import SecurityCheckStrokeIcon from '@/assets/icons/security-check--stroke-rounded.svg'
 import BaseChip from '@/components/ui/BaseChip.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
 import { findOriginCountry } from '@/mocks/catalog'
@@ -10,29 +11,40 @@ import type { PartType } from '@/types/catalog'
 
 /**
  * The part's type ("أصلي" with the security-check icon, or "تجاري") and, next to it, its country
- * of origin. Used wherever a part is listed: search results, offers, cart, orders and the
- * supplier's catalog.
+ * of origin. The design draws the icon solid on the search results and the offers page (`solid`)
+ * and outlined everywhere else: cart, orders, quotes and the supplier's screens.
  */
 const props = withDefaults(
-  defineProps<{ type: PartType; countryId?: string | null; tone?: 'surface' | 'white' }>(),
-  { countryId: null, tone: 'surface' },
+  defineProps<{
+    type: PartType
+    countryId?: string | null
+    tone?: 'surface' | 'white'
+    icon?: 'stroke' | 'solid'
+    /** Tone of the type chip; a search result shows a non-original part in the neutral tone. */
+    typeTone?: 'primary' | 'neutral'
+    chipClass?: string
+  }>(),
+  { countryId: null, tone: 'surface', icon: 'stroke', typeTone: 'primary', chipClass: '' },
 )
 const { t } = useI18n()
 const localized = useLocalizedText()
 
 const country = computed(() => findOriginCountry(props.countryId))
-const chipClass = computed(() => (props.tone === 'white' ? 'bg-white!' : ''))
+const typeIcon = computed(() =>
+  props.icon === 'solid' ? SecurityCheckSolidIcon : SecurityCheckStrokeIcon,
+)
+const chipClasses = computed(() => [props.tone === 'white' ? 'bg-white!' : '', props.chipClass])
 </script>
 
 <template>
   <span class="flex flex-wrap items-center gap-2">
-    <BaseChip tone="primary" :class="chipClass">
+    <BaseChip :tone="typeTone" :class="chipClasses">
       <template v-if="type === 'original'" #icon>
-        <SecurityCheckIcon class="size-4" aria-hidden="true" />
+        <component :is="typeIcon" class="size-4" aria-hidden="true" />
       </template>
       {{ t(`catalog.partTypes.${type}`) }}
     </BaseChip>
-    <BaseChip v-if="country" :class="chipClass">
+    <BaseChip v-if="country" :class="chipClasses">
       <span class="sr-only">{{ t('catalog.countryOfOrigin') }}:</span>
       {{ localized(country.name) }}
     </BaseChip>

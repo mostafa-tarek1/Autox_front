@@ -53,10 +53,10 @@ describe('ProductCard', () => {
     expect(wrapper.find('button[aria-expanded]').exists()).toBe(false)
   })
 
-  it('shows «المورد N», the type and the country, never the supplier', () => {
+  it('shows «الشركة رقم N», the type and the country, never the supplier', () => {
     const wrapper = mount(ProductCard, { props: { product: base }, global: { plugins: [i18n] } })
 
-    expect(wrapper.text()).toContain('المورد 1')
+    expect(wrapper.text()).toContain('الشركة رقم 1')
     expect(wrapper.text()).toContain('تجاري')
     expect(wrapper.text()).toContain('كوريا')
   })

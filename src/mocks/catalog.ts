@@ -93,18 +93,18 @@ const alternativeParts: Product[] = [1, 2].map((index) => ({
 }))
 
 /**
- * Mirrors the Home frame: cheapest offer first (with alternatives), then suppliers 2–9. Some
- * suppliers gave a quantity (`stockQuantity`), so the cart can buy those parts straight away.
+ * Mirrors the Home frame: cheapest offer first (with alternatives), then suppliers 2–9. Parts 1–3
+ * have a supplier quantity behind them (see `mockLineInStock`), so the cart can buy them straight
+ * away while the quantity asked for is covered.
  */
 export const searchResults: Product[] = [
   product(1, 'aftermarket', 'korea', 160, 1, {
     highlight: 'cheapest',
-    priceBefore: 200,
-    stockQuantity: 5,
+    discounted: true,
     alternatives: alternativeParts,
   }),
-  product(2, 'original', 'japan', 200, 2, { stockQuantity: 10 }),
-  product(3, 'original', 'japan', 200, 2, { stockQuantity: 2 }),
+  product(2, 'original', 'japan', 200, 2),
+  product(3, 'original', 'japan', 200, 2),
   product(4, 'aftermarket', 'taiwan', 200, 3),
   ...[4, 5, 6, 7, 8, 9].map((supplier, index) =>
     product(index + 5, 'original', 'japan', 200, supplier),
@@ -117,7 +117,7 @@ export const recentSearches: string[] = ['04465-0K240', '04465-0K240']
 export const offerProducts: Product[] = Array.from({ length: 15 }, (_, index) =>
   product(index + 100, 'original', 'japan', 150, 2, {
     id: `offer-${index + 1}`,
-    priceBefore: 200,
+    discounted: true,
   }),
 )
 

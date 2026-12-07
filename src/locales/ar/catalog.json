@@ -22,7 +22,7 @@
       "aftermarket": "تجاري"
     },
     "countryOfOrigin": "بلد الصنع",
-    "supplierLabel": "المورد {position}",
+    "supplierLabel": "الشركة رقم {position}",
     "filter": {
       "partTypes": "النوع",
       "countries": "بلد الصنع"
@@ -44,7 +44,6 @@
     "heroSubtitle": "عروض وخصومات مميزة علي قطع الغيار.. تصفح الآن",
     "title": "قطع غيار عليها عروض",
     "count": "{count} قطعة في العروض",
-    "priceBefore": "السعر قبل الخصم",
     "searchPlaceholder": "البحث عن قطعة في العروض",
     "empty": "لا توجد قطع مطابقة في العروض"
   },

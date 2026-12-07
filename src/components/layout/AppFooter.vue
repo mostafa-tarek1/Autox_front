@@ -73,7 +73,7 @@ const socials = [
             height="43"
             class="h-[43px] w-[34px] object-contain"
           />
-          <div class="flex flex-col items-start gap-2 font-label text-[14px] leading-5 font-normal">
+          <div class="flex flex-col items-start gap-2 text-body-sm">
             <span class="text-white/60">{{ t('footer.taxNumber') }}</span>
             <span class="tabular-nums">1234567890</span>
           </div>

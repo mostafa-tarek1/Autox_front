@@ -52,9 +52,38 @@ export const MOCK_ACCOUNT_PHONES: Record<Exclude<AccountStatus, 'active'>, strin
   suspended: '522222222',
 }
 
+/**
+ * A rejected account whose resubmission the admin opened (the API's `can_resubmit`): it signs in
+ * to the rejected screen like `rejected`, which then offers «اعادة التقديم».
+ */
+export const MOCK_RESUBMISSION_OPEN_PHONE = '533333333'
+
+/** Phones that already used their one resubmission (`can_resubmit` turns false after it). */
+const resubmittedPhones = new Set<string>()
+
 export function accountStatus(phone: string): AccountStatus {
+  if (phone === MOCK_RESUBMISSION_OPEN_PHONE) {
+    return 'rejected'
+  }
   const match = Object.entries(MOCK_ACCOUNT_PHONES).find(([, value]) => value === phone)
   return (match?.[0] as AccountStatus | undefined) ?? 'active'
+}
+
+/** The API's `can_resubmit`: rejected, opened by the admin, and not resubmitted yet. */
+export function canResubmit(phone: string | null | undefined): boolean {
+  return phone === MOCK_RESUBMISSION_OPEN_PHONE && !resubmittedPhones.has(phone)
+}
+
+/**
+ * What the rejected application held, prefilled when the trader resubmits it. The documents stay
+ * on file: only the ones sent again replace them.
+ */
+export const rejectedApplication: Omit<RegistrationPayload, 'phone' | 'documents'> = {
+  fullName: 'فهد العتيبي',
+  email: 'fahad@example.com',
+  companyName: 'مؤسسة النور لقطع الغيار',
+  unifiedNumber: '7001234567',
+  vatNumber: '300000000000003',
 }
 
 /**
@@ -80,9 +109,35 @@ export async function requestLoginOtp(
   return { phone, registered: accountStatus(phone) !== 'unregistered' }
 }
 
-export async function registerTrader(payload: RegistrationPayload): Promise<{ phone: string }> {
+/**
+ * `POST traders/register`. A number whose application was rejected cannot register again: `409
+ * account_rejected` («تواصل مع الدعم لأن طلبك رُفض.»).
+ */
+export async function registerTrader(
+  payload: RegistrationPayload,
+): Promise<{ status: 'sent'; phone: string } | { status: 'accountRejected' }> {
   await delay()
-  return { phone: payload.phone }
+  if (accountStatus(payload.phone) === 'rejected') {
+    return { status: 'accountRejected' }
+  }
+  return { status: 'sent', phone: payload.phone }
+}
+
+/**
+ * `POST traders/me/resubmit`: the registration fields without the phone, the documents optional.
+ * Only once the admin opened it (`403 resubmission_closed` otherwise); the account goes back under
+ * review and `can_resubmit` turns false.
+ */
+export async function resubmitApplication(
+  phone: string,
+  _payload: Omit<RegistrationPayload, 'phone'>,
+): Promise<{ status: 'underReview' } | { status: 'resubmissionClosed' }> {
+  await delay()
+  if (!canResubmit(phone)) {
+    return { status: 'resubmissionClosed' }
+  }
+  resubmittedPhones.add(phone)
+  return { status: 'underReview' }
 }
 
 export async function verifyOtp(_phone: string, code: string): Promise<{ valid: boolean }> {

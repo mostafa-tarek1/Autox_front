@@ -11,6 +11,7 @@ import { approvedBankAccounts, useAccountState } from '@/components/account/useA
 import { useFormValidation } from '@/components/account/useFormValidation'
 import { required, type Validator } from '@/components/account/validators'
 import TextField from '@/components/form/TextField.vue'
+import BackButton from '@/components/layout/BackButton.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import OtpDialog from '@/components/ui/OtpDialog.vue'
@@ -83,7 +84,10 @@ watch(isDone, (open, wasOpen) => {
 <template>
   <div class="page-container flex flex-col">
     <header class="flex flex-col gap-3 pt-8 pb-[33px]">
-      <h1 class="text-h1 leading-10 text-ink">{{ t('wallet.withdrawForm.title') }}</h1>
+      <div class="flex min-w-0 items-center gap-3">
+        <BackButton :fallback="{ name: 'wallet' }" tone="line" />
+        <h1 class="text-h1 text-ink">{{ t('wallet.withdrawForm.title') }}</h1>
+      </div>
       <p class="text-h3 text-secondary">{{ t('wallet.withdrawForm.subtitle') }}</p>
     </header>
 

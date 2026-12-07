@@ -3,7 +3,10 @@
 import { nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-/** `light`: on a white or light-grey card, empty boxes keep a grey border so they stay visible. */
+/**
+ * `light`: on a white or light-grey card, empty boxes keep a grey border so they stay visible.
+ * `label` names the group for screen readers when a screen has more than one code to type.
+ */
 const props = withDefaults(
   defineProps<{
     length?: number
@@ -11,6 +14,7 @@ const props = withDefaults(
     describedBy?: string
     autofocus?: boolean
     tone?: 'glass' | 'light'
+    label?: string
   }>(),
   { length: 4, autofocus: true, tone: 'glass' },
 )
@@ -103,7 +107,7 @@ function onPaste(event: ClipboardEvent): void {
     dir="ltr"
     class="flex items-center gap-4 sm:gap-6"
     role="group"
-    :aria-label="t('auth.otp.groupLabel')"
+    :aria-label="label ?? t('auth.otp.groupLabel')"
   >
     <input
       v-for="(digit, index) in digits"

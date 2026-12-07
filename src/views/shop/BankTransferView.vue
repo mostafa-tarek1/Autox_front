@@ -9,7 +9,7 @@ import CheckoutLayout from '@/components/shop/CheckoutLayout.vue'
 import OrderSummary from '@/components/shop/OrderSummary.vue'
 import ResultDialog from '@/components/shop/ResultDialog.vue'
 import { useCheckoutSummary } from '@/components/shop/useCheckoutSummary'
-import { bankAccount, paymentOrderNumber, paymentReference, shortPayment } from '@/mocks/shop'
+import { bankAccount, shortPayment } from '@/mocks/shop'
 
 /**
  * Payment by bank transfer. `?remaining=1` is "اعادة الدفع" after a short transfer: another
@@ -18,7 +18,7 @@ import { bankAccount, paymentOrderNumber, paymentReference, shortPayment } from 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const { summary, settle } = useCheckoutSummary()
+const { summary, orderNumber } = useCheckoutSummary()
 const isSentDialogOpen = ref(false)
 
 const isRemaining = computed(() => route.query.remaining === '1')
@@ -26,13 +26,16 @@ const amount = computed(() => (isRemaining.value ? shortPayment.remaining : summ
 
 function trackOrder(): void {
   isSentDialogOpen.value = false
-  settle()
   router.push({ name: 'orders' })
 }
 </script>
 
 <template>
-  <CheckoutLayout :title="t('shop.payment.title')" :strip-gap="235">
+  <CheckoutLayout
+    :title="t('shop.payment.title')"
+    :strip-gap="235"
+    :back="{ name: 'checkout-payment', query: { order: route.query.order } }"
+  >
     <p
       v-if="isRemaining"
       class="flex items-center gap-2 rounded-xl bg-orange/10 p-3 text-body-md text-ink"
@@ -44,8 +47,7 @@ function trackOrder(): void {
     <BankTransferForm
       :account="bankAccount"
       :amount="amount"
-      :payment-reference="paymentReference"
-      :order-number="paymentOrderNumber"
+      :order-number="orderNumber"
       @submitted="isSentDialogOpen = true"
     />
 

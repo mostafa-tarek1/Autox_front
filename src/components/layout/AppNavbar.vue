@@ -158,8 +158,8 @@ function logout(): void {
           </RouterLink>
         </li>
         <li class="flex items-center gap-2 p-3 sm:hidden">
-          <LanguageSwitcher align="start" />
-          <UserMenu :name="user.name" @logout="logout" />
+          <LanguageSwitcher align="start" placement="top" />
+          <UserMenu :name="user.name" placement="top" @logout="logout" />
         </li>
       </ul>
     </nav>

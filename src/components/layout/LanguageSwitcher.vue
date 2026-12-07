@@ -9,7 +9,10 @@ import DropdownItem from '@/components/ui/DropdownItem.vue'
 import { useLocale } from '@/composables/useLocale'
 import type { AppLocale } from '@/plugins/i18n'
 
-withDefaults(defineProps<{ align?: 'start' | 'end' }>(), { align: 'end' })
+withDefaults(defineProps<{ align?: 'start' | 'end'; placement?: 'bottom' | 'top' }>(), {
+  align: 'end',
+  placement: 'bottom',
+})
 
 const { t } = useI18n()
 const { locale, setLocale } = useLocale()
@@ -26,7 +29,7 @@ const currentLabel = (code: AppLocale) =>
 </script>
 
 <template>
-  <BaseDropdown v-model:open="open" :align="align">
+  <BaseDropdown v-model:open="open" :align="align" :placement="placement">
     <template #trigger="{ toggle, menuId }">
       <button
         type="button"

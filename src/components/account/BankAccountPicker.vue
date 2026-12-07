@@ -7,8 +7,9 @@ import { saudiBanks, type BankAccount } from '@/mocks/account'
 import { formatIban } from './validators'
 
 /**
- * The bank account a withdrawal goes to: one radio card per approved account (the default one is
- * preselected by the parent and marked). Shared by the trader's and the supplier's withdrawals.
+ * The bank account a withdrawal goes to (Figma 800:9175): one radio card per approved account with
+ * the bank name and IBAN; the parent preselects the default one. Shared by the trader's and the
+ * supplier's withdrawals.
  */
 defineProps<{ accounts: BankAccount[]; legend: string; error?: string }>()
 const selected = defineModel<string | null>({ default: null })
@@ -27,8 +28,7 @@ const bankName = (bankId: string) => {
     <label
       v-for="account in accounts"
       :key="account.id"
-      class="flex cursor-pointer items-center gap-2 rounded-xl border bg-white px-4 py-3 transition-colors"
-      :class="selected === account.id ? 'border-accent' : 'border-line hover:border-accent/60'"
+      class="flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-4 py-3 transition-colors hover:border-accent/60"
     >
       <input
         v-model="selected"
@@ -45,15 +45,7 @@ const bankName = (bankId: string) => {
         <span v-if="selected === account.id" class="size-3.5 rounded-full bg-accent" />
       </span>
       <span class="flex min-w-0 flex-1 flex-col items-start gap-1">
-        <span class="flex flex-wrap items-center gap-2 text-body-sm text-ink">
-          {{ bankName(account.bankId) }}
-          <span
-            v-if="account.isDefault"
-            class="rounded-full bg-surface px-2 py-0.5 text-caption text-primary"
-          >
-            {{ t('account.bank.default') }}
-          </span>
-        </span>
+        <span class="text-body-sm text-ink">{{ bankName(account.bankId) }}</span>
         <span dir="ltr" class="text-body-sm text-ink tabular-nums">{{
           formatIban(account.iban)
         }}</span>
