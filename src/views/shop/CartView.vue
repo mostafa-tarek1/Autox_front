@@ -7,7 +7,6 @@ import { useRouter } from 'vue-router'
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import InfoIcon from '@/assets/icons/information-circle--solid-rounded.svg'
 import CartIcon from '@/assets/icons/shopping-cart-01--duotone-rounded.svg'
-import { defaultAddress, useAccountState } from '@/components/account/useAccountState'
 import CartSupplierGroup from '@/components/shop/CartSupplierGroup.vue'
 import CheckoutLayout from '@/components/shop/CheckoutLayout.vue'
 import DeliveryAddressCard from '@/components/shop/DeliveryAddressCard.vue'
@@ -15,22 +14,31 @@ import OrderSummary from '@/components/shop/OrderSummary.vue'
 import ResultDialog from '@/components/shop/ResultDialog.vue'
 import ShopCard from '@/components/shop/ShopCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { readStoredToken, useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 
 const { t } = useI18n()
 const router = useRouter()
 const cart = useCartStore()
-const { items, groups, itemsCount, subtotal, vat, total, stock, isBlocked } = storeToRefs(cart)
-const { state: account } = useAccountState()
+const { items, groups, itemsCount, subtotal, vat, total, stock, isBlocked, error } =
+  storeToRefs(cart)
+const auth = useAuthStore()
 
 const showAddressError = ref(false)
 const isSentDialogOpen = ref(false)
 const isPartialDialogOpen = ref(false)
 /** Set when a purchase was refused because the stock changed; the cart shows the new state. */
 const isStockChanged = ref(false)
+/** One cart action at a time: a second click would only get the cart's new state as an error. */
+const isSubmitting = ref(false)
+const actionError = ref('')
 
 /** Opening the cart reads it again (`GET cart`): an offer may have been stopped since. */
-onMounted(() => cart.refresh())
+onMounted(() => {
+  if (readStoredToken()) {
+    void cart.refresh()
+  }
+})
 
 /** Button label per stock state (Figma cart 192:3055, "shopping cart 2" and "shopping cart 3"). */
 const actionLabel = computed(() => {
@@ -50,21 +58,34 @@ const actionLabel = computed(() => {
  *   order that is paid; the rest wait in the cart for their availability request.
  */
 async function submit(): Promise<void> {
-  if (isBlocked.value) {
+  if (isBlocked.value || isSubmitting.value) {
     return
   }
-  if (!defaultAddress(account.addresses)) {
+  const account = auth.account ?? (await auth.loadAccount().catch(() => null))
+  if (account && !account.address_complete) {
     showAddressError.value = true
     await nextTick()
     document.getElementById('delivery-address')?.scrollIntoView({ behavior: 'smooth' })
     return
   }
   if (stock.value === 'all') {
-    buyInStock()
+    await buyInStock()
   } else if (stock.value === 'none') {
-    isSentDialogOpen.value = cart.requestAvailability().status === 'sent'
+    await sendAvailabilityRequest()
   } else {
     isPartialDialogOpen.value = true
+  }
+}
+
+async function sendAvailabilityRequest(): Promise<void> {
+  isSubmitting.value = true
+  actionError.value = ''
+  try {
+    const result = await cart.requestAvailability()
+    isSentDialogOpen.value = result.status === 'sent'
+    actionError.value = result.status === 'failed' ? result.message || t('errors.generic') : ''
+  } finally {
+    isSubmitting.value = false
   }
 }
 
@@ -73,19 +94,26 @@ async function submit(): Promise<void> {
  * stock changed meanwhile nothing is bought: the cart shows which lines now need confirmation. If
  * a line became unavailable nothing is bought either: it is marked and blocks the cart.
  */
-function buyInStock(): void {
-  const result = cart.purchaseInStock()
-  if (result.status === 'created') {
-    isStockChanged.value = false
-    router.push({ name: 'checkout-payment', query: { order: result.orderId } })
-    return
+async function buyInStock(): Promise<void> {
+  isSubmitting.value = true
+  actionError.value = ''
+  try {
+    const result = await cart.purchaseInStock()
+    if (result.status === 'created') {
+      isStockChanged.value = false
+      await router.push({ name: 'checkout-payment', query: { order: result.orderId } })
+      return
+    }
+    isStockChanged.value = result.status === 'stockChanged'
+    actionError.value = result.status === 'failed' ? result.message || t('errors.generic') : ''
+  } finally {
+    isSubmitting.value = false
   }
-  isStockChanged.value = result.status === 'stockChanged'
 }
 
 function continueToPayment(): void {
   isPartialDialogOpen.value = false
-  buyInStock()
+  void buyInStock()
 }
 
 function trackOrder(): void {
@@ -113,6 +141,14 @@ function trackOrder(): void {
         >
           <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
           {{ t('shop.cart.unavailableItems') }}
+        </p>
+        <p
+          v-if="actionError || error"
+          class="flex items-center gap-2 rounded-xl bg-error/10 p-3 text-body-md text-ink"
+          role="alert"
+        >
+          <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+          {{ actionError || error }}
         </p>
         <p
           v-if="isStockChanged"
@@ -150,7 +186,12 @@ function trackOrder(): void {
           <InfoIcon class="size-3.5 shrink-0" aria-hidden="true" />
           {{ t('shop.cart.someNeedConfirmation') }}
         </p>
-        <BaseButton block :disabled="!items.length || isBlocked" @click="submit">
+        <BaseButton
+          block
+          :disabled="!items.length || isBlocked"
+          :loading="isSubmitting"
+          @click="submit"
+        >
           {{ actionLabel }}
         </BaseButton>
       </OrderSummary>

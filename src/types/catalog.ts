@@ -17,12 +17,16 @@ export type ProductHighlight = 'cheapest' | 'matchesRequest'
 export interface CarBrand {
   id: string
   name: LocalizedText
+  /** Empty when the API does not send one (it sends brand names only). */
   logo: string
-  /** First model year with parts available. */
-  fromYear: number
-  /** The brand's parts per type and per country of origin, for the sidebar filter. */
-  partTypes: Array<{ type: PartType; count: number }>
-  countries: Array<{ countryId: string; count: number }>
+  /** First model year with parts available (not in the API yet). */
+  fromYear?: number
+  /**
+   * The types and countries of origin to filter by. Counts per brand are not in the API yet: the
+   * filter shows them only when known.
+   */
+  partTypes: Array<{ type: PartType; count?: number }>
+  countries: Array<{ countryId: string; name?: LocalizedText; count?: number }>
 }
 
 /**
@@ -36,17 +40,28 @@ export interface CatalogFilter {
 }
 
 export interface Product {
+  /** The offer id as a string (the API's `offers[].id`), or `part-<id>` for a part-level card. */
   id: string
+  /** The API's offer id, which the cart adds (`POST cart/items`). */
+  offerId?: number
+  /** The API's part id: a part-level card (alternative) adds its cheapest offer. */
+  partId?: number
   title: LocalizedText
   partNumber: string
   /** Opaque key of the supplier: groups the cart lines, never shown to the trader. */
   supplierId: string
   /** The trader sees «الشركة رقم N», never the supplier's name; N comes with the search result. */
   supplierPosition: number
+  /** Empty when the API does not send one (it sends no logos). */
   brandLogo: string
+  brandName?: LocalizedText
   type: PartType
   countryId: string
+  /** The country's name as the API sends it (it sends no country id on a part). */
+  countryName?: LocalizedText
   price: number
+  /** The API's `in_stock`: the offer can be bought straight away (spec 020). */
+  inStock?: boolean
   /**
    * A supplier discount runs on this offer: the "عليها خصم" chip (the API's `discounted` /
    * `has_discount`). The trader never gets the price before the discount (C-270).

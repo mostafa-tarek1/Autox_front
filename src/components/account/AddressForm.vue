@@ -6,7 +6,7 @@ import SelectField from '@/components/form/SelectField.vue'
 import TextField from '@/components/form/TextField.vue'
 import { nextAddressDetails } from '@/components/shop/deliveryAddress'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
+import { useLocalizedText, type LocalizedText } from '@/composables/useLocalizedText'
 import type { TraderAddressValues } from '@/mocks/account'
 import { deliveryCities } from '@/mocks/shop'
 
@@ -19,13 +19,23 @@ import { minLength, required } from './validators'
  * saved with the city id. Editing a saved address starts from its text, which stays until the
  * trader fills district, street or building again; a text typed by hand is never overwritten.
  */
-const props = defineProps<{ address?: TraderAddressValues | null; submitLabel: string }>()
+const props = defineProps<{
+  address?: TraderAddressValues | null
+  submitLabel: string
+  /** Delivery cities to pick from (the API's `GET cities`); the mock list otherwise. */
+  cities?: Array<{ value: string; label: LocalizedText }>
+  /** Disables the button while the address is being saved. */
+  saving?: boolean
+}>()
 const emit = defineEmits<{ save: [address: TraderAddressValues] }>()
 const { t } = useI18n()
 const localized = useLocalizedText()
 
 const cityOptions = computed(() =>
-  deliveryCities.map((city) => ({ value: city.value, label: localized(city.label) })),
+  (props.cities ?? deliveryCities).map((city) => ({
+    value: city.value,
+    label: localized(city.label),
+  })),
 )
 
 const { values, errors, check } = useFormValidation(
@@ -108,7 +118,7 @@ function submit(): void {
         @update:model-value="onDetailsInput"
       />
     </div>
-    <BaseButton type="submit" class="w-full sm:w-[238px] sm:self-start">
+    <BaseButton type="submit" class="w-full sm:w-[238px] sm:self-start" :loading="saving">
       {{ submitLabel }}
     </BaseButton>
   </form>

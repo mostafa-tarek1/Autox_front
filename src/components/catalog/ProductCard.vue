@@ -55,7 +55,10 @@ const cardClass = computed(() => {
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
       <div class="flex min-w-0 flex-1 flex-col items-start gap-2">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="grid size-6 shrink-0 place-items-center rounded bg-white">
+          <span
+            v-if="product.brandLogo"
+            class="grid size-6 shrink-0 place-items-center rounded bg-white"
+          >
             <img
               :src="product.brandLogo"
               alt=""
@@ -89,6 +92,7 @@ const cardClass = computed(() => {
         <PartTags
           :type="product.type"
           :country-id="product.countryId"
+          :country-name="product.countryName"
           icon="solid"
           :type-tone="product.type === 'original' || isAlternative ? 'primary' : 'neutral'"
         />

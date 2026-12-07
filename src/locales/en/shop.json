@@ -2,7 +2,8 @@
   "pageTitles": {
     "cart": "Cart",
     "checkoutPayment": "Payment",
-    "checkoutBankTransfer": "Bank transfer"
+    "checkoutBankTransfer": "Bank transfer",
+    "paymentResult": "Payment status"
   },
   "shop": {
     "summary": {
@@ -46,7 +47,6 @@
     "payment": {
       "title": "Payment",
       "chooseMethod": "Choose a payment method",
-      "cardFeeNote": "Note: a 2.5% fee applies to Visa and Mastercard payments",
       "methods": {
         "wallet": "Pay with wallet",
         "card": "Visa or Mastercard",
@@ -55,32 +55,31 @@
         "tamara": "tamara",
         "bankTransfer": "Bank transfer"
       },
-      "card": {
-        "title": "Card details",
-        "secure": "Secure payments",
-        "number": "Card number",
-        "expiry": "Expiry date",
-        "cvv": "CVV",
-        "pay": "Pay",
-        "invalidNumber": "Card number is invalid",
-        "invalidExpiry": "Use MM/YY for the expiry date",
-        "invalidCvv": "Security code is invalid"
-      },
-      "success": "Payment successful",
-      "successHint": "Thank you, we received your payment and confirmed your order. You can track it from this page.",
-      "failed": "Payment failed",
-      "failedHint": "Some details look incorrect. Please try the payment again",
       "retry": "Try again",
       "wallet": {
         "title": "Pay with wallet",
         "balance": "Your current balance",
         "pay": "Pay",
         "insufficient": "Your wallet balance is not enough for this payment"
+      },
+      "loading": "Loading payment methods…",
+      "noOrder": "There is no order to pay. Pick the order from your orders.",
+      "noItems": "No parts in this order are ready to pay.",
+      "goToOrders": "Go to orders",
+      "fee": "{amount} SAR fee incl. VAT",
+      "confirm": {
+        "itemsTotal": "Parts price",
+        "fees": "Payment fee incl. VAT",
+        "total": "Amount due",
+        "redirectNote": "We will take you to the secure payment page to finish; we never ask for your card details here.",
+        "bankNote": "You will get the bank account and the payment code to transfer the amount and upload the receipt.",
+        "continue": "Continue to payment",
+        "retry": "Try again"
       }
     },
     "bankTransfer": {
       "title": "Pay by bank transfer",
-      "subtitle": "After transferring, enter the reference number and upload the receipt",
+      "subtitle": "Transfer the amount to the account below with the payment code in the transfer note, then upload the transfer receipt.",
       "amount": "Amount to transfer",
       "remainingNotice": "We received only {paid} SAR. Transfer the remaining amount and upload the new receipt",
       "accountDetails": "Bank account details",
@@ -99,15 +98,15 @@
         "The payment is confirmed only after the transfer is reviewed and verified."
       ],
       "confirmTitle": "Confirm bank transfer",
-      "reference": "Transfer reference",
-      "referencePlaceholder": "Enter the transfer reference",
-      "date": "Transfer date",
       "receipt": "Transfer receipt",
       "receiptUpload": "Upload transfer receipt",
       "submit": "Confirm transfer and send receipt",
       "required": "This field is required",
-      "datePlaceholder": "Date",
-      "sent": "Sent successfully"
+      "sent": "Sent successfully",
+      "paymentReference": "Payment code",
+      "payBefore": "Upload the receipt before",
+      "noPayment": "Choose bank transfer on the payment page first.",
+      "viewPayment": "Follow the payment status"
     },
     "address": {
       "city": "City",
@@ -124,6 +123,43 @@
       "missing": "Add your delivery address before you continue",
       "save": "Save address",
       "editInProfile": "Change it in my account"
+    },
+    "paymentResult": {
+      "title": "Payment status",
+      "checking": "Checking the payment status…",
+      "notFound": "We could not find this payment.",
+      "descriptions": {
+        "pending": "The payment is not complete yet. Finish it before the time runs out; the result shows here by itself.",
+        "paid": "We received the amount and the payment is confirmed. You can follow your order from your orders.",
+        "failed": "The payment did not go through. You can choose another method while the parts are still available.",
+        "expired": "The payment time ran out. You can choose another method while the parts are still available.",
+        "awaiting_receipt": "Transfer the amount to the AutoX account with the payment code in the transfer note, then upload the receipt before the deadline.",
+        "under_review": "We received your transfer receipt and it is under review. We will notify you of the result.",
+        "short": "Only part of the amount arrived. Transfer the rest and upload the receipt for it before the deadline.",
+        "cancelled": "The payment was cancelled; any amount received goes back to your wallet."
+      },
+      "fields": {
+        "paymentReference": "Payment code",
+        "orderReference": "Order number",
+        "method": "Payment method",
+        "total": "Amount",
+        "received": "Received",
+        "remaining": "Remaining",
+        "refunded": "Back to your wallet",
+        "payBefore": "Pay before",
+        "holdExpiresAt": "Time runs out",
+        "shortfallDeadline": "Transfer the rest before",
+        "paidAt": "Paid on"
+      },
+      "receiptRejected": "The previous receipt was not accepted: {reason}",
+      "actions": {
+        "completePayment": "Complete the payment",
+        "chooseAnother": "Choose another method",
+        "uploadReceipt": "Upload the transfer receipt",
+        "uploadRemaining": "Upload the receipt for the rest",
+        "viewOrders": "Go to orders",
+        "continueShopping": "Continue shopping"
+      }
     }
   }
 }

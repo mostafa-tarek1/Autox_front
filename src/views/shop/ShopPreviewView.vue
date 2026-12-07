@@ -2,7 +2,7 @@
 /**
  * Development-only gallery that renders one checkout/orders component in its open state, so it can
  * be screenshotted and compared with its Figma frame. Registered only when `import.meta.env.DEV`.
- * Usage: /__preview/shop?c=popover|added|sent|purchase|bankSent|card|wallet|policy|methods|line
+ * Usage: /__preview/shop?c=popover|added|sent|purchase|bankSent|wallet|policy|methods|line
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -12,7 +12,6 @@ import tabbyLogo from '@/assets/images/shop/tabby.webp'
 import visaLogo from '@/assets/images/shop/visa.webp'
 import ReturnPolicyDialog from '@/components/orders/ReturnPolicyDialog.vue'
 import AddedToCartToast from '@/components/shop/AddedToCartToast.vue'
-import CardPaymentDialog from '@/components/shop/CardPaymentDialog.vue'
 import CartItemCard from '@/components/shop/CartItemCard.vue'
 import CartPopover from '@/components/shop/CartPopover.vue'
 import PaymentMethodOption from '@/components/shop/PaymentMethodOption.vue'
@@ -50,7 +49,6 @@ if (component.value === 'added') {
       :message="t(resultMessages[component]!)"
       :action-label="t('shop.cart.trackOrder')"
     />
-    <CardPaymentDialog v-else-if="component === 'card'" v-model:open="open" />
     <WalletPayDialog
       v-else-if="component === 'wallet'"
       v-model:open="open"

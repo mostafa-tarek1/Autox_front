@@ -13,8 +13,8 @@ declare module 'vue-router' {
     /** Auth pages: space between the card and the parts image on desktop, from the Figma frame. */
     authBannerGap?: number
     /**
-     * Who has to be signed in to open the page: the catalog (search and offers) is for signed-in
-     * traders only. The auth guard enforces it once sign-in is wired to the API.
+     * Who has to be signed in to open the page: every trader page (catalog, cart, orders, quotes,
+     * account, billing). Enforced in the browser by src/nuxt/plugins/api.ts (src/router/authGuard.ts).
      */
     signedIn?: 'trader'
     /** Supplier dashboard: sidebar link highlighted for this route. */

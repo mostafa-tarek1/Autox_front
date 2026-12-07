@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onClickOutside } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { ref, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
@@ -10,6 +10,7 @@ import CartIcon from '@/assets/icons/shopping-cart-01--stroke-rounded.svg'
 import CartPopover from '@/components/shop/CartPopover.vue'
 import AppLogo from '@/components/ui/AppLogo.vue'
 import { navItems } from '@/composables/useNavItems'
+import { readStoredToken, useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 
 import LanguageSwitcher from './LanguageSwitcher.vue'
@@ -28,6 +29,7 @@ const isNotificationsOpen = ref(false)
 const notificationsRoot = useTemplateRef<HTMLElement>('notificationsRoot')
 const { itemsCount } = storeToRefs(useCartStore())
 
+
 onClickOutside(cartRoot, () => (isCartOpen.value = false))
 onClickOutside(notificationsRoot, () => (isNotificationsOpen.value = false))
 watch(
@@ -39,12 +41,29 @@ watch(
   },
 )
 
-/** Mock session data for the UI phase. */
-const user = { name: 'فهد العتيبي' }
+const auth = useAuthStore()
+/** The trader's name from `GET traders/me`, loaded once mounted (the pages are pre-rendered). */
+const user = computed(() => ({ name: auth.account?.name ?? '' }))
 const notifications = mockNotifications
 
-function logout(): void {
-  router.push({ name: 'login' })
+const cart = useCartStore()
+
+/** The trader's name and cart badge, read once mounted (the pages are pre-rendered signed out). */
+onMounted(() => {
+  if (!readStoredToken()) {
+    return
+  }
+  if (!auth.account) {
+    auth.loadAccount().catch(() => {
+      // A 401/403 is handled by the API plugin; the name simply stays empty otherwise.
+    })
+  }
+  void cart.refresh()
+})
+
+async function logout(): Promise<void> {
+  await auth.signOut()
+  await router.push({ name: 'login' })
 }
 </script>
 

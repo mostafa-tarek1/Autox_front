@@ -87,5 +87,9 @@
     "title": "Enter the OTP code",
     "subtitle": "Enter the OTP code sent to your mobile number",
     "confirm": "Confirm"
+  },
+  "errors": {
+    "network": "Could not reach the server. Check your connection and try again.",
+    "generic": "Something went wrong. Please try again."
   }
 }

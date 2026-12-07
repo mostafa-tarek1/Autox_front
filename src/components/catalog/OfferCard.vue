@@ -25,7 +25,10 @@ const localized = useLocalizedText()
   >
     <div class="flex flex-col items-start gap-2">
       <div class="flex flex-wrap items-center gap-2">
-        <span class="grid size-6 shrink-0 place-items-center rounded bg-white">
+        <span
+          v-if="product.brandLogo"
+          class="grid size-6 shrink-0 place-items-center rounded bg-white"
+        >
           <img
             :src="product.brandLogo"
             alt=""
@@ -47,6 +50,7 @@ const localized = useLocalizedText()
       <PartTags
         :type="product.type"
         :country-id="product.countryId"
+          :country-name="product.countryName"
         icon="solid"
         chip-class="px-3!"
       />

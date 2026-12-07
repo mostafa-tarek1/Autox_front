@@ -7,22 +7,38 @@ import AuthCard from '@/components/auth/AuthCard.vue'
 import AuthHeading from '@/components/auth/AuthHeading.vue'
 import OtpInput from '@/components/auth/OtpInput.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { accountStatus, verifyOtp, type AuthFlow } from '@/mocks/auth'
+import { verifyOtp, type AuthFlow } from '@/mocks/auth'
+import { accountStatusRoute, safeRedirect } from '@/router/authGuard'
+import { verifyCode, type SignedInTrader } from '@/services/api/auth'
+import { ApiError } from '@/services/api/client'
+import { useAuthStore } from '@/stores/auth'
 
 const OTP_LENGTH = 4
 
 const { t } = useI18n()
 const router = useRouter()
+const auth = useAuthStore()
 
-/** Phone and flow come through history state, so the number never lands in the URL. */
-const state = (history.state ?? {}) as { phone?: string; flow?: AuthFlow }
+/**
+ * Sign-in gets here with the `otp_token` of `POST auth/sign-in` and the page to return to; the
+ * registration (still on mock data) with the phone. Both come through history state, so neither
+ * lands in the URL.
+ */
+const state = (history.state ?? {}) as {
+  otpToken?: string
+  redirect?: string | null
+  phone?: string
+  flow?: AuthFlow
+}
 
 /** Dev-only `?previewPhone=` lets the screen be opened directly for design comparison. */
 const previewPhone = import.meta.env.DEV
   ? (new URLSearchParams(location.search).get('previewPhone') ?? undefined)
   : undefined
+const otpToken = state.otpToken
 const phone = state.phone ?? previewPhone
 const flow = state.flow
+const redirect = safeRedirect(state.redirect)
 
 const code = ref('')
 const error = ref('')
@@ -31,42 +47,63 @@ const isSubmitting = ref(false)
 const isComplete = computed(() => code.value.length === OTP_LENGTH)
 
 onMounted(() => {
-  if (!phone) {
+  if (!otpToken && !phone) {
     router.replace({ name: 'login' })
   }
 })
 
 async function submit(): Promise<void> {
-  if (!isComplete.value || isSubmitting.value || !phone) {
+  if (!isComplete.value || isSubmitting.value) {
     return
   }
   isSubmitting.value = true
   error.value = ''
   try {
-    const { valid } = await verifyOtp(phone, code.value)
-    if (!valid) {
-      error.value = t('auth.errors.otp')
-      return
+    if (otpToken) {
+      await verifySignIn(otpToken)
+    } else if (phone) {
+      await verifyRegistration(phone)
     }
-    await router.replace(nextRoute(phone))
   } finally {
     isSubmitting.value = false
   }
 }
 
 /**
- * After the code: new accounts wait for approval; rejected or suspended ones get their screen. The
- * rejected screen gets the phone, to know whether the admin let this trader resubmit.
+ * `POST auth/verify` → a JWT and the account. An approved trader goes back to the page that asked
+ * for sign-in (or home); the others get their account screen.
  */
-function nextRoute(verifiedPhone: string): RouteLocationRaw {
-  if (flow === 'register') {
-    return { name: 'pending-approval' }
+async function verifySignIn(token: string): Promise<void> {
+  try {
+    const session = await verifyCode(token, code.value)
+    auth.startSession(session.token)
+    await router.replace(nextRoute(session.user))
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 403) {
+      await router.replace({ name: 'account-suspended' })
+      return
+    }
+    error.value =
+      cause instanceof ApiError && cause.status === 400
+        ? t('auth.errors.otp')
+        : cause instanceof ApiError && cause.status
+          ? cause.message
+          : t('errors.network')
   }
-  const status = accountStatus(verifiedPhone)
-  if (status === 'rejected') {
-    return { name: 'account-rejected', state: { phone: verifiedPhone } }
+}
+
+function nextRoute(user: SignedInTrader): RouteLocationRaw {
+  return accountStatusRoute(user.status) ?? redirect ?? { name: 'home' }
+}
+
+/** Registration is not wired yet: a new account waits for approval. */
+async function verifyRegistration(registeredPhone: string): Promise<void> {
+  const { valid } = await verifyOtp(registeredPhone, code.value)
+  if (!valid) {
+    error.value = t('auth.errors.otp')
+    return
   }
-  return status === 'suspended' ? { name: 'account-suspended' } : { name: 'home' }
+  await router.replace(flow === 'register' ? { name: 'pending-approval' } : { name: 'home' })
 }
 
 function onCodeChange(): void {

@@ -2,9 +2,8 @@
  * Mock data for the checkout UI phase. Replaced by API calls once the backend endpoints exist.
  */
 import hyundai from '@/assets/images/car-brands/hyundai.webp'
-import bankAlrajhi from '@/assets/images/shop/bank-alrajhi.webp'
-import type { BankAccount, CartItem, PaymentSummary } from '@/components/shop/types'
-import { bankNames, brandNames, cityNames, companyNamePlaceholder, partNames } from '@/mocks/names'
+import type { CartItem, PaymentSummary } from '@/components/shop/types'
+import { brandNames, cityNames, partNames } from '@/mocks/names'
 
 /**
  * What the backend holds behind each offer: the quantity its supplier entered. It stays in this
@@ -134,18 +133,5 @@ export const deliveryCities = [
 /** Order being paid from the orders list ("ادفع الآن"), values from Figma 622:9608. */
 export const paymentSummary: PaymentSummary = { count: 9, subtotal: 8900, vat: 100, total: 9000 }
 
-/** Order number shown above the bank transfer details (Figma 675:17401). */
-export const paymentOrderNumber = '#AX-10248'
-
-/** A short transfer ("اعادة الدفع"): the rest is paid by another transfer with a new receipt. */
-export const shortPayment = { paid: 8000, remaining: 1000 }
-
 /** Wallet balance shown in the "الدفع بالمحفظة" dialog (Figma 753:14027). */
 export const walletBalance = 200_000
-
-export const bankAccount: BankAccount = {
-  bankName: bankNames.alrajhi,
-  bankLogo: bankAlrajhi,
-  beneficiary: companyNamePlaceholder,
-  iban: 'SA00 0000 0000 0000 0000 0000',
-}

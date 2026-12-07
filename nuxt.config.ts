@@ -11,6 +11,15 @@ import { svgComponents } from './vite.shared.ts'
 const baseURL = process.env.NUXT_APP_BASE_URL ?? '/'
 
 /**
+ * Where the Laravel API lives, without `/web/v1`. The deployed site is served from the same host
+ * as the API (https://mtarek.azq1.com/partsx and /partsx-dashboard), so a path is enough and needs
+ * no CORS. The API only allows its own origin, so `nuxt dev` proxies this path to
+ * `API_PROXY_TARGET` (the test server by default).
+ */
+const apiBase = process.env.NUXT_PUBLIC_API_BASE ?? '/partsx-dashboard'
+const apiProxyTarget = process.env.API_PROXY_TARGET ?? 'https://mtarek.azq1.com/partsx-dashboard'
+
+/**
  * Pages Nitro pre-renders into their own folder (orders/index.html …) on `nuxt generate`. Links
  * found on these pages are crawled too; any other URL falls back to 200.html (client-rendered).
  */
@@ -92,6 +101,7 @@ export default defineNuxtConfig({
   modules: ['@pinia/nuxt'],
   css: ['~/styles/main.css'],
   telemetry: false,
+  runtimeConfig: { public: { apiBase } },
   /** Same port as before, so the LAN link (http://<ip>:5173) keeps working. */
   devServer: { port: 5173 },
   devtools: { enabled: false },
@@ -129,6 +139,9 @@ export default defineNuxtConfig({
    */
   routeRules: { '/verify': { ssr: false } },
   nitro: {
+    devProxy: apiBase.startsWith('/')
+      ? { [apiBase]: { target: apiProxyTarget, changeOrigin: true } }
+      : {},
     compressPublicAssets: { gzip: true, brotli: true },
     prerender: { crawlLinks: true, routes: prerenderRoutes },
   },

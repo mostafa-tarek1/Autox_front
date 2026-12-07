@@ -47,7 +47,7 @@ const chipClasses: Record<CartAvailability, string> = {
     <div class="flex min-w-0 flex-col items-start gap-2">
       <h3 class="text-body-md text-ink">{{ localized(item.title) }}</h3>
       <p dir="ltr" class="text-body-md text-primary">{{ item.partNumber }}</p>
-      <PartTags :type="item.type" :country-id="item.countryId" />
+      <PartTags :type="item.type" :country-id="item.countryId" :country-name="item.countryName" />
       <span
         class="inline-flex h-6 items-center rounded-full px-2 py-1 text-sm leading-4"
         :class="chipClasses[availability]"

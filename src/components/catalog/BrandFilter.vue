@@ -60,9 +60,12 @@ function isCountryActive(brandId: string, countryId: string): boolean {
   return selection.value?.brandId === brandId && selection.value.countryId === countryId
 }
 
-function countryName(countryId: string): string {
-  const country = findOriginCountry(countryId)
-  return country ? localized(country.name) : countryId
+function countryName(entry: CarBrand['countries'][number]): string {
+  if (entry.name) {
+    return localized(entry.name)
+  }
+  const country = findOriginCountry(entry.countryId)
+  return country ? localized(country.name) : entry.countryId
 }
 
 const option =
@@ -102,7 +105,10 @@ const option =
             @click="toggle(brand.id)"
           >
             <span class="flex items-center gap-2">
-              <span class="grid size-10 shrink-0 place-items-center rounded-[6.67px] bg-white p-1">
+              <span
+                v-if="brand.logo"
+                class="grid size-10 shrink-0 place-items-center rounded-[6.67px] bg-white p-1"
+              >
                 <img
                   :src="brand.logo"
                   :alt="localized(brand.name)"
@@ -118,7 +124,9 @@ const option =
               >
             </span>
             <span class="flex items-center gap-2">
-              <span class="text-body-sm text-primary">{{ brand.fromYear }}</span>
+              <span v-if="brand.fromYear" class="text-body-sm text-primary">{{
+                brand.fromYear
+              }}</span>
               <ArrowDownIcon
                 class="size-4 text-secondary transition-transform"
                 :class="expandedId === brand.id && 'rotate-180'"
@@ -162,7 +170,9 @@ const option =
                   >
                     {{ t(`catalog.partTypes.${entry.type}`) }}
                   </span>
-                  <span class="text-body-md text-primary">{{ entry.count }}</span>
+                  <span v-if="entry.count !== undefined" class="text-body-md text-primary">{{
+                    entry.count
+                  }}</span>
                 </button>
               </template>
               <template v-else>
@@ -187,9 +197,11 @@ const option =
                         : 'text-muted group-hover:text-primary'
                     "
                   >
-                    {{ countryName(entry.countryId) }}
+                    {{ countryName(entry) }}
                   </span>
-                  <span class="text-body-md text-primary">{{ entry.count }}</span>
+                  <span v-if="entry.count !== undefined" class="text-body-md text-primary">{{
+                    entry.count
+                  }}</span>
                 </button>
               </template>
             </div>

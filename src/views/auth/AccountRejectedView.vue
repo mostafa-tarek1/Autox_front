@@ -9,8 +9,7 @@ import AuthCard from '@/components/auth/AuthCard.vue'
 import AuthHeading from '@/components/auth/AuthHeading.vue'
 import SupportContacts from '@/components/auth/SupportContacts.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
-import { canResubmit, rejectionReason } from '@/mocks/auth'
+import { readStoredToken, useAuthStore } from '@/stores/auth'
 
 /**
  * Registration rejected by the admin (Figma 1292:12207): the admin's reason and the support
@@ -18,20 +17,26 @@ import { canResubmit, rejectionReason } from '@/mocks/auth'
  * admin opens it (the API's `can_resubmit`, spec 022) the screen offers one resubmission.
  */
 const { t } = useI18n()
-const localized = useLocalizedText()
 const router = useRouter()
+const auth = useAuthStore()
 
 const phone = ref<string | null>(null)
+const reason = ref('')
 const isResubmissionOpen = ref(false)
 
 /**
- * The phone comes in the history state, which the pre-rendered page does not have: it is read once
- * mounted, so a reload of this page still shows the resubmission when it is open.
+ * The signed-in trader's account (`GET traders/me`): the admin's reason and `can_resubmit`. Read
+ * once mounted, since the pre-rendered page has no session; without one it goes to sign-in.
  */
-onMounted(() => {
-  const historyPhone = router.options.history.state.phone
-  phone.value = typeof historyPhone === 'string' ? historyPhone : null
-  isResubmissionOpen.value = canResubmit(phone.value)
+onMounted(async () => {
+  if (!readStoredToken()) {
+    await router.replace({ name: 'login' })
+    return
+  }
+  const account = await auth.loadAccount()
+  phone.value = account.phone
+  reason.value = account.status_reason ?? ''
+  isResubmissionOpen.value = account.can_resubmit
 })
 </script>
 
@@ -51,7 +56,7 @@ onMounted(() => {
           <FileUnknownIcon class="size-4 shrink-0 text-error" aria-hidden="true" />
           {{ t('auth.rejected.reasonTitle') }}
         </p>
-        <p class="text-body-md whitespace-pre-line text-ink">{{ localized(rejectionReason) }}</p>
+        <p class="text-body-md whitespace-pre-line text-ink">{{ reason }}</p>
       </div>
       <div
         v-if="isResubmissionOpen"

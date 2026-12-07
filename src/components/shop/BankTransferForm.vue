@@ -1,56 +1,51 @@
 <script setup lang="ts">
-import PriceTag from '@/components/ui/PriceTag.vue'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import ArrowDownIcon from '@/assets/icons/arrow-down-01--stroke-standard.svg'
+import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
+import BankIcon from '@/assets/icons/bank--duotone-rounded.svg'
 import OrderNumberIcon from '@/assets/icons/border-full--stroke-rounded.svg'
+import CalendarIcon from '@/assets/icons/calendar-02--stroke-rounded.svg'
 import InfoIcon from '@/assets/icons/information-circle--duotone-rounded.svg'
 import FileDropzone from '@/components/form/FileDropzone.vue'
 import OrderMeta from '@/components/orders/OrderMeta.vue'
-import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
+import PriceTag from '@/components/ui/PriceTag.vue'
 
 import CopyableValue from './CopyableValue.vue'
-import type { BankAccount } from './types'
 
 /**
- * Bank transfer instructions + confirmation form (Figma 675:17401): the amount to transfer and the
- * order number on top, the bank account, then the transfer details.
+ * Bank transfer instructions + receipt upload (Figma 675:17401, spec 009 §5): the amount and the
+ * deadline on top, AutoX's bank account and the payment code the trader writes in the transfer
+ * note, then the receipt. The API takes the receipt file only: the transfer's own reference and
+ * date are read from it by the reviewer.
  */
-const props = defineProps<{ account: BankAccount; amount: number; orderNumber?: string }>()
-const emit = defineEmits<{
-  submitted: [payload: { reference: string; date: string; receipt: File }]
+const props = defineProps<{
+  bank: { bank_name: string; account_name: string; iban: string }
+  amount: number
+  paymentReference: string
+  orderNumber?: string
+  /** Already formatted for display. */
+  payBefore?: string
+  submitting?: boolean
+  /** The server's answer to the last upload (wrong type, too big, deadline passed…). */
+  error?: string
 }>()
+const emit = defineEmits<{ submit: [receipt: File] }>()
 const { t, tm, rt } = useI18n()
-const localized = useLocalizedText()
 
-const form = reactive({ reference: '', date: '', receipt: null as File | null })
-const isSubmitting = ref(false)
+const receipt = ref<File | null>(null)
 const showErrors = ref(false)
-/** Shown as a placeholder text field until focused, like the design's "التاريخ" select. */
-const isDateFocused = ref(false)
-const isValid = computed(() => Boolean(form.reference.trim() && form.date && form.receipt))
 const instructions = computed(() =>
   (tm('shop.bankTransfer.instructions') as unknown as string[]).map((line) => rt(line)),
 )
-/**
- * Latest selectable transfer date. Set once mounted: a pre-rendered page would otherwise keep the
- * build day as the limit (attributes are not patched on hydration).
- */
-const today = ref<string>()
-onMounted(() => (today.value = new Date().toISOString().slice(0, 10)))
 
-async function submit(): Promise<void> {
-  if (!isValid.value || !form.receipt) {
+function submit(): void {
+  if (!receipt.value) {
     showErrors.value = true
     return
   }
-  isSubmitting.value = true
-  await new Promise((resolve) => setTimeout(resolve, 600))
-  isSubmitting.value = false
-  emit('submitted', { reference: form.reference.trim(), date: form.date, receipt: form.receipt })
+  emit('submit', receipt.value)
 }
 </script>
 
@@ -71,34 +66,45 @@ async function submit(): Promise<void> {
           <span class="text-body-md text-secondary">{{ t('shop.bankTransfer.amount') }}</span>
           <PriceTag :amount="props.amount" size="lg" tone="primary" />
         </span>
-        <OrderMeta v-if="orderNumber" :icon="OrderNumberIcon" :label="t('orders.meta.orderNumber')">
-          <bdi dir="ltr">{{ orderNumber }}</bdi>
-        </OrderMeta>
+        <span class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <OrderMeta
+            v-if="orderNumber"
+            :icon="OrderNumberIcon"
+            :label="t('orders.meta.orderNumber')"
+          >
+            <bdi dir="ltr">{{ orderNumber }}</bdi>
+          </OrderMeta>
+          <OrderMeta
+            v-if="payBefore"
+            :icon="CalendarIcon"
+            :label="t('shop.bankTransfer.payBefore')"
+          >
+            {{ payBefore }}
+          </OrderMeta>
+        </span>
       </div>
 
       <h3 class="text-h4 text-ink">{{ t('shop.bankTransfer.accountDetails') }}</h3>
       <div class="flex flex-col gap-8 rounded-xl border border-line bg-white px-6 py-4">
         <dl class="flex flex-col divide-y divide-line">
           <div class="flex items-center gap-4 pb-4">
-            <span class="grid h-14 w-32 shrink-0 place-items-center rounded-xl bg-white p-2">
-              <img
-                :src="account.bankLogo"
-                :alt="localized(account.bankName)"
-                width="112"
-                height="40"
-                class="h-10 w-28 object-contain"
-              />
+            <span
+              class="grid size-14 shrink-0 place-items-center rounded-xl bg-surface p-2 text-primary"
+            >
+              <BankIcon class="size-8" aria-hidden="true" />
             </span>
             <div class="flex flex-col items-start gap-1">
               <dt class="text-body-md text-secondary">{{ t('shop.bankTransfer.bankName') }}</dt>
-              <dd class="text-h4 text-ink">{{ localized(account.bankName) }}</dd>
+              <dd class="text-h4 text-ink">{{ bank.bank_name }}</dd>
             </div>
           </div>
+          <CopyableValue :label="t('shop.bankTransfer.beneficiary')" :value="bank.account_name" />
+          <CopyableValue :label="t('shop.bankTransfer.iban')" :value="bank.iban" ltr />
           <CopyableValue
-            :label="t('shop.bankTransfer.beneficiary')"
-            :value="localized(account.beneficiary)"
+            :label="t('shop.bankTransfer.paymentReference')"
+            :value="paymentReference"
+            ltr
           />
-          <CopyableValue :label="t('shop.bankTransfer.iban')" :value="account.iban" ltr />
         </dl>
 
         <!-- pb 11px: the design clips the instructions text box 5px under its last line. -->
@@ -118,49 +124,26 @@ async function submit(): Promise<void> {
       </div>
 
       <h3 class="text-h4 text-ink">{{ t('shop.bankTransfer.confirmTitle') }}</h3>
-      <div class="flex flex-col gap-8 rounded-xl border border-line bg-white px-6 py-4">
-        <TextField
-          v-model="form.reference"
-          :label="t('shop.bankTransfer.reference')"
-          :placeholder="t('shop.bankTransfer.referencePlaceholder')"
-          dir="ltr"
-          :error="
-            showErrors && !form.reference.trim() ? t('shop.bankTransfer.required') : undefined
-          "
-        />
-        <label class="flex flex-col gap-2">
-          <span class="text-body-sm text-ink">{{ t('shop.bankTransfer.date') }}</span>
-          <span
-            class="relative flex h-12 items-center rounded-xl border bg-white px-4 focus-within:border-accent"
-            :class="showErrors && !form.date ? 'border-error' : 'border-line'"
-          >
-            <input
-              v-model="form.date"
-              :type="isDateFocused || form.date ? 'date' : 'text'"
-              :max="today"
-              :placeholder="t('shop.bankTransfer.datePlaceholder')"
-              :aria-invalid="showErrors && !form.date ? true : undefined"
-              class="min-w-0 flex-1 bg-transparent pe-6 text-label text-ink outline-none placeholder:text-secondary/50"
-              @focus="isDateFocused = true"
-              @blur="isDateFocused = false"
-            />
-            <ArrowDownIcon
-              v-if="!isDateFocused && !form.date"
-              class="pointer-events-none absolute end-4 size-4 text-secondary"
-              aria-hidden="true"
-            />
-          </span>
-        </label>
+      <div class="flex flex-col gap-4 rounded-xl border border-line bg-white px-6 py-4">
         <FileDropzone
-          v-model="form.receipt"
+          v-model="receipt"
           :label="t('shop.bankTransfer.receipt')"
           :title="t('shop.bankTransfer.receiptUpload')"
           :hint="t('form.allowedFiles')"
-          :error="showErrors && !form.receipt ? t('shop.bankTransfer.required') : undefined"
+          :error="showErrors && !receipt ? t('shop.bankTransfer.required') : undefined"
+          required
         />
+        <p
+          v-if="error"
+          class="flex items-center gap-2 rounded-xl bg-error/10 p-3 text-body-md text-ink"
+          role="alert"
+        >
+          <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+          {{ error }}
+        </p>
       </div>
 
-      <BaseButton type="submit" block :loading="isSubmitting">
+      <BaseButton type="submit" block :loading="submitting">
         {{ t('shop.bankTransfer.submit') }}
       </BaseButton>
     </form>

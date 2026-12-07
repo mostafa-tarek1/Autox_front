@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import SecurityCheckSolidIcon from '@/assets/icons/security-check--solid-rounded.svg'
 import SecurityCheckStrokeIcon from '@/assets/icons/security-check--stroke-rounded.svg'
 import BaseChip from '@/components/ui/BaseChip.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
+import { useLocalizedText, type LocalizedText } from '@/composables/useLocalizedText'
 import { findOriginCountry } from '@/mocks/catalog'
 import type { PartType } from '@/types/catalog'
 
@@ -18,18 +18,32 @@ const props = withDefaults(
   defineProps<{
     type: PartType
     countryId?: string | null
+    /** The country's name as the API sends it; takes precedence over `countryId`. */
+    countryName?: LocalizedText | null
     tone?: 'surface' | 'white'
     icon?: 'stroke' | 'solid'
     /** Tone of the type chip; a search result shows a non-original part in the neutral tone. */
     typeTone?: 'primary' | 'neutral'
     chipClass?: string
   }>(),
-  { countryId: null, tone: 'surface', icon: 'stroke', typeTone: 'primary', chipClass: '' },
+  {
+    countryId: null,
+    countryName: null,
+    tone: 'surface',
+    icon: 'stroke',
+    typeTone: 'primary',
+    chipClass: '',
+  },
 )
 const { t } = useI18n()
 const localized = useLocalizedText()
 
-const country = computed(() => findOriginCountry(props.countryId))
+const country = computed(() => {
+  if (props.countryName) {
+    return { name: props.countryName }
+  }
+  return findOriginCountry(props.countryId)
+})
 const typeIcon = computed(() =>
   props.icon === 'solid' ? SecurityCheckSolidIcon : SecurityCheckStrokeIcon,
 )

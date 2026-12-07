@@ -1,30 +1,28 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import type { CartItem, CartSupplierGroup, PaymentSummary } from '@/components/shop/types'
-import { placeDirectOrder } from '@/mocks/orders'
+import type { CartItem, CartSupplierGroup } from '@/components/shop/types'
 import {
-  initialCartItems,
-  mockLineInStock,
-  mockOfferAvailable,
-  reserveMockStock,
-  VAT_AMOUNT,
-} from '@/mocks/shop'
+  addCartItem,
+  emptyCart,
+  fetchCart,
+  purchaseInStock as apiPurchaseInStock,
+  removeCartItem,
+  requestAvailability as apiRequestAvailability,
+  toCartItem,
+  updateCartItem,
+  type ApiCart,
+} from '@/services/api/cart'
+import { fetchPart } from '@/services/api/catalog'
+import { ApiError } from '@/services/api/client'
+import { amount } from '@/services/api/types'
 import type { Product } from '@/types/catalog'
-
-function summarize(lines: CartItem[]): PaymentSummary {
-  const subtotal = lines.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
-  const vat = lines.length ? VAT_AMOUNT : 0
-  return {
-    count: lines.reduce((sum, item) => sum + item.quantity, 0),
-    subtotal,
-    vat,
-    total: subtotal + vat,
-  }
-}
 
 /** A line can no longer be ordered (422 `unavailable_items`): nothing was done. */
 type UnavailableItems = { status: 'unavailableItems'; itemIds: string[] }
+
+/** The call failed for another reason; `message` is the server's, in the UI language. */
+type Failed = { status: 'failed'; message: string }
 
 /**
  * Outcome of buying the in-stock lines (`POST cart/purchases`, spec 020):
@@ -39,35 +37,42 @@ export type PurchaseResult =
   | UnavailableItems
   | { status: 'stockChanged'; itemIds: string[] }
   | { status: 'noStockItems' }
+  | Failed
 
 /** Outcome of `POST cart/availability-requests`: the lines were sent, or one is unavailable. */
-export type AvailabilityRequestResult = { status: 'sent' } | UnavailableItems
+export type AvailabilityRequestResult = { status: 'sent'; orderId: string } | UnavailableItems | Failed
 
 /**
- * Cart state for the UI phase, following the API of spec 020. A line's `inStock` is the API's
- * answer for its current quantity (mocked by `mockLineInStock`), asked again whenever the quantity
- * changes. In-stock lines are bought straight away as an order that is then paid; the others are
- * sent to their suppliers as an availability request and paid later from the orders list. Each
- * of the two takes only its own lines out of the cart (C-253). A line whose offer was stopped or
- * deleted is `available: false`: it is out of the totals and blocks both until it is removed
- * (the API's `unavailable_items` blocker, spec 008).
+ * The trader's cart from the API (specs 008 and 020). Every cart call returns the whole cart,
+ * which replaces the local copy; changes run one after the other so a fast stepper cannot apply
+ * an older answer last. A quantity change shows at once and is corrected by the answer.
+ *
+ * In-stock lines are bought straight away as an order that is then paid; the others are sent to
+ * their suppliers as an availability request and paid later from the orders list. Each of the two
+ * takes only its own lines out of the cart (C-253). A line whose offer was stopped or deleted is
+ * `available: false`: it is out of the totals and blocks both until it is removed.
  */
 export const useCartStore = defineStore('cart', () => {
-  const items = ref<CartItem[]>(structuredClone(initialCartItems))
+  const cart = ref<ApiCart | null>(null)
+  const items = ref<CartItem[]>([])
+  /** Message of the last failed change (offer no longer available, quantity limit…). */
+  const error = ref('')
 
-  /** Lines that can still be ordered: only they count in the totals and the stock state. */
   const availableItems = computed(() => items.value.filter((item) => item.available))
   const unavailableItems = computed(() => items.value.filter((item) => !item.available))
   /** The API's `unavailable_items` blocker: neither cart action runs until those lines go. */
-  const isBlocked = computed(() => unavailableItems.value.length > 0)
+  const isBlocked = computed(
+    () => cart.value?.blockers.some((blocker) => blocker.code === 'unavailable_items') ?? false,
+  )
 
-  const summary = computed(() => summarize(availableItems.value))
-  const itemsCount = computed(() => summary.value.count)
-  const subtotal = computed(() => summary.value.subtotal)
-  const vat = computed(() => summary.value.vat)
-  const total = computed(() => summary.value.total)
+  const itemsCount = computed(() =>
+    availableItems.value.reduce((sum, item) => sum + item.quantity, 0),
+  )
+  const subtotal = computed(() => amount(cart.value?.totals.before_vat))
+  const vat = computed(() => amount(cart.value?.totals.vat))
+  const total = computed(() => amount(cart.value?.totals.total))
 
-  const inStockItems = computed(() => items.value.filter((item) => item.inStock))
+  const inStockItems = computed(() => items.value.filter((item) => item.available && item.inStock))
 
   /**
    * Lines grouped by the number they showed in search («الشركة رقم N», C-30), lowest first. The
@@ -93,131 +98,141 @@ export const useCartStore = defineStore('cart', () => {
    * "اتمام الشراء"; nothing in stock → "طلب تأكيد التوفر"; a mix → "دفع المنتجات المتوفرة حاليا",
    * the rest stays in the cart.
    */
-  const stock = computed<'all' | 'none' | 'some'>(() => {
-    const inStock = inStockItems.value.length
-    if (inStock === availableItems.value.length) {
-      return 'all'
-    }
-    return inStock === 0 ? 'none' : 'some'
-  })
+  const stock = computed<'all' | 'none' | 'some'>(() => cart.value?.stock ?? 'none')
 
   function lineTotal(item: CartItem): number {
     return item.unitPrice * item.quantity
   }
 
-  function add(product: Product, quantity = 1): void {
-    const existing = items.value.find((item) => item.id === product.id)
-    if (existing) {
-      setQuantity(existing.id, existing.quantity + quantity)
-      return
+  function apply(next: ApiCart): void {
+    cart.value = next
+    items.value = next.items.map(toCartItem)
+  }
+
+  let queue: Promise<unknown> = Promise.resolve()
+
+  /** Runs cart changes in order; a failure keeps its message and reloads the cart. */
+  function enqueue(change: () => Promise<ApiCart>): Promise<boolean> {
+    const run = queue.then(async () => {
+      try {
+        apply(await change())
+        error.value = ''
+        return true
+      } catch (cause) {
+        error.value = messageOf(cause)
+        await reload()
+        return false
+      }
+    })
+    queue = run
+    return run
+  }
+
+  async function reload(): Promise<void> {
+    try {
+      apply(await fetchCart())
+    } catch {
+      // Signed out or offline: the cart keeps what it showed.
     }
-    items.value.push({
-      id: product.id,
-      title: product.title,
-      partNumber: product.partNumber,
-      supplierPosition: product.supplierPosition,
-      supplierId: product.supplierId,
-      brandName: '',
-      brandLogo: product.brandLogo,
-      type: product.type,
-      countryId: product.countryId,
-      unitPrice: product.price,
-      quantity,
-      available: mockOfferAvailable(product.id),
-      inStock: mockLineInStock(product.id, quantity),
+  }
+
+  /** `GET cart`: each line's availability and stock as the server sees them now. */
+  function refresh(): Promise<void> {
+    const run = queue.then(reload)
+    queue = run
+    return run
+  }
+
+  /** The cart line holding this offer, if any. */
+  function lineForOffer(offerId: number | undefined): CartItem | undefined {
+    return offerId === undefined ? undefined : items.value.find((item) => item.offerId === offerId)
+  }
+
+  /**
+   * Adds an offer (`POST cart/items`; the same offer again adds to its line). A part-level card
+   * (an alternative) adds its cheapest offer, «المورد 1» on the part's page.
+   */
+  function add(product: Product, quantity = 1): Promise<boolean> {
+    return enqueue(async () => {
+      const offerId = product.offerId ?? (await cheapestOffer(product.partId))
+      return addCartItem(offerId, quantity)
     })
   }
 
-  function setQuantity(id: string, quantity: number): void {
-    const item = items.value.find((entry) => entry.id === id)
-    if (!item) {
-      return
-    }
+  function setQuantity(id: string, quantity: number): Promise<boolean> {
     if (quantity <= 0) {
-      remove(id)
-      return
+      return remove(id)
     }
-    item.quantity = quantity
-    item.inStock = mockLineInStock(id, quantity)
+    const item = items.value.find((entry) => entry.id === id)
+    if (item) {
+      item.quantity = quantity
+    }
+    return enqueue(() => updateCartItem(Number(id), quantity))
   }
 
-  function remove(id: string): void {
+  function remove(id: string): Promise<boolean> {
     items.value = items.value.filter((item) => item.id !== id)
+    return enqueue(() => removeCartItem(Number(id)))
   }
 
-  /** Mock of `GET cart`: each line's availability and stock as the server sees them now. */
-  function refresh(): void {
-    for (const item of items.value) {
-      item.available = mockOfferAvailable(item.id)
-      item.inStock = mockLineInStock(item.id, item.quantity)
-    }
+  function clear(): Promise<boolean> {
+    return enqueue(emptyCart)
   }
 
   /**
-   * The first check of both cart actions: the lines that can no longer be ordered (422
-   * `unavailable_items`), marked as such. The stock is left alone, so a covered line that changed
-   * still ends in `stock_changed`.
+   * `POST cart/purchases`: the in-stock lines become one order, paid next
+   * (`checkout-payment?order=<reference>`). On `stock_changed` nothing is bought and the cart is
+   * read again, so it shows which lines now need confirmation.
    */
-  function findUnavailable(): UnavailableItems | null {
-    for (const item of items.value) {
-      if (!mockOfferAvailable(item.id)) {
-        item.available = false
-        item.inStock = false
+  async function purchaseInStock(): Promise<PurchaseResult> {
+    await queue
+    try {
+      const order = await apiPurchaseInStock()
+      await refresh()
+      return { status: 'created', orderId: order.reference }
+    } catch (cause) {
+      await refresh()
+      if (cause instanceof ApiError) {
+        const itemIds = (cause.field<number[]>('item_ids') ?? []).map(String)
+        switch (cause.code) {
+          case 'unavailable_items':
+            return { status: 'unavailableItems', itemIds }
+          case 'stock_changed':
+            return { status: 'stockChanged', itemIds }
+          case 'no_stock_items':
+          case 'empty':
+            return { status: 'noStockItems' }
+        }
       }
+      return { status: 'failed', message: messageOf(cause) }
     }
-    const ids = unavailableItems.value.map((item) => item.id)
-    return ids.length ? { status: 'unavailableItems', itemIds: ids } : null
   }
 
   /**
-   * Mock of `POST cart/purchases`. The in-stock lines are checked again first; if one is no longer
-   * covered nothing happens and the cart shows its new state. Otherwise their quantities are
-   * reserved, one order is created with the payment deadline counted from now, and only those
-   * lines leave the cart. The trader then pays that order (`checkout-payment?order=`).
+   * `POST cart/availability-requests`: only the lines that need confirmation are sent to their
+   * suppliers and leave the cart; in-stock lines stay for a direct purchase.
    */
-  function purchaseInStock(): PurchaseResult {
-    const unavailable = findUnavailable()
-    if (unavailable) {
-      return unavailable
-    }
-    const lines = items.value.filter((item) => item.inStock)
-    if (!lines.length) {
-      return { status: 'noStockItems' }
-    }
-    const changed = lines.filter((line) => !mockLineInStock(line.id, line.quantity))
-    if (changed.length) {
-      for (const line of changed) {
-        line.inStock = false
+  async function requestAvailability(): Promise<AvailabilityRequestResult> {
+    await queue
+    try {
+      const order = await apiRequestAvailability()
+      await refresh()
+      return { status: 'sent', orderId: order.reference }
+    } catch (cause) {
+      await refresh()
+      if (cause instanceof ApiError && cause.code === 'unavailable_items') {
+        return {
+          status: 'unavailableItems',
+          itemIds: (cause.field<number[]>('item_ids') ?? []).map(String),
+        }
       }
-      return { status: 'stockChanged', itemIds: changed.map((line) => line.id) }
+      return { status: 'failed', message: messageOf(cause) }
     }
-    for (const line of lines) {
-      reserveMockStock(line.id, line.quantity)
-    }
-    const orderId = placeDirectOrder(lines, summarize(lines))
-    items.value = items.value.filter((item) => !lines.includes(item))
-    return { status: 'created', orderId }
-  }
-
-  /**
-   * Mock of `POST cart/availability-requests`: only the lines that need confirmation are sent to
-   * their suppliers and leave the cart; in-stock lines stay for a direct purchase.
-   */
-  function requestAvailability(): AvailabilityRequestResult {
-    const unavailable = findUnavailable()
-    if (unavailable) {
-      return unavailable
-    }
-    items.value = items.value.filter((item) => item.inStock)
-    return { status: 'sent' }
-  }
-
-  function clear(): void {
-    items.value = []
   }
 
   return {
     items,
+    error,
     itemsCount,
     subtotal,
     vat,
@@ -228,6 +243,7 @@ export const useCartStore = defineStore('cart', () => {
     groups,
     stock,
     lineTotal,
+    lineForOffer,
     add,
     setQuantity,
     remove,
@@ -237,3 +253,19 @@ export const useCartStore = defineStore('cart', () => {
     clear,
   }
 })
+
+async function cheapestOffer(partId: number | undefined): Promise<number> {
+  if (partId === undefined) {
+    throw new ApiError(422, '')
+  }
+  const detail = await fetchPart(partId)
+  const offer = detail.offers[0]
+  if (!offer) {
+    throw new ApiError(404, '')
+  }
+  return offer.id
+}
+
+function messageOf(cause: unknown): string {
+  return cause instanceof ApiError ? cause.message : ''
+}

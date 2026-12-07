@@ -9,7 +9,10 @@ import type { PartType } from '@/types/catalog'
 export type CartAvailability = 'inStock' | 'needsConfirmation' | 'unavailable'
 
 export interface CartItem {
+  /** The cart line id (the API's `items[].id`), as a string. */
   id: string
+  /** The offer the line holds (`offer_id`): the search cards find their quantity by it. */
+  offerId?: number
   title: LocalizedText
   partNumber: string
   /**
@@ -26,6 +29,8 @@ export interface CartItem {
   brandLogo: string
   type: PartType
   countryId: string
+  /** The country's name as the API sends it. */
+  countryName?: LocalizedText | null
   unitPrice: number
   quantity: number
   /**
@@ -50,15 +55,6 @@ export interface CartSupplierGroup {
   position: number
   total: number
   items: CartItem[]
-}
-
-export type PaymentMethod = 'wallet' | 'card' | 'mada' | 'tabby' | 'tamara' | 'bankTransfer'
-
-export interface BankAccount {
-  bankName: LocalizedText
-  bankLogo: string
-  beneficiary: LocalizedText
-  iban: string
 }
 
 /** Totals of the order being paid on the payment screens. */

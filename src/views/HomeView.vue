@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CartRemoveIcon from '@/assets/icons/shopping-cart-remove-02--stroke-rounded.svg'
@@ -11,65 +11,164 @@ import SortMenu from '@/components/catalog/SortMenu.vue'
 import HomeHero from '@/components/home/HomeHero.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { useAddedToCartToast } from '@/components/shop/useAddedToCartToast'
-import { useLocalizedText } from '@/composables/useLocalizedText'
-import { carBrands, recentSearches, searchResults, unavailableSuggestions } from '@/mocks/catalog'
+import { useRecentSearches } from '@/composables/useRecentSearches'
+import {
+  fetchCatalogFilters,
+  filterQuery,
+  filtersToBrands,
+  loadResultCards,
+  partToProduct,
+  searchParts,
+} from '@/services/api/catalog'
+import { ApiError } from '@/services/api/client'
+import { readStoredToken } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
-import type { CatalogFilter, Product, SortOption } from '@/types/catalog'
+import type { CarBrand, CatalogFilter, Product, SortOption } from '@/types/catalog'
 
-const { t } = useI18n()
-const localized = useLocalizedText()
+/**
+ * Catalog search (spec 006): the search returns parts, and each part's offers («المورد N»,
+ * cheapest first) become the result cards. Without a search term the page browses the catalog,
+ * narrowed by the sidebar's brand, type and country. Loaded in the browser only (the page is
+ * pre-rendered without a session), and again when the language changes: the API sends names in
+ * one language.
+ */
+const { t, locale } = useI18n()
 const suggestionsTitleId = useId()
 
-const recent = ref([...recentSearches])
+const { recent, remember, forget } = useRecentSearches()
+/** The API has no sort parameter yet: results come cheapest first. */
 const sort = ref<SortOption>('priceAsc')
 const page = ref(1)
+const term = ref('')
 /** Brand, type and country filter, sent as `car_brand_id`, `part_type`, `origin_country_id`. */
 const brandSelection = ref<CatalogFilter | null>(null)
+const brands = ref<CarBrand[]>([])
+const results = ref<Product[]>([])
+const suggestions = ref<Product[]>([])
+const totalResults = ref(0)
+const lastPage = ref(1)
+const isLoading = ref(false)
+const loadError = ref('')
 const cart = useCartStore()
 const toast = useAddedToCartToast()
 
+/** A search with no part shows "المنتج غير متوفر حاليا" and the API's suggestions instead. */
+const isUnavailable = computed(
+  () => Boolean(term.value) && !isLoading.value && !loadError.value && !results.value.length,
+)
+
+/**
+ * The cart line a card adds to: its offer's line, or for a part-level card (an alternative, a
+ * suggestion: the cart adds the part's cheapest offer) a line of the same part.
+ */
+function lineFor(product: Product | undefined) {
+  if (!product) {
+    return undefined
+  }
+  return product.offerId !== undefined
+    ? cart.lineForOffer(product.offerId)
+    : cart.items.find((item) => item.partNumber === product.partNumber)
+}
+
+function quantityOf(product: Product | undefined): number {
+  return lineFor(product)?.quantity ?? 0
+}
+
 function quantityById(id: string): number {
-  return cart.items.find((item) => item.id === id)?.quantity ?? 0
+  const alternatives = results.value.flatMap((product) => product.alternatives ?? [])
+  return quantityOf(alternatives.find((product) => product.id === id))
 }
 
-function quantityOf(product: Product): number {
-  return quantityById(product.id)
-}
-
-function updateQuantity(product: Product, next: number): void {
-  const current = quantityOf(product)
-  if (next > current) {
-    cart.add(product, next - current)
+async function updateQuantity(product: Product, next: number): Promise<void> {
+  const line = lineFor(product)
+  if (line) {
+    await cart.setQuantity(line.id, next)
+    return
+  }
+  if (next > 0 && (await cart.add(product, next))) {
     toast.show()
-  } else {
-    cart.setQuantity(product.id, next)
   }
 }
 
-const totalResults = 300
+let request = 0
 
-/**
- * A search with no matching part shows the "المنتج غير متوفر حاليا" notice and other suggestions
- * (Figma "غير متوفر" 1167:10667) instead of the brand filter and results. Mock rule for the UI
- * phase: the term must match a mocked part number or name.
- */
-const isUnavailable = ref(false)
-
-function search(term: string): void {
-  const needle = term.toLowerCase()
-  isUnavailable.value = !searchResults.some(
-    (product) =>
-      product.partNumber.toLowerCase().includes(needle) ||
-      localized(product.title).toLowerCase().includes(needle),
-  )
+async function load(): Promise<void> {
+  const current = ++request
+  isLoading.value = true
+  loadError.value = ''
+  try {
+    const found = await searchParts({
+      search: term.value || undefined,
+      page: page.value,
+      ...filterQuery(brandSelection.value),
+    })
+    const cards = await loadResultCards(found.parts)
+    if (current !== request) {
+      return
+    }
+    results.value = cards
+    suggestions.value = found.suggestions.map(partToProduct)
+    totalResults.value = found.meta.total
+    lastPage.value = found.meta.last_page
+  } catch (cause) {
+    if (current === request) {
+      results.value = []
+      loadError.value = cause instanceof ApiError && cause.status ? cause.message : t('errors.network')
+    }
+  } finally {
+    if (current === request) {
+      isLoading.value = false
+    }
+  }
 }
+
+async function loadFilters(): Promise<void> {
+  try {
+    brands.value = filtersToBrands(await fetchCatalogFilters())
+  } catch {
+    brands.value = []
+  }
+}
+
+function search(value: string): void {
+  remember(value)
+  term.value = value
+  if (page.value === 1) {
+    void load()
+  } else {
+    page.value = 1
+  }
+}
+
+onMounted(() => {
+  if (!readStoredToken()) {
+    return
+  }
+  void loadFilters()
+  void load()
+  void cart.refresh()
+})
+
+watch(page, () => void load())
+watch(brandSelection, () => {
+  if (page.value === 1) {
+    void load()
+  } else {
+    page.value = 1
+  }
+})
+watch(locale, () => {
+  void loadFilters()
+  void load()
+  void cart.refresh()
+})
 </script>
 
 <template>
   <HomeHero />
 
   <div class="page-container relative z-10 -mt-16 sm:-mt-[108px]">
-    <SearchPanel :recent="recent" @search="search" @remove-recent="recent.splice($event, 1)" />
+    <SearchPanel :recent="recent" @search="search" @remove-recent="forget" />
   </div>
 
   <div v-if="isUnavailable" class="page-container mt-10 flex flex-col gap-10 lg:mb-[42px]">
@@ -83,12 +182,16 @@ function search(term: string): void {
       {{ t('unavailable.message') }}
     </p>
 
-    <section class="flex flex-col gap-6" :aria-labelledby="suggestionsTitleId">
+    <section
+      v-if="suggestions.length"
+      class="flex flex-col gap-6"
+      :aria-labelledby="suggestionsTitleId"
+    >
       <h2 :id="suggestionsTitleId" class="text-h3 text-ink">
         {{ t('unavailable.suggestions') }}
       </h2>
       <ul class="flex flex-col gap-4">
-        <li v-for="product in unavailableSuggestions" :key="product.id">
+        <li v-for="product in suggestions" :key="product.id">
           <ProductCard
             :product="product"
             :quantity="quantityOf(product)"
@@ -102,13 +205,14 @@ function search(term: string): void {
   <div v-else class="page-container mt-[52px] flex flex-col gap-6 lg:flex-row lg:items-start">
     <BrandFilter
       v-model="brandSelection"
-      :brands="carBrands"
+      :brands="brands"
       class="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:w-[292px] lg:shrink-0"
     />
 
     <section
       class="flex min-w-0 flex-1 flex-col items-center gap-5"
       aria-labelledby="results-title"
+      :aria-busy="isLoading"
     >
       <header class="flex w-full items-center justify-between gap-4">
         <div class="flex flex-col gap-2">
@@ -120,8 +224,19 @@ function search(term: string): void {
         <SortMenu v-model="sort" />
       </header>
 
-      <ul class="flex w-full flex-col gap-4">
-        <li v-for="product in searchResults" :key="product.id">
+      <p
+        v-if="loadError || cart.error"
+        class="w-full rounded-xl bg-error/10 p-3 text-body-md text-ink"
+        role="alert"
+      >
+        {{ loadError || cart.error }}
+      </p>
+      <p v-if="isLoading && !results.length" class="py-12 text-body-md text-secondary" role="status">
+        {{ t('catalog.loading') }}
+      </p>
+
+      <ul class="flex w-full flex-col gap-4" :class="isLoading && 'opacity-60'">
+        <li v-for="product in results" :key="product.id">
           <ProductCard
             :product="product"
             :quantity="quantityOf(product)"
@@ -132,7 +247,7 @@ function search(term: string): void {
         </li>
       </ul>
 
-      <BasePagination v-model="page" :total="20" />
+      <BasePagination v-if="lastPage > 1" v-model="page" :total="lastPage" />
     </section>
   </div>
 </template>

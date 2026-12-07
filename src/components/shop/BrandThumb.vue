@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** Square brand logo tile shown at the start of cart lines. */
+/**
+ * Square brand logo tile shown at the start of cart lines. The API sends brand names without
+ * logos: the tile then shows the name alone.
+ */
 withDefaults(
   defineProps<{ logo: string; name?: string; size?: 'sm' | 'md'; tone?: 'white' | 'surface' }>(),
   {
@@ -19,6 +22,7 @@ withDefaults(
   >
     <span class="flex flex-col items-center gap-0.5">
       <img
+        v-if="logo"
         :src="logo"
         :alt="name ?? ''"
         :width="size === 'md' ? 55 : 38"
@@ -27,9 +31,11 @@ withDefaults(
         :class="size === 'md' ? 'h-7 w-[55px]' : 'h-5 w-[38px]'"
         loading="lazy"
       />
-      <span v-if="name && size === 'sm'" class="text-[10px] leading-[14px] text-muted">{{
-        name
-      }}</span>
+      <span
+        v-if="name && (size === 'sm' || !logo)"
+        class="text-center text-[10px] leading-[14px] text-muted"
+        >{{ name }}</span
+      >
     </span>
   </span>
 </template>

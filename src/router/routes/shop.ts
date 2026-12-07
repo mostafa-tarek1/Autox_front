@@ -5,7 +5,7 @@ import { DefaultLayout } from '@/router/layouts'
 /**
  * Cart and checkout. Parts in stock go straight to payment; the rest are sent to their suppliers
  * to confirm availability, and confirmed orders are paid later from the orders list ("ادفع الآن")
- * → payment → bank transfer when chosen.
+ * → payment → the provider's page or the bank transfer → the payment's status page.
  */
 const routes: RouteRecordRaw[] = [
   {
@@ -16,7 +16,7 @@ const routes: RouteRecordRaw[] = [
         path: 'cart',
         name: 'cart',
         component: () => import('@/views/shop/CartView.vue'),
-        meta: { title: 'cart', featureStrip: true },
+        meta: { title: 'cart', signedIn: 'trader', featureStrip: true },
       },
       {
         path: 'checkout',
@@ -26,15 +26,35 @@ const routes: RouteRecordRaw[] = [
             path: 'payment',
             name: 'checkout-payment',
             component: () => import('@/views/shop/PaymentView.vue'),
-            meta: { title: 'checkoutPayment', nav: 'orders', featureStrip: true },
+            meta: {
+              title: 'checkoutPayment',
+              signedIn: 'trader',
+              nav: 'orders',
+              featureStrip: true,
+            },
           },
           {
             path: 'payment/bank-transfer',
             name: 'checkout-bank-transfer',
             component: () => import('@/views/shop/BankTransferView.vue'),
-            meta: { title: 'checkoutBankTransfer', nav: 'orders', featureStrip: true },
+            meta: {
+              title: 'checkoutBankTransfer',
+              signedIn: 'trader',
+              nav: 'orders',
+              featureStrip: true,
+            },
           },
         ],
+      },
+      {
+        /**
+         * Where the payment provider returns the trader, and where the payment's notifications
+         * lead. Not pre-rendered: the static host serves its client-rendered fallback page.
+         */
+        path: 'payments/:reference',
+        name: 'payment-result',
+        component: () => import('@/views/shop/PaymentResultView.vue'),
+        meta: { title: 'paymentResult', signedIn: 'trader', nav: 'orders', featureStrip: true },
       },
     ],
   },

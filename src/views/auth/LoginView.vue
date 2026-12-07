@@ -2,7 +2,7 @@
 import { useTimeoutFn } from '@vueuse/core'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import PhoneOffIcon from '@/assets/icons/phone-off-01--stroke-standard.svg'
 import UserAddIcon from '@/assets/icons/user-add-01--stroke-standard.svg'
@@ -11,14 +11,19 @@ import AuthHeading from '@/components/auth/AuthHeading.vue'
 import { isValidSaudiMobile } from '@/components/auth/validation'
 import PhoneField from '@/components/form/PhoneField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { requestLoginOtp } from '@/mocks/auth'
+import { safeRedirect } from '@/router/authGuard'
+import { signIn } from '@/services/api/auth'
+import { ApiError } from '@/services/api/client'
 
 const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
 
 const phone = ref('')
 const touched = ref(false)
 const isSubmitting = ref(false)
+/** The server's own message (too many tries, SMS provider down…), in the UI language. */
+const serverError = ref('')
 
 /** "هذا الرقم غير مسجل لدينا" toast (Figma 1292:12568), hidden again after 4s. */
 const isUnregistered = ref(false)
@@ -30,27 +35,49 @@ const { start: hideLater, stop: cancelHide } = useTimeoutFn(
 
 const isValid = computed(() => isValidSaudiMobile(phone.value))
 const phoneError = computed(() =>
-  touched.value && phone.value && !isValid.value ? t('auth.errors.phone') : '',
+  touched.value && phone.value && !isValid.value ? t('auth.errors.phone') : serverError.value,
 )
 
+/**
+ * `POST auth/sign-in` sends the code and returns its `otp_token`, which the OTP screen gets through
+ * history state with the page to return to (`?redirect=`), so neither lands in the URL.
+ */
 async function submit(): Promise<void> {
   touched.value = true
   if (!isValid.value || isSubmitting.value) {
     return
   }
   isSubmitting.value = true
+  serverError.value = ''
   try {
-    const { phone: sentTo, registered } = await requestLoginOtp(phone.value)
-    if (!registered) {
-      cancelHide()
-      isUnregistered.value = true
-      hideLater()
-      return
-    }
-    await router.push({ name: 'verify-otp', state: { phone: sentTo, flow: 'login' } })
+    const challenge = await signIn(phone.value)
+    await router.push({
+      name: 'verify-otp',
+      state: {
+        otpToken: challenge.otp_token,
+        flow: 'login',
+        redirect: safeRedirect(route.query.redirect),
+      },
+    })
+  } catch (error) {
+    await onSignInError(error)
   } finally {
     isSubmitting.value = false
   }
+}
+
+async function onSignInError(error: unknown): Promise<void> {
+  if (error instanceof ApiError && error.status === 404) {
+    cancelHide()
+    isUnregistered.value = true
+    hideLater()
+    return
+  }
+  if (error instanceof ApiError && error.status === 403) {
+    await router.push({ name: 'account-suspended' })
+    return
+  }
+  serverError.value = error instanceof ApiError && error.status ? error.message : t('errors.network')
 }
 </script>
 
@@ -72,6 +99,7 @@ async function submit(): Promise<void> {
         class="[&_label]:sr-only"
         :label="t('auth.fields.phone')"
         @focusout="touched = true"
+        @update:model-value="serverError = ''"
       />
       <BaseButton type="submit" block :disabled="!isValid" :loading="isSubmitting">
         {{ t('auth.login.submit') }}
