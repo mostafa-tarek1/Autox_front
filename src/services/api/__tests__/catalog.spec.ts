@@ -20,7 +20,7 @@ const lists: Omit<CatalogFilters, 'car_brands'> = {
 }
 
 describe('catalog API', () => {
-  it("gives each brand its logo and the types and countries it has parts in, with counts", () => {
+  it("gives each brand its logo, its parts count and the types and countries it has parts in", () => {
     const [toyota] = filtersToBrands({
       ...lists,
       car_brands: [
@@ -42,6 +42,7 @@ describe('catalog API', () => {
       id: '1',
       name: 'تويوتا',
       logo: 'https://example.test/storage/car_brands/logo/toyota.png',
+      partsCount: 3,
       partTypes: [
         { type: 'original', count: 2 },
         { type: 'aftermarket', count: 1 },
@@ -51,9 +52,13 @@ describe('catalog API', () => {
   })
 
   it('offers every type and country, without counts, when the server gives none', () => {
-    const [brand] = filtersToBrands({ ...lists, car_brands: [{ id: 4, name: 'هيونداي' }] })
+    const [brand] = filtersToBrands({
+      ...lists,
+      car_brands: [{ id: 4, name: 'هيونداي' }],
+    })
 
     expect(brand?.logo).toBe('')
+    expect(brand).not.toHaveProperty('partsCount')
     expect(brand?.partTypes).toEqual([{ type: 'original' }, { type: 'aftermarket' }])
     expect(brand?.countries.map((country) => country.countryId)).toEqual(['1', '2'])
   })

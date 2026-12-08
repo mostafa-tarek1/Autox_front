@@ -1,7 +1,7 @@
 import type { LocalizedText } from '@/composables/useLocalizedText'
 import type { PartType } from '@/types/catalog'
 
-/** Order-level and shipment-level states shown as status chips. */
+/** The states a seller's part of an order shows as its status chip. */
 export type OrderStatus =
   | 'awaitingAvailability'
   | 'quantityUnavailable'
@@ -11,10 +11,6 @@ export type OrderStatus =
   | 'paymentRejected'
   /** The transfer was less than the order total; the buyer pays again. */
   | 'paymentIncomplete'
-  | 'preparing'
-  | 'shipping'
-  | 'delivered'
-  | 'completed'
   | 'paid'
 
 export type ReturnStatus = 'underReview' | 'rejected' | 'refunded'
@@ -39,42 +35,6 @@ export interface OrderItem {
   statusLabel?: string
 }
 
-export interface Shipment {
-  id: string
-  number: number
-  /** «المورد N»: the API ships per supplier, without a tracking number. */
-  label?: string
-  status: OrderStatus
-  /** The API's own wording for `status`. */
-  statusLabel?: string
-  trackingNumber?: string
-  /** A return or a «لم تصل» report can be opened for one of its items. */
-  canRequestReturn?: boolean
-  items: OrderItem[]
-}
-
-/**
- * `request` orders are per-seller requests that still wait for stock/payment (compact rows);
- * `placed` orders are paid and split into shipments.
- */
-export interface Order {
-  id: string
-  number: string
-  kind: 'request' | 'placed'
-  status: OrderStatus
-  /** The API's own wording for `status`. */
-  statusLabel?: string
-  seller?: LocalizedText
-  date: string
-  total: number
-  /** Placed orders: tracking number of the grouped `items` block. */
-  trackingNumber?: string
-  items: OrderItem[]
-  /** Placed orders: lines shown as their own cards, outside the tracked block. */
-  untrackedItems?: OrderItem[]
-  shipments: Shipment[]
-}
-
 /** One seller's part of an order: its own status, total and actions (Figma 235:10299). */
 export interface SellerOrder {
   id: string
@@ -87,6 +47,8 @@ export interface SellerOrder {
   paymentDeadline?: string
   /** A rejected or short transfer: the payment «اعادة الدفع» sends another receipt on. */
   retryPayment?: string
+  /** The items «حذف الطلب» cancels (not paid, not in a payment); empty: no delete button. */
+  cancellable?: number[]
   items: OrderItem[]
 }
 
@@ -96,15 +58,6 @@ export interface OrderRequest {
   number: string
   date: string
   sellers: SellerOrder[]
-}
-
-export interface OrderDetails extends Order {
-  recipient: string
-  address: string
-  cardLast4: string
-  subtotal: number
-  vat: number
-  grandTotal: number
 }
 
 export interface ReturnRequest {

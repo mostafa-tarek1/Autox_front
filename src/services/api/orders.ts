@@ -4,7 +4,6 @@ import type {
   OrderStatus as UiOrderStatus,
   ReturnRequest,
   SellerOrder,
-  Shipment,
 } from '@/components/orders/types'
 import { api, apiEnvelope, type ApiEnvelope } from '@/services/api/client'
 import type { PaymentIssue } from '@/services/api/payments'
@@ -45,8 +44,9 @@ export function partDetails(
   }
 }
 
+/** `cancelled`: the trader cancelled it before paying («ألغاه التاجر», C-286), for good. */
 export type OrderItemStatus =
-  'awaiting' | 'available' | 'unavailable' | 'lapsed' | 'paying' | 'paid'
+  'awaiting' | 'available' | 'unavailable' | 'lapsed' | 'paying' | 'paid' | 'cancelled'
 
 export interface OrderItem {
   id: number
@@ -59,6 +59,11 @@ export interface OrderItem {
   status_label: string
   /** Set only while the item is `available`. */
   payment_deadline_at: string | null
+  /**
+   * The trader may still cancel it: an open order's item `awaiting` or `available` (C-286). Sent
+   * by `GET orders` and `GET orders/{ref}` only, not in payments or checkout.
+   */
+  can_cancel?: boolean
 }
 
 export interface Order {
@@ -90,6 +95,18 @@ export interface OrderCheckout {
 
 export function fetchOrder(reference: string): Promise<Order> {
   return api<Order>(`orders/${encodeURIComponent(reference)}`)
+}
+
+/**
+ * Cancels items before they are paid («حذف الطلب» on a seller's part, C-286): all of them or none.
+ * `200` with the whole order (it may now be `closed`). `422` `items_not_cancellable` (`item_ids`:
+ * the ones that could not be): nothing was cancelled, so the order is read again.
+ */
+export function cancelOrderItems(reference: string, itemIds: number[]): Promise<Order> {
+  return api<Order>(`orders/${encodeURIComponent(reference)}/cancellations`, {
+    method: 'POST',
+    body: { item_ids: itemIds },
+  })
 }
 
 /** Read only: nothing is reserved until a payment is opened. */
@@ -300,8 +317,8 @@ function isDropped(item: OrderItem): boolean {
 }
 
 /**
- * One supplier's items, as the orders list and the order page show them: what the trader can do
- * next decides the status, payable items first.
+ * One supplier's items, as the orders list shows them: what the trader can do next decides the
+ * status, payable items first.
  */
 export function sellerStatus(items: Array<Pick<OrderItem, 'status'>>): UiOrderStatus {
   const has = (status: OrderItemStatus) => items.some((item) => item.status === status)
@@ -362,13 +379,18 @@ export function withIssue(
     : { status }
 }
 
-/** `formatDeadline` gives each seller's payment deadline; `issue`, the latest payment's trouble. */
+/**
+ * `formatDeadline` gives each seller's payment deadline; `issue`, the latest payment's trouble.
+ * Items the trader cancelled are gone, as the design's «حذف الطلب» removes them; a seller left
+ * with none is not shown.
+ */
 export function toSellerOrders(
   order: Order,
   formatDeadline: DateFormatter,
   issue?: PaymentIssue | null,
 ): SellerOrder[] {
-  return bySupplier(order.items).map(({ label, items }) => {
+  const kept = order.items.filter((item) => item.status !== 'cancelled')
+  return bySupplier(kept).map(({ label, items }) => {
     const deadlines = items
       .filter((item) => item.status === 'available' && item.payment_deadline_at)
       .map((item) => item.payment_deadline_at as string)
@@ -384,6 +406,7 @@ export function toSellerOrders(
           .reduce((sum, item) => sum + amount(item.line_total), 0),
       ),
       paymentDeadline: deadlines[0] ? formatDeadline(deadlines[0]) : undefined,
+      cancellable: items.filter((item) => item.can_cancel).map((item) => item.id),
       items: items.map(toUiOrderItem),
     }
   })
@@ -407,64 +430,6 @@ export function toOrderRequest(
 /** Only an order with items in a payment can have a payment issue: the others are not asked. */
 export function awaitsPayment(order: Pick<Order, 'items'>): boolean {
   return order.items.some((item) => item.status === 'paying')
-}
-
-/**
- * A paid item's stage as a status chip, in the closest style. The stages the design names
- * («التجهيز والشحن», «تم التوصيل») use its wording; the others keep the API's label.
- */
-const DESIGN_STAGES: readonly ShipmentStage[] = ['in_transit', 'received', 'settled']
-
-const STAGE_STATUS: Record<ShipmentStage, UiOrderStatus> = {
-  in_transit: 'shipping',
-  received: 'delivered',
-  settled: 'completed',
-  cancelled: 'quantityUnavailable',
-  on_hold: 'awaitingAvailability',
-  refunded: 'paid',
-}
-
-/** A stage as a chip: the design's wording where it has one, the API's label otherwise. */
-export function stageChip(stage: Labelled<ShipmentStage>): {
-  status: UiOrderStatus
-  statusLabel?: string
-} {
-  return {
-    status: STAGE_STATUS[stage.value],
-    statusLabel: DESIGN_STAGES.includes(stage.value) ? undefined : stage.label,
-  }
-}
-
-/**
- * One supplier's paid items as a shipment («الشحنة N», numbered in supplier order). Its stage is
- * that of its least advanced item.
- */
-export function toShipments(order: Order, shipments: OrderShipments): Shipment[] {
-  const byId = new Map(order.items.map((item) => [item.id, item]))
-  return bySupplier(shipments.items).map(({ label, items }, index) => {
-    const leading = items.find((item) => item.stage.value === 'in_transit') ?? items[0]!
-    return {
-      id: label,
-      // «الشحنة 1», «الشحنة 2»… in supplier order.
-      number: index + 1,
-      label,
-      ...stageChip(leading.stage),
-      canRequestReturn: items.some((item) => item.can_request_return),
-      items: items.map((item) => {
-        const orderItem = byId.get(item.order_item_id)
-        return {
-          id: String(item.order_item_id),
-          title: item.part.name,
-          partNumber: item.part.number,
-          ...partDetails(item.part),
-          quantity: item.quantity,
-          price: orderItem ? amount(orderItem.unit_price.total) : 0,
-          // The shipment shows its stage; a line says its own only when it differs.
-          statusLabel: item.stage.value === leading.stage.value ? undefined : item.stage.label,
-        }
-      }),
-    }
-  })
 }
 
 const RETURN_STATUS: Record<ApiReturnRequest['status']['value'], ReturnRequest['status']> = {

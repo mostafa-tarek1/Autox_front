@@ -1,31 +1,43 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import PageHero from '@/components/layout/PageHero.vue'
+import OrderCancelDialog from '@/components/orders/OrderCancelDialog.vue'
 import OrderRequestCard from '@/components/orders/OrderRequestCard.vue'
 import OrdersToolbar from '@/components/orders/OrdersToolbar.vue'
 import ReturnPolicyDialog from '@/components/orders/ReturnPolicyDialog.vue'
-import type { OrderRequest } from '@/components/orders/types'
+import type { OrderRequest, SellerOrder } from '@/components/orders/types'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { useDateTime } from '@/composables/useDateTime'
 import { useOrderInvoice } from '@/composables/useOrderInvoice'
-import { awaitsPayment, collectOrders, orderOf, toOrderRequest } from '@/services/api/orders'
+import { ApiError } from '@/services/api/client'
+import {
+  awaitsPayment,
+  cancelOrderItems,
+  collectOrders,
+  fetchOrder,
+  orderOf,
+  toOrderRequest,
+  type Order,
+} from '@/services/api/orders'
 import { fetchPaymentIssue } from '@/services/api/payments'
 import { mapWithLimit } from '@/services/api/types'
 
 /**
  * The trader's orders (Figma 653:15290): open ones under «الطلبات الحالية», closed ones under
  * «الطلبات المنتهية», newest first, each with its items per supplier («المورد N»). More are read
- * on demand.
+ * on demand. `?order=` shows that one order on its own tab, its number in the search box: the
+ * design's «تفاصيل الطلب» (there is no order page).
  */
 const ORDERS_PER_LOAD = 10
 
 const { t, locale } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const errorMessage = useApiErrorMessage()
 const { formatDate, formatDeadline } = useDateTime()
 const invoice = useOrderInvoice()
@@ -33,6 +45,7 @@ const invoice = useOrderInvoice()
 type ListTab = 'current' | 'previous'
 
 const tab = computed<ListTab>(() => (route.query.tab === 'previous' ? 'previous' : 'current'))
+const focused = computed(() => (typeof route.query.order === 'string' ? route.query.order : ''))
 const loaded = ref<OrderRequest[]>([])
 const nextPage = ref<number | null>(1)
 const isLoading = ref(true)
@@ -40,9 +53,12 @@ const error = ref('')
 const search = ref('')
 const isPolicyOpen = ref(false)
 
+/** An order whose items were all deleted («حذف الطلب») has nothing left to show. */
 const orders = computed(() => {
   const term = search.value.trim().toUpperCase()
-  return term ? loaded.value.filter((order) => order.number.includes(term)) : loaded.value
+  return loaded.value.filter(
+    (order) => order.sellers.length > 0 && (!term || order.number.includes(term)),
+  )
 })
 
 let generation = 0
@@ -62,12 +78,7 @@ async function loadMore(): Promise<void> {
       (entry) => entry.status === wantedStatus,
       wantedStatus,
     )
-    const details = await mapWithLimit(entries, 5, async (entry) => {
-      const order = await orderOf(entry)
-      // Only orders with items in a payment can show a rejected receipt or a short transfer.
-      const issue = awaitsPayment(order) ? await fetchPaymentIssue(order.reference) : null
-      return toOrderRequest(order, formatDate, formatDeadline, issue)
-    })
+    const details = await mapWithLimit(entries, 5, async (entry) => toRequest(await orderOf(entry)))
     if (current !== generation) {
       return
     }
@@ -84,14 +95,125 @@ async function loadMore(): Promise<void> {
   }
 }
 
+async function toRequest(order: Order) {
+  // Only orders with items in a payment can show a rejected receipt or a short transfer.
+  const issue = awaitsPayment(order) ? await fetchPaymentIssue(order.reference) : null
+  return toOrderRequest(order, formatDate, formatDeadline, issue)
+}
+
+/** The order read for `?order=`, kept while its tab is put right. */
+let focusedOrder: Order | null = null
+
+async function loadFocused(reference: string): Promise<void> {
+  const current = ++generation
+  isLoading.value = true
+  error.value = ''
+  nextPage.value = null
+  search.value = reference
+  try {
+    const order = focusedOrder?.reference === reference ? focusedOrder : await fetchOrder(reference)
+    if (current !== generation) {
+      return
+    }
+    const wanted: ListTab = order.status === 'open' ? 'current' : 'previous'
+    if (wanted !== tab.value) {
+      focusedOrder = order
+      void router.replace({
+        query: { ...route.query, tab: wanted === 'previous' ? 'previous' : undefined },
+      })
+      return
+    }
+    focusedOrder = null
+    const request = await toRequest(order)
+    if (current === generation) {
+      loaded.value = [request]
+    }
+  } catch (caught) {
+    if (current === generation) {
+      error.value = errorMessage(caught)
+    }
+  } finally {
+    if (current === generation) {
+      isLoading.value = false
+    }
+  }
+}
+
 function reload(): void {
   loaded.value = []
+  if (focused.value) {
+    void loadFocused(focused.value)
+    return
+  }
   nextPage.value = 1
   void loadMore()
 }
 
+/** The seller block whose «حذف الطلب» is being asked or sent. */
+const cancelTarget = ref<{ order: string; seller: SellerOrder; name: string } | null>(null)
+const isCancelOpen = ref(false)
+const isCancelling = ref(false)
+const cancelError = ref('')
+
+function askCancel(order: OrderRequest, seller: SellerOrder, name: string): void {
+  cancelTarget.value = { order: order.id, seller, name }
+  cancelError.value = ''
+  isCancelOpen.value = true
+}
+
+/**
+ * Puts the order as the server now has it in place. One that closed leaves «الطلبات الحالية»;
+ * shown on its own (`?order=`), it follows its status to «الطلبات المنتهية».
+ */
+async function replaceOrder(order: Order): Promise<void> {
+  if (order.status !== 'open' && tab.value === 'current') {
+    if (focused.value) {
+      focusedOrder = order
+      void router.replace({ query: { ...route.query, tab: 'previous' } })
+    } else {
+      loaded.value = loaded.value.filter((entry) => entry.id !== order.reference)
+    }
+    return
+  }
+  const request = await toRequest(order)
+  loaded.value = loaded.value.map((entry) => (entry.id === request.id ? request : entry))
+}
+
+/**
+ * Cancels the seller's unpaid items, all or none. Refused (`items_not_cancellable`: one was paid
+ * or put in a payment meanwhile), the order is read again and the server's message stays shown.
+ */
+async function confirmCancel(): Promise<void> {
+  const target = cancelTarget.value
+  if (!target || isCancelling.value || !target.seller.cancellable?.length) {
+    return
+  }
+  isCancelling.value = true
+  cancelError.value = ''
+  try {
+    const order = await cancelOrderItems(target.order, target.seller.cancellable)
+    isCancelOpen.value = false
+    // Cancelled either way: should the order fail to show, the list is read again.
+    await replaceOrder(order).catch(reload)
+  } catch (caught) {
+    cancelError.value = errorMessage(caught)
+    if (caught instanceof ApiError && caught.field('code') === 'items_not_cancellable') {
+      await fetchOrder(target.order).then(replaceOrder, () => undefined)
+    }
+  } finally {
+    isCancelling.value = false
+  }
+}
+
+/** Typing another number leaves the one order for the whole list, filtered as usual. */
+watch(search, (term) => {
+  if (focused.value && term.trim().toUpperCase() !== focused.value.toUpperCase()) {
+    void router.replace({ query: { ...route.query, order: undefined } })
+  }
+})
+
 onMounted(reload)
-watch(tab, reload)
+watch([tab, focused], reload)
 /** Statuses and supplier labels come back in the request's language only. */
 watch(locale, reload)
 </script>
@@ -119,8 +241,10 @@ watch(locale, reload)
         <OrderRequestCard
           :order="order"
           :invoice-loading="invoice.loadingFor.value === order.id"
+          :cancelling-seller="isCancelling ? cancelTarget?.seller.id : undefined"
           @invoice="invoice.open(order.id)"
           @show-policy="isPolicyOpen = true"
+          @cancel-seller="(seller, name) => askCancel(order, seller, name)"
         />
       </li>
     </ul>
@@ -142,4 +266,11 @@ watch(locale, reload)
   </div>
 
   <ReturnPolicyDialog v-model:open="isPolicyOpen" />
+  <OrderCancelDialog
+    v-model:open="isCancelOpen"
+    :seller="cancelTarget?.name ?? ''"
+    :loading="isCancelling"
+    :error="cancelError"
+    @confirm="confirmCancel"
+  />
 </template>

@@ -19,8 +19,8 @@ export interface CarBrand {
   name: LocalizedText
   /** Empty when the API does not send one (it sends brand names only). */
   logo: string
-  /** First model year with parts available (not in the API yet). */
-  fromYear?: number
+  /** How many parts the brand has: the number beside its name («2000» in the design). */
+  partsCount?: number
   /**
    * The types and countries of origin to filter by. Counts per brand are not in the API yet: the
    * filter shows them only when known.

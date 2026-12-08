@@ -76,7 +76,7 @@ async function mountQuotes(accept: (request: RecordedRequest) => FakeReply) {
       { path: '/', name: 'home', component: Page },
       { path: '/quotes', name: 'quotes', component: QuotesView },
       { path: '/quotes/request', name: 'quote-request', component: Page },
-      { path: '/orders/:id', name: 'order-details', component: Page },
+      { path: '/orders', name: 'orders', component: Page },
       { path: '/checkout/payment', name: 'checkout-payment', component: Page },
     ],
   })
@@ -172,7 +172,7 @@ describe('quotation requests list', () => {
         { path: '/', name: 'home', component: Page },
         { path: '/quotes', name: 'quotes', component: QuotesView },
         { path: '/quotes/request', name: 'quote-request', component: Page },
-        { path: '/orders/:id', name: 'order-details', component: Page },
+        { path: '/orders', name: 'orders', component: Page },
       ],
     })
     await router.replace('/quotes')

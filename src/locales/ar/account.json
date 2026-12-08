@@ -43,6 +43,7 @@
       "requestedAt": "أُرسل في {date}",
       "withdrawChange": "سحب الطلب",
       "replaceDocument": "تعديل {name}",
+      "viewDocument": "عرض {name}",
       "documentKinds": {
         "commercialRegister": "السجل التجاري",
         "taxRegister": "السجل الضريبي",

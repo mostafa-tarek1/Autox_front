@@ -1,7 +1,6 @@
 {
   "pageTitles": {
     "orders": "آرڈرز",
-    "orderDetails": "آرڈر کی تفصیلات",
     "returnRequest": "آرڈر کی واپسی",
     "returns": "واپسیاں"
   },
@@ -29,54 +28,37 @@
       "orderNumber": "آرڈر نمبر:",
       "orderDate": "آرڈر کی تاریخ:",
       "total": "کل:",
-      "totalPaid": "کل ادا شدہ رقم:",
-      "trackingNumber": "ٹریکنگ نمبر:",
       "paymentDeadline": "ادائیگی کی آخری مہلت:"
     },
     "pieces": "{count} پرزے",
-    "shipment": "شپمنٹ {number}",
     "actions": {
-      "details": "آرڈر کی تفصیلات",
       "invoice": "انوائس",
       "cancel": "آرڈر منسوخ کریں",
       "payNow": "ابھی ادائیگی کریں",
       "notifySellers": "فروخت کنندگان کو مقدار فراہم کرنے کی اطلاع دیں",
       "delete": "آرڈر حذف کریں",
+      "deleteSeller": "{seller} کا آرڈر حذف کریں",
       "edit": "آرڈر میں ترمیم کریں",
-      "reportProblem": "مسئلہ رپورٹ کریں",
       "return": "آرڈر واپس کریں",
       "returnOrder": "آرڈر کی واپسی کی درخواست",
       "retryPayment": "دوبارہ ادائیگی کریں"
+    },
+    "cancelSeller": {
+      "title": "{seller} کا آرڈر حذف کریں؟",
+      "hint": "اس کے غیر ادا شدہ پرزے منسوخ ہو جائیں گے اور بیچنے والے کو اطلاع دی جائے گی۔ یہ واپس نہیں ہو سکتا۔",
+      "yes": "ہاں، حذف کریں",
+      "no": "نہیں"
     },
     "status": {
       "awaitingAvailability": "دستیابی کی تصدیق کا انتظار",
       "quantityUnavailable": "مقدار دستیاب نہیں",
       "awaitingPayment": "دستیابی کی تصدیق ہو گئی، ادائیگی کا انتظار",
       "awaitingPaymentConfirmation": "ادائیگی کی تصدیق کا انتظار",
-      "preparing": "آرڈر تیار کیا جا رہا ہے",
-      "shipping": "تیاری اور ترسیل",
-      "delivered": "ڈیلیور ہو گیا",
-      "completed": "ڈیلیور ہو گیا",
       "paid": "ادائیگی ہو گئی",
       "paymentRejected": "ادائیگی کی رسید مسترد",
       "paymentIncomplete": "ادا شدہ رقم نامکمل"
     },
-    "tracker": {
-      "label": "آرڈر کے مراحل",
-      "paid": "ادائیگی ہو گئی",
-      "shipping": "تیاری اور ترسیل",
-      "delivered": "ڈیلیور ہو گیا",
-      "done": "مکمل",
-      "pending": "ابھی شروع نہیں ہوا"
-    },
     "details": {
-      "shipping": "ترسیل کی تفصیلات",
-      "address": "پتہ:",
-      "summary": "آرڈر کا خلاصہ",
-      "piecesCount": "پرزوں کی تعداد",
-      "subtotal": "مصنوعات کی قیمت",
-      "vat": "ویلیو ایڈڈ ٹیکس (VAT)",
-      "grandTotal": "کل قیمت",
       "notFound": "آرڈر نہیں ملا"
     },
     "returnPolicy": {

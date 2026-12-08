@@ -43,6 +43,7 @@
       "requestedAt": "Sent on {date}",
       "withdrawChange": "Withdraw request",
       "replaceDocument": "Replace {name}",
+      "viewDocument": "View {name}",
       "documentKinds": {
         "commercialRegister": "Commercial register",
         "taxRegister": "VAT register",

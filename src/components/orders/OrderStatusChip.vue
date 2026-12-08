@@ -11,8 +11,6 @@ import PaymentIcon from '@/assets/icons/payment-02--stroke-standard.svg'
 import PaymentSuccessIcon from '@/assets/icons/payment-success-02--stroke-standard.svg'
 import CartRemoveIcon from '@/assets/icons/shopping-cart-remove-02--stroke-standard.svg'
 import TimeIcon from '@/assets/icons/time-04--stroke-standard.svg'
-import TrolleyIcon from '@/assets/icons/trolley-02--stroke-standard.svg'
-import VanIcon from '@/assets/icons/van--stroke-standard.svg'
 
 import type { OrderStatus, ReturnStatus } from './types'
 
@@ -75,30 +73,6 @@ const orderStyles: Record<OrderStatus, ChipStyle> = {
     surface: 'bg-orange/10',
     text: 'text-ink',
     iconColor: 'text-orange',
-  },
-  preparing: {
-    icon: TrolleyIcon,
-    surface: 'bg-info/10',
-    text: 'text-ink',
-    iconColor: 'text-primary',
-  },
-  shipping: {
-    icon: TrolleyIcon,
-    surface: 'bg-info/10',
-    text: 'text-ink',
-    iconColor: 'text-primary',
-  },
-  delivered: {
-    icon: CheckmarkCircleIcon,
-    surface: 'bg-accent/20',
-    text: 'text-success',
-    iconColor: 'text-success',
-  },
-  completed: {
-    icon: VanIcon,
-    surface: 'bg-success/10',
-    text: 'text-success',
-    iconColor: 'text-success',
   },
 }
 

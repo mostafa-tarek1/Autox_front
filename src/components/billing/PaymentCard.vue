@@ -5,6 +5,7 @@ import BorderIcon from '@/assets/icons/border-full--stroke-rounded.svg'
 import CalendarIcon from '@/assets/icons/calendar-02--duotone-rounded.svg'
 import MoneyIcon from '@/assets/icons/money-04--duotone-rounded.svg'
 import PaymentIcon from '@/assets/icons/payment-02--duotone-rounded.svg'
+import { orderLink } from '@/components/orders/orderLink'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
 import StatusChip from '@/components/ui/StatusChip.vue'
@@ -44,7 +45,7 @@ const { t } = useI18n()
           variant="outline"
           size="sm"
           class="h-[38px] px-2! sm:px-6!"
-          :to="{ name: 'order-details', params: { id: payment.orderNumber } }"
+          :to="orderLink(payment.orderNumber)"
         >
           {{ t('billing.orderDetails') }}
         </BaseButton>

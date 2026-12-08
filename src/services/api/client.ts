@@ -166,7 +166,24 @@ async function sendWith<R>(
   try {
     return await request(headers)
   } catch (error) {
-    throw toApiError(error, Boolean(token))
+    throw toApiError(error, Boolean(token), await blobBody(error))
+  }
+}
+
+/**
+ * A file request gets its error reply as a Blob too: its JSON envelope is read, so the server's
+ * message («لا يوجد ملف محفوظ لهذا المستند.») is what the trader sees.
+ */
+async function blobBody(error: unknown): Promise<unknown> {
+  const data: unknown = error instanceof FetchError ? error.data : undefined
+  // Duck-typed: the fetch implementation's Blob need not be this window's.
+  if (!isBlob(data) || !data.type.includes('json')) {
+    return undefined
+  }
+  try {
+    return JSON.parse(await data.text()) as unknown
+  } catch {
+    return undefined
   }
 }
 
@@ -229,7 +246,17 @@ function isUnauthorized(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401
 }
 
-function toApiError(error: unknown, signedIn: boolean): ApiError {
+function isBlob(value: unknown): value is Blob {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as Blob).text === 'function' &&
+    typeof (value as Blob).type === 'string'
+  )
+}
+
+/** `readBody` stands in for the reply's body when it could not be parsed as it came. */
+function toApiError(error: unknown, signedIn: boolean, readBody?: unknown): ApiError {
   if (error instanceof ApiError) {
     return error
   }
@@ -238,7 +265,7 @@ function toApiError(error: unknown, signedIn: boolean): ApiError {
     return new ApiError(0, message)
   }
   const status = error.response.status
-  const body: unknown = error.data
+  const body: unknown = readBody ?? error.data
   const message =
     isRecord(body) && typeof body.message === 'string' ? body.message : error.response.statusText
   const data = isRecord(body) ? body.data : null

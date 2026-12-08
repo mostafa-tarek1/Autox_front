@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import CalendarIcon from '@/assets/icons/calendar-02--stroke-rounded.svg'
 import DeleteIcon from '@/assets/icons/delete-01--stroke-standard.svg'
 import TimeIcon from '@/assets/icons/time-04--stroke-standard.svg'
+import { orderLink } from '@/components/orders/orderLink'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import StatusChip from '@/components/ui/StatusChip.vue'
 
@@ -127,7 +128,7 @@ const chip = computed<{ tone: 'pending' | 'highlight' | 'success' | 'error'; tex
       <BaseButton
         v-if="request.orderReference"
         class="w-fit px-10"
-        :to="{ name: 'order-details', params: { id: request.orderReference } }"
+        :to="orderLink(request.orderReference)"
       >
         {{ t('quotes.viewOrder') }}
       </BaseButton>

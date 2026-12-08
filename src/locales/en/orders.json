@@ -1,7 +1,6 @@
 {
   "pageTitles": {
     "orders": "Orders",
-    "orderDetails": "Order details",
     "returnRequest": "Return order",
     "returns": "Returns"
   },
@@ -29,54 +28,37 @@
       "orderNumber": "Order no.:",
       "orderDate": "Order date:",
       "total": "Total:",
-      "totalPaid": "Total paid:",
-      "trackingNumber": "Tracking no.:",
       "paymentDeadline": "Pay by:"
     },
     "pieces": "{count} pcs",
-    "shipment": "Shipment {number}",
     "actions": {
-      "details": "Order details",
       "invoice": "Invoice",
       "cancel": "Cancel order",
       "payNow": "Pay now",
       "notifySellers": "Ask sellers to restock",
       "delete": "Delete order",
+      "deleteSeller": "Delete the {seller} order",
       "edit": "Edit order",
-      "reportProblem": "Report a problem",
       "return": "Return order",
       "returnOrder": "Request a return",
       "retryPayment": "Pay again"
+    },
+    "cancelSeller": {
+      "title": "Delete the {seller} order?",
+      "hint": "Its unpaid parts are cancelled and the seller is told. This cannot be undone.",
+      "yes": "Yes, delete it",
+      "no": "No"
     },
     "status": {
       "awaitingAvailability": "Awaiting availability",
       "quantityUnavailable": "Quantity unavailable",
       "awaitingPayment": "Availability confirmed, awaiting payment",
       "awaitingPaymentConfirmation": "Awaiting payment confirmation",
-      "preparing": "Preparing order",
-      "shipping": "Preparing & shipping",
-      "delivered": "Delivered",
-      "completed": "Delivered",
       "paid": "Paid",
       "paymentRejected": "Payment receipt rejected",
       "paymentIncomplete": "Paid amount incomplete"
     },
-    "tracker": {
-      "label": "Order progress",
-      "paid": "Paid",
-      "shipping": "Preparing & shipping",
-      "delivered": "Delivered",
-      "done": "completed",
-      "pending": "not started"
-    },
     "details": {
-      "shipping": "Shipping details",
-      "address": "Address:",
-      "summary": "Order summary",
-      "piecesCount": "Number of parts",
-      "subtotal": "Products price",
-      "vat": "VAT",
-      "grandTotal": "Total price",
       "notFound": "Order not found"
     },
     "returnPolicy": {

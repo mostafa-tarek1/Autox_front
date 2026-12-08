@@ -9,6 +9,7 @@ import FileDropzone from '@/components/form/FileDropzone.vue'
 import SelectField from '@/components/form/SelectField.vue'
 import TextField from '@/components/form/TextField.vue'
 import PageHero from '@/components/layout/PageHero.vue'
+import { orderLink } from '@/components/orders/orderLink'
 import ReturnItemOption from '@/components/orders/ReturnItemOption.vue'
 import ReturnSuccessModal from '@/components/orders/ReturnSuccessModal.vue'
 import type { OrderItem as UiOrderItem } from '@/components/orders/types'
@@ -192,7 +193,7 @@ async function submit(): Promise<void> {
     :breadcrumbs="[
       { label: t('orders.home'), to: { name: 'home' } },
       { label: t('orders.orders'), to: { name: 'orders' } },
-      { label: t('orders.titles.details'), to: { name: 'order-details', params: { id } } },
+      { label: t('orders.titles.details'), to: orderLink(id) },
       { label: t('orders.titles.returnRequest') },
     ]"
   />
@@ -218,7 +219,7 @@ async function submit(): Promise<void> {
       <BaseButton
         v-if="state !== 'loading'"
         variant="outline"
-        :to="{ name: 'order-details', params: { id } }"
+        :to="orderLink(id)"
       >
         {{ t('orders.titles.details') }}
       </BaseButton>

@@ -43,6 +43,7 @@
       "requestedAt": "{date} کو بھیجی گئی",
       "withdrawChange": "درخواست واپس لیں",
       "replaceDocument": "{name} تبدیل کریں",
+      "viewDocument": "{name} دیکھیں",
       "documentKinds": {
         "commercialRegister": "کمرشل رجسٹریشن",
         "taxRegister": "ٹیکس رجسٹریشن",

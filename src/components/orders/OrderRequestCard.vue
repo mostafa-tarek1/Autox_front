@@ -5,17 +5,20 @@ import BorderIcon from '@/assets/icons/border-full--stroke-rounded.svg'
 import CalendarIcon from '@/assets/icons/calendar-02--stroke-rounded.svg'
 import PolicyIcon from '@/assets/icons/shopping-cart-check-out-02--stroke-rounded.svg'
 
-import OrderActionButton from './OrderActionButton.vue'
 import OrderMeta from './OrderMeta.vue'
 import SellerOrderBlock from './SellerOrderBlock.vue'
-import type { OrderRequest } from './types'
+import type { OrderRequest, SellerOrder } from './types'
 
 /**
  * Order card of the orders list (Figma 653:15290): number, date, one block per supplier
- * («المورد N»), and the way to the order's page (shipments, returns).
+ * («المورد N») and the return policy. `cancellingSeller` is the block whose delete is being sent.
  */
-defineProps<{ order: OrderRequest; invoiceLoading?: boolean }>()
-const emit = defineEmits<{ invoice: []; showPolicy: [] }>()
+defineProps<{ order: OrderRequest; invoiceLoading?: boolean; cancellingSeller?: string }>()
+const emit = defineEmits<{
+  invoice: []
+  showPolicy: []
+  cancelSeller: [entry: SellerOrder, sellerName: string]
+}>()
 const { t } = useI18n()
 </script>
 
@@ -33,9 +36,6 @@ const { t } = useI18n()
           order.date
         }}</OrderMeta>
       </div>
-      <OrderActionButton :to="{ name: 'order-details', params: { id: order.id } }">
-        {{ t('orders.actions.details') }}
-      </OrderActionButton>
     </div>
 
     <SellerOrderBlock
@@ -44,7 +44,9 @@ const { t } = useI18n()
       :entry="entry"
       :order-id="order.id"
       :invoice-loading="invoiceLoading"
+      :cancelling="cancellingSeller === entry.id"
       @invoice="emit('invoice')"
+      @cancel="emit('cancelSeller', entry, $event)"
     />
 
     <button

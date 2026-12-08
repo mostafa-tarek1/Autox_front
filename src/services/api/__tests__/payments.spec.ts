@@ -138,7 +138,7 @@ describe('payments API', () => {
     expect(toPaymentRow(listed(), date)).toEqual({
       id: '6HT3Q8WKDN',
       orderNumber: '7KQ2M9XH4P',
-      status: { tone: 'pending', key: 'pending' },
+      status: { tone: 'pending', label: 'بانتظار الإيصال' },
       amount: 2300,
       methodKey: 'shop.payment.methods.bankTransfer',
       date: 'date:2026-12-07T08:00:00Z',

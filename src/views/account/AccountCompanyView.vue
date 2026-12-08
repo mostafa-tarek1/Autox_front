@@ -6,6 +6,7 @@ import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import BuildingIcon from '@/assets/icons/building-03--stroke-rounded.svg'
 import FileIcon from '@/assets/icons/file-02--solid-rounded.svg'
 import EditIcon from '@/assets/icons/pencil-edit-02--solid-rounded.svg'
+import ViewIcon from '@/assets/icons/view--solid-rounded.svg'
 import AccountCard from '@/components/account/AccountCard.vue'
 import AccountDetailList from '@/components/account/AccountDetailList.vue'
 import CompanyInfoForm, { type CompanyFormValues } from '@/components/account/CompanyInfoForm.vue'
@@ -14,6 +15,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { useDateTime } from '@/composables/useDateTime'
+import { openProtectedFile } from '@/composables/useProtectedFile'
 import { cancelChangeRequest, requestProfileChange } from '@/services/api/account'
 import { ApiError } from '@/services/api/client'
 import { useAuthStore } from '@/stores/auth'
@@ -64,6 +66,30 @@ const DOCUMENT_KINDS: Readonly<Record<string, string>> = {
 function documentName(document: { type: string; type_label: string }): string {
   const key = DOCUMENT_KINDS[document.type]
   return key ? t(key) : document.type_label
+}
+
+/** Where the document's file is served, when it has one (C-286). */
+function documentUrl(document: { type: string; url?: string | null }): string | null {
+  const file = auth.account?.document_files?.[document.type]
+  return file ? (file.has_file ? file.url : null) : (document.url ?? null)
+}
+
+const openingType = ref<string | null>(null)
+
+/** The file is served with the token only: it opens from a downloaded copy, in a new tab. */
+async function openDocument(document: { type: string; url?: string | null }): Promise<void> {
+  if (openingType.value) {
+    return
+  }
+  openingType.value = document.type
+  listError.value = ''
+  try {
+    await openProtectedFile(async () => documentUrl(document))
+  } catch (caught) {
+    listError.value = errorMessage(caught)
+  } finally {
+    openingType.value = null
+  }
 }
 const pendingRequests = computed(() => auth.account?.pending_change_requests ?? [])
 
@@ -196,6 +222,16 @@ async function withdraw(id: number): Promise<void> {
                   @click="startEditing"
                 >
                   <EditIcon class="size-4" aria-hidden="true" />
+                </button>
+                <button
+                  v-if="documentUrl(document)"
+                  type="button"
+                  class="transition-opacity hover:opacity-70 aria-busy:opacity-50"
+                  :aria-label="t('account.company.viewDocument', { name: documentName(document) })"
+                  :aria-busy="openingType === document.type || undefined"
+                  @click="openDocument(document)"
+                >
+                  <ViewIcon class="size-4" aria-hidden="true" />
                 </button>
               </span>
             </li>

@@ -1,7 +1,6 @@
 {
   "pageTitles": {
     "orders": "الطلبات",
-    "orderDetails": "تفاصيل الطلب",
     "returnRequest": "ارجاع الطلب",
     "returns": "المرتجعات"
   },
@@ -29,54 +28,37 @@
       "orderNumber": "رقم الطلب:",
       "orderDate": "تاريخ الطلب:",
       "total": "الاجمالي:",
-      "totalPaid": "اجمالي المدفوع:",
-      "trackingNumber": "رقم التتبع:",
       "paymentDeadline": "موعد الدفع ينتهي في:"
     },
     "pieces": "{count} قطع",
-    "shipment": "الشحنة {number}",
     "actions": {
-      "details": "تفاصيل الطلب",
       "invoice": "الفاتورة",
       "cancel": "الغاء الطلب",
       "payNow": "ادفع الآن",
       "notifySellers": "اشعار البائعين لتوفير الكمية",
       "delete": "حذف الطلب",
+      "deleteSeller": "حذف طلب {seller}",
       "edit": "تعديل الطلب",
-      "reportProblem": "الابلاغ عن مشكلة",
       "return": "ارجاع الطلب",
       "returnOrder": "طلب ارجاع للطلب",
       "retryPayment": "اعادة الدفع"
+    },
+    "cancelSeller": {
+      "title": "حذف طلب {seller}؟",
+      "hint": "ستُلغى قطعه التي لم تُدفع ويُبلَّغ البائع، ولا يمكن التراجع.",
+      "yes": "نعم، احذف الطلب",
+      "no": "لا"
     },
     "status": {
       "awaitingAvailability": "بانتظار تأكيد التوفر",
       "quantityUnavailable": "الكمية غير متوفرة",
       "awaitingPayment": "تم تأكيد التوفر وبانتظار الدفع",
       "awaitingPaymentConfirmation": "بانتظار تأكيد الدفع",
-      "preparing": "جاري تجهيز الطلب",
-      "shipping": "التجهيز والشحن",
-      "delivered": "تم التوصيل",
-      "completed": "تم التوصيل",
       "paid": "تم الدفع",
       "paymentRejected": "ايصال الدفع مرفوض",
       "paymentIncomplete": "المبلغ المدفوع غير كامل"
     },
-    "tracker": {
-      "label": "مراحل الطلب",
-      "paid": "تم الدفع",
-      "shipping": "التجهيز والشحن",
-      "delivered": "تم التوصيل",
-      "done": "مكتملة",
-      "pending": "لم تبدأ بعد"
-    },
     "details": {
-      "shipping": "تفاصيل الشحن",
-      "address": "العنوان:",
-      "summary": "ملخص الطلب",
-      "piecesCount": "عدد القطع",
-      "subtotal": "سعر المنتجات",
-      "vat": "ضريبة القيمة المضافة",
-      "grandTotal": "اجمالي السعر",
       "notFound": "لم يتم العثور على الطلب"
     },
     "returnPolicy": {

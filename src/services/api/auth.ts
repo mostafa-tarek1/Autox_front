@@ -66,13 +66,16 @@ export interface TraderAccount {
   }
   default_address: TraderAddress | null
   address_complete: boolean
-  /** On file; the API gives no link to open them. */
+  /** On file. `url` serves the file to its owner only: fetched with the token (C-286). */
   documents?: Array<{
     type: string
     type_label: string
     original_name: string
     uploaded_at: string
+    url?: string | null
   }>
+  /** Every document type, with or without a file: the design's eye shows where there is one. */
+  document_files?: Partial<Record<string, { has_file: boolean; url: string | null }>>
   /** Company-details changes waiting for the admin (one per kind). */
   pending_change_requests?: Array<{
     id: number

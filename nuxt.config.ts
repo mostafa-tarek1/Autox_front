@@ -38,7 +38,6 @@ const prerenderRoutes = [
   '/checkout/payment',
   '/checkout/payment/bank-transfer',
   '/orders',
-  '/orders/ord-1001',
   '/orders/ord-901/return',
   '/returns',
   '/quotes',

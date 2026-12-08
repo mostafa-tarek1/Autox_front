@@ -64,7 +64,7 @@ async function mountPayments() {
     routes: [
       { path: '/', name: 'home', component: Page },
       { path: '/payments', name: 'payments', component: PaymentsView },
-      { path: '/orders/:id', name: 'order-details', component: Page },
+      { path: '/orders', name: 'orders', component: Page },
     ],
   })
   await router.replace('/payments')
@@ -87,6 +87,9 @@ describe('المدفوعات', () => {
     expect(cards).toContain('501.4')
     expect(cards).toContain('18')
     expect(orderNumbers(wrapper)).toEqual(['#WW77832EV5', '#HKG997X32V'])
+    // No order page in the design: «تفاصيل الطلب» opens the order in «الطلبات».
+    const details = wrapper.findAll('a').find((link) => link.text() === 'تفاصيل الطلب')
+    expect(details?.attributes('href')).toBe('/orders?order=WW77832EV5')
   })
 
   it('asks the API for the order number once typing stops, from the first page', async () => {

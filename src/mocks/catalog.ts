@@ -39,7 +39,7 @@ function brand(id: keyof typeof brandNames, logo: string): CarBrand {
     id,
     name: brandNames[id],
     logo,
-    fromYear: 2000,
+    partsCount: 2000,
     partTypes: defaultPartTypes,
     countries: defaultCountries,
   }

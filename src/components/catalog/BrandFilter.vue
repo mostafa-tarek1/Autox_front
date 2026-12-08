@@ -124,8 +124,8 @@ const option =
               >
             </span>
             <span class="flex items-center gap-2">
-              <span v-if="brand.fromYear" class="text-body-sm text-primary">{{
-                brand.fromYear
+              <span v-if="brand.partsCount !== undefined" class="text-body-sm text-primary">{{
+                brand.partsCount
               }}</span>
               <ArrowDownIcon
                 class="size-4 text-secondary transition-transform"

@@ -14,13 +14,6 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'orders', signedIn: 'trader', nav: 'orders', footerGap: 115 },
       },
       {
-        path: 'orders/:id',
-        name: 'order-details',
-        component: () => import('@/views/orders/OrderDetailsView.vue'),
-        props: true,
-        meta: { title: 'orderDetails', signedIn: 'trader', nav: 'orders', footerGap: 261 },
-      },
-      {
         path: 'orders/:id/return',
         name: 'order-return',
         component: () => import('@/views/orders/ReturnRequestView.vue'),

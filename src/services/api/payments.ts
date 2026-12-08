@@ -295,10 +295,13 @@ function roundMoney(value: number): number {
   return Math.round(value * 100) / 100
 }
 
-/** The statuses the design words itself, in its tones; the others keep the API's label. */
+/**
+ * The statuses the design words itself, in its tones; the others keep the API's label. A transfer
+ * with no receipt yet reads «بانتظار الإيصال»: «بانتظار الدفع» would look as if nothing was sent.
+ */
 const ROW_STATUS: Record<PaymentStatus, PaymentRow['status']> = {
   pending: { tone: 'pending', key: 'pending' },
-  awaiting_receipt: { tone: 'pending', key: 'pending' },
+  awaiting_receipt: { tone: 'pending' },
   paid: { tone: 'paid', key: 'paid' },
   failed: { tone: 'error', key: 'failed' },
   expired: { tone: 'error', key: 'failed' },

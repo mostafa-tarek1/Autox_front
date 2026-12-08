@@ -3,19 +3,17 @@ import { describe, expect, it } from 'vitest'
 import { useFakeApi } from '@/__tests__/support/fakeApi'
 import { orderItem } from '@/__tests__/support/payments'
 import {
+  cancelOrderItems,
   collectOrders,
   openReturn,
   orderOf,
   partDetails,
   sellerStatus,
-  stageChip,
   toSellerOrders,
-  toShipments,
   withIssue,
   type Order,
   type OrderItem,
   type OrderListEntry,
-  type ShipmentItem,
 } from '@/services/api/orders'
 
 const formatDate = (value: string | null | undefined) => `date:${value}`
@@ -121,21 +119,6 @@ describe('orders API', () => {
     )
   })
 
-  it("words the order's stage as the design does, and keeps the API's label for the others", () => {
-    expect(stageChip({ value: 'in_transit', label: 'في الطريق' })).toEqual({
-      status: 'shipping',
-      statusLabel: undefined,
-    })
-    expect(stageChip({ value: 'settled', label: 'مكتمل' })).toEqual({
-      status: 'completed',
-      statusLabel: undefined,
-    })
-    expect(stageChip({ value: 'refunded', label: 'تم الاسترداد' })).toEqual({
-      status: 'paid',
-      statusLabel: 'تم الاسترداد',
-    })
-  })
-
   it("marks only the supplier whose items the troubled payment holds, with «اعادة الدفع»", () => {
     const issue = { status: 'paymentRejected' as const, payment: '6HT3Q8WKDN', itemIds: [2] }
     const sellers = toSellerOrders(
@@ -183,30 +166,35 @@ describe('orders API', () => {
     expect(groups[0]?.items.map((line) => line.statusLabel)).toEqual([undefined, 'متاح', undefined])
   })
 
-  it('shows a shipment at its least advanced stage, and a line its own stage when it differs', () => {
-    const shipment = (id: number, stage: ShipmentItem['stage']['value'], label: string) =>
-      ({
-        order_item_id: id,
-        label: 'المورد 1',
-        part: { id, number: `P-${id}`, name: `قطعة ${id}` },
-        quantity: 1,
-        refundable_quantity: 1,
-        stage: { value: stage, label },
-        can_request_return: stage === 'received',
-        return_requests: [],
-      }) as unknown as ShipmentItem
+  it("offers «حذف الطلب» for a supplier's cancellable items, and hides what was cancelled", () => {
+    const cancellable = (entry: OrderItem) => ({ ...entry, can_cancel: true })
+    const groups = toSellerOrders(
+      order([
+        cancellable(item(1, 'المورد 1', 'available', 50)),
+        cancellable(item(2, 'المورد 1', 'awaiting', 40)),
+        item(3, 'المورد 1', 'paid', 30),
+        { ...item(4, 'المورد 1', 'cancelled', 20), status_label: 'ألغاه التاجر' },
+        item(5, 'المورد 2', 'paid', 100),
+        item(6, 'المورد 3', 'cancelled', 60),
+      ]),
+      formatDate,
+    )
 
-    const [first] = toShipments(order([item(1, 'المورد 1', 'paid'), item(2, 'المورد 1', 'paid')]), {
-      order_reference: '7KQ2M9XH4P',
-      return_policy: null,
-      photo_limits: { count: 3, kb: 2048, types: ['jpg'] },
-      items: [shipment(1, 'received', 'تم الاستلام'), shipment(2, 'in_transit', 'قيد الشحن')],
-    })
+    // «المورد 3» had nothing left: it is gone, as the design's delete removes it.
+    expect(groups.map((group) => group.seller)).toEqual(['المورد 1', 'المورد 2'])
+    expect(groups[0]).toMatchObject({ cancellable: [1, 2], total: 120 })
+    expect(groups[0]?.items.map((line) => line.id)).toEqual(['1', '2', '3'])
+    expect(groups[1]?.cancellable).toEqual([])
+  })
 
-    // In transit is a stage the design names («التجهيز والشحن»): no API label to show instead.
-    expect(first).toMatchObject({ status: 'shipping', number: 1, canRequestReturn: true })
-    expect(first?.statusLabel).toBeUndefined()
-    expect(first?.items.map((line) => line.statusLabel)).toEqual(['تم الاستلام', undefined])
+  it('cancels the chosen items in one request, all or none', async () => {
+    const { requests } = useFakeApi(() => ({ data: order([]) }))
+
+    await cancelOrderItems('7KQ2M9XH4P', [21, 22])
+
+    expect(requests.map((request) => [request.method, request.path, request.body])).toEqual([
+      ['POST', 'orders/7KQ2M9XH4P/cancellations', { item_ids: [21, 22] }],
+    ])
   })
 
   it('sends a return as multipart with `photos[]`, leaving out an empty note', async () => {

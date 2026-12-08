@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import InfoIcon from '@/assets/icons/information-circle--solid-rounded.svg'
+import { orderLink } from '@/components/orders/orderLink'
 import BankTransferForm from '@/components/shop/BankTransferForm.vue'
 import CheckoutLayout from '@/components/shop/CheckoutLayout.vue'
 import OrderSummary from '@/components/shop/OrderSummary.vue'
@@ -139,7 +140,7 @@ async function upload(receipt: ReceiptUpload): Promise<void> {
 /** «متابعة حالة الطلب», as the design: however the confirmation closes, the order follows. */
 watch(isSentOpen, (isOpen, wasOpen) => {
   if (wasOpen && !isOpen && payment.value) {
-    void router.push({ name: 'order-details', params: { id: payment.value.order_reference } })
+    void router.push(orderLink(payment.value.order_reference))
   }
 })
 

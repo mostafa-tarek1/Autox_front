@@ -23,7 +23,6 @@ function routerFor(path: string): Router {
       { path: '/checkout/payment', name: 'checkout-payment', component: Page },
       { path: '/checkout/payment/bank-transfer', name: 'checkout-bank-transfer', component: Page },
       { path: '/payments/:reference', name: 'payment-result', component: Page },
-      { path: '/orders/:id', name: 'order-details', component: Page },
     ],
   })
   void router.replace(path)
@@ -294,7 +293,7 @@ describe('bank transfer page', () => {
     expect(dialog().textContent).toContain('تم الارسال بنجاح')
     dialogButton('متابعة حالة الطلب').click()
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe(`/orders/${transfer.order_reference}`)
+    expect(router.currentRoute.value.fullPath).toBe(`/orders?order=${transfer.order_reference}`)
   })
 
   it("shows the server's refusal of the transfer day under that field", async () => {

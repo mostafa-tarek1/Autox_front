@@ -1,0 +1,187 @@
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { useFakeApi, type FakeReply, type RecordedRequest } from '@/__tests__/support/fakeApi'
+import { orderItem } from '@/__tests__/support/payments'
+import { i18n } from '@/plugins/i18n'
+import type { Order } from '@/services/api/orders'
+import OrdersView from '@/views/orders/OrdersView.vue'
+
+const Page = defineComponent({ render: () => null })
+const mounted: VueWrapper[] = []
+
+afterEach(() => {
+  mounted.splice(0).forEach((wrapper) => wrapper.unmount())
+  vi.restoreAllMocks()
+})
+
+function order(reference: string, status: Order['status']): Order {
+  return {
+    reference,
+    status,
+    status_label: status === 'open' ? 'مفتوح' : 'مغلق',
+    requested_at: '2026-12-01T09:00:00Z',
+    closed_at: status === 'open' ? null : '2026-12-03T09:00:00Z',
+    items: [{ ...orderItem(1, 115, 2), status: 'paid', status_label: 'مدفوع' }],
+  }
+}
+
+function listOf(...orders: Order[]): FakeReply {
+  return {
+    data: { orders, meta: { current_page: 1, last_page: 1, total: orders.length } },
+  }
+}
+
+function closedOrders(request: RecordedRequest): FakeReply {
+  if (request.path === 'orders/HKG997X32V') {
+    return { data: order('HKG997X32V', 'closed') }
+  }
+  return request.path.startsWith('orders?')
+    ? listOf(order('WW77832EV5', 'closed'))
+    : { status: 404 }
+}
+
+async function mountOrders(
+  path: string,
+  handler: (request: RecordedRequest) => FakeReply = closedOrders,
+) {
+  const server = useFakeApi(handler)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'home', component: Page },
+      { path: '/orders', name: 'orders', component: OrdersView },
+      { path: '/returns', name: 'returns', component: Page },
+      { path: '/orders/:id/return', name: 'order-return', component: Page },
+      { path: '/checkout/payment', name: 'checkout-payment', component: Page },
+      { path: '/checkout/payment/bank-transfer', name: 'checkout-bank-transfer', component: Page },
+    ],
+  })
+  await router.replace(path)
+  const wrapper = mount(OrdersView, { global: { plugins: [router, i18n, createPinia()] } })
+  mounted.push(wrapper)
+  await flushPromises()
+  return { ...server, router, wrapper }
+}
+
+/** Each order card is labelled «رقم الطلب: N». */
+function orderNumbers(wrapper: VueWrapper): string[] {
+  return wrapper
+    .findAll('article[aria-label]')
+    .map((card) => card.attributes('aria-label')!.split(' ').at(-1)!)
+}
+
+describe('«تفاصيل الطلب» in the orders list', () => {
+  it('shows the one order on its own tab, its number in the search box', async () => {
+    const { wrapper, router, requests } = await mountOrders('/orders?order=HKG997X32V')
+
+    // A closed order belongs under «الطلبات المنتهية»: the tab follows it, the order is read once.
+    expect(router.currentRoute.value.query).toEqual({ order: 'HKG997X32V', tab: 'previous' })
+    expect(requests.map((request) => request.path)).toEqual(['orders/HKG997X32V'])
+    expect(orderNumbers(wrapper)).toEqual(['HKG997X32V'])
+    expect(wrapper.get<HTMLInputElement>('input[type="search"]').element.value).toBe('HKG997X32V')
+  })
+
+  it('goes back to the whole list once another number is typed', async () => {
+    const { wrapper, router, requests } = await mountOrders('/orders?order=HKG997X32V')
+
+    await wrapper.get('input[type="search"]').setValue('WW7')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query).toEqual({ tab: 'previous' })
+    expect(requests.at(-1)?.path).toBe('orders?page=1&status=closed')
+    expect(orderNumbers(wrapper)).toEqual(['WW77832EV5'])
+  })
+})
+
+/** An open order: «المورد 1» waits for payment and can be deleted, «المورد 2» is paid. */
+function openOrder(): Order {
+  const base = order('7KQ2M9XH4P', 'open')
+  const paid = base.items[0]!
+  return {
+    ...base,
+    items: [
+      { ...paid, id: 21, status: 'available', status_label: 'متاح', can_cancel: true },
+      { ...paid, id: 22, status: 'awaiting', status_label: 'بانتظار الرد', can_cancel: true },
+      { ...paid, id: 23, label: 'المورد 2' },
+    ],
+  }
+}
+
+function bins(wrapper: VueWrapper) {
+  return wrapper.findAll('button[aria-label^="حذف طلب"]')
+}
+
+describe('«حذف الطلب» on a seller', () => {
+  it("cancels the seller's unpaid items once asked, and leaves the paid ones", async () => {
+    const cancelled = openOrder()
+    cancelled.items = cancelled.items.map((item) =>
+      item.can_cancel ? { ...item, status: 'cancelled', status_label: 'ألغاه التاجر', can_cancel: false } : item,
+    )
+    const { wrapper, requests } = await mountOrders('/orders', (request) =>
+      request.method === 'POST' ? { message: 'تم إلغاء القطع.', data: cancelled } : listOf(openOrder()),
+    )
+
+    expect(bins(wrapper).map((bin) => bin.attributes('aria-label'))).toEqual([
+      'حذف طلب الشركة رقم 1',
+    ])
+    await bins(wrapper)[0]!.trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('حذف طلب الشركة رقم 1؟')
+    expect(requests.filter((request) => request.method === 'POST')).toEqual([])
+
+    const confirm = [...document.body.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'نعم، احذف الطلب',
+    )
+    confirm?.click()
+    await flushPromises()
+
+    expect(requests.at(-1)).toMatchObject({
+      method: 'POST',
+      path: 'orders/7KQ2M9XH4P/cancellations',
+      body: { item_ids: [21, 22] },
+    })
+    // Only «المورد 2» is left, paid: no bin, and the dialog is closed.
+    const card = wrapper.get('article').text()
+    expect(card).toContain('الشركة رقم 2')
+    expect(card).not.toContain('الشركة رقم 1')
+    expect(bins(wrapper)).toEqual([])
+    expect(document.body.textContent).not.toContain('حذف طلب الشركة رقم 1؟')
+  })
+
+  it('reads the order again and says why when the server refuses', async () => {
+    const paidMeanwhile = openOrder()
+    paidMeanwhile.items = paidMeanwhile.items.map((item) => ({
+      ...item,
+      status: 'paid',
+      status_label: 'مدفوع',
+      can_cancel: false,
+    }))
+    const { wrapper, requests } = await mountOrders('/orders', (request) => {
+      if (request.method === 'POST') {
+        return {
+          status: 422,
+          message: 'لا يمكن إلغاء بعض هذه القطع: دُفعت أو قيد الدفع أو انتهت حالتها.',
+          data: { code: 'items_not_cancellable', item_ids: [21] },
+        }
+      }
+      return request.path === 'orders/7KQ2M9XH4P' ? { data: paidMeanwhile } : listOf(openOrder())
+    })
+
+    await bins(wrapper)[0]!.trigger('click')
+    await flushPromises()
+    ;[...document.body.querySelectorAll('button')]
+      .find((button) => button.textContent?.trim() === 'نعم، احذف الطلب')
+      ?.click()
+    await flushPromises()
+
+    expect(requests.at(-1)?.path).toBe('orders/7KQ2M9XH4P')
+    expect(document.body.querySelector('[role="dialog"] [role="alert"]')?.textContent).toBe(
+      'لا يمكن إلغاء بعض هذه القطع: دُفعت أو قيد الدفع أو انتهت حالتها.',
+    )
+    expect(bins(wrapper)).toEqual([])
+  })
+})

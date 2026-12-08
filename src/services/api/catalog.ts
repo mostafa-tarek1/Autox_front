@@ -18,6 +18,7 @@ export interface CatalogFilters {
     id: number
     name: string
     logo?: string | null
+    /** The parts the trader finds of this brand: the number the design shows beside its name. */
     parts_count?: number
     part_types?: Array<{ value: PartType; count: number }>
     origin_countries?: Array<{ id: number; count: number }>
@@ -124,6 +125,7 @@ export function filtersToBrands(filters: CatalogFilters): CarBrand[] {
     id: String(brand.id),
     name: brand.name,
     logo: brand.logo ?? '',
+    ...(brand.parts_count === undefined ? {} : { partsCount: brand.parts_count }),
     partTypes:
       brand.part_types?.map((type) => ({ type: type.value, count: type.count })) ?? allTypes,
     countries:
