@@ -47,6 +47,7 @@
     "payment": {
       "title": "ادائیگی",
       "chooseMethod": "ادائیگی کا طریقہ منتخب کریں",
+      "cardFeeNote": "نوٹ: Visa یا Mastercard سے ادائیگی پر {rate}% فیس لاگو ہوتی ہے",
       "methods": {
         "wallet": "والیٹ سے ادائیگی",
         "card": "Visa یا Mastercard",
@@ -105,8 +106,7 @@
       "sent": "کامیابی سے بھیج دیا گیا",
       "paymentReference": "ادائیگی کوڈ",
       "payBefore": "رسید اپ لوڈ کرنے کی آخری تاریخ",
-      "noPayment": "پہلے ادائیگی کے صفحے پر بینک ٹرانسفر منتخب کریں۔",
-      "viewPayment": "ادائیگی کی حالت دیکھیں"
+      "noPayment": "پہلے ادائیگی کے صفحے پر بینک ٹرانسفر منتخب کریں۔"
     },
     "address": {
       "city": "شہر",

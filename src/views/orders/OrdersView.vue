@@ -26,7 +26,7 @@ const ORDERS_PER_LOAD = 10
 const { t, locale } = useI18n()
 const route = useRoute()
 const errorMessage = useApiErrorMessage()
-const { formatDateTime } = useDateTime()
+const { formatDate, formatDeadline } = useDateTime()
 const invoice = useOrderInvoice()
 
 type ListTab = 'current' | 'previous'
@@ -66,7 +66,7 @@ async function loadMore(): Promise<void> {
     }
     loaded.value = [
       ...loaded.value,
-      ...details.map((order) => toOrderRequest(order, formatDateTime)),
+      ...details.map((order) => toOrderRequest(order, formatDate, formatDeadline)),
     ]
     nextPage.value = next
   } catch (caught) {

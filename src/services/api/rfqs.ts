@@ -105,17 +105,19 @@ export function cancelRfq(reference: string): Promise<Rfq> {
   return api<Rfq>(`rfqs/${encodeURIComponent(reference)}/cancel`, { method: 'POST' })
 }
 
+/** `formatDate` gives the request date, `formatMoment` its deadlines (with their time). */
 export function toQuoteRequest(
   rfq: Rfq,
   formatDate: (value: string | null | undefined) => string,
+  formatMoment: (value: string | null | undefined) => string = formatDate,
 ): QuoteRequest {
   return {
     id: rfq.reference,
     date: formatDate(rfq.created_at),
     status: rfq.status,
     statusLabel: rfq.status_label,
-    respondBy: formatDate(rfq.response_deadline_at),
-    validUntil: formatDate(rfq.valid_until),
+    respondBy: formatMoment(rfq.response_deadline_at),
+    validUntil: formatMoment(rfq.valid_until),
     items: rfq.items.map((item) => ({
       id: String(item.part_id),
       name: item.part_name,

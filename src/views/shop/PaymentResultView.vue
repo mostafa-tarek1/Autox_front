@@ -15,7 +15,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { useDateTime } from '@/composables/useDateTime'
 import { usePaymentStatus } from '@/composables/usePaymentStatus'
-import { summarize, type Payment, type PaymentStatus } from '@/services/api/payments'
+import { METHOD_COPY, summarize, type Payment, type PaymentStatus } from '@/services/api/payments'
 import { amount } from '@/services/api/types'
 
 /**
@@ -97,7 +97,7 @@ function detailsOf(current: Payment): DetailRow[] {
       text: current.order_reference,
       ltr: true,
     },
-    { key: 'method', label: label('method'), text: current.method_label },
+    { key: 'method', label: label('method'), text: t(METHOD_COPY[current.method]) },
     { key: 'total', label: label('total'), amount: amount(current.total) },
   ]
   if (current.status === 'short') {

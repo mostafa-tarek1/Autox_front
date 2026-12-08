@@ -49,7 +49,9 @@ const payTarget = computed(() => ({ name: 'checkout-payment', query: { order: pr
           <bdi dir="ltr">{{ entry.paymentDeadline }}</bdi>
         </OrderMeta>
         <OrderMeta :icon="BuildingIcon" :label="t('orders.meta.seller')">{{
-          localized(entry.seller)
+          entry.position
+            ? t('catalog.supplierLabel', { position: entry.position })
+            : localized(entry.seller)
         }}</OrderMeta>
         <span class="inline-flex items-center gap-1 text-body-sm whitespace-nowrap">
           <PaymentIcon class="size-4 text-primary" aria-hidden="true" />

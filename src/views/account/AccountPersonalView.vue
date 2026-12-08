@@ -36,6 +36,11 @@ const isOtpOpen = ref(false)
 const challenge = ref<OtpChallenge | null>(null)
 const newPhone = ref('')
 
+/** «+966 551234567», as the design shows it. */
+function displayPhone(phone: string): string {
+  return phone.replace(/^\+966\s*/, '+966 ')
+}
+
 /** `+966501234567` → `0501234567`, the format the form takes. */
 function localPhone(phone: string): string {
   return phone.replace(/^\+966/, '0')
@@ -50,7 +55,7 @@ const profile = computed<PersonalValues>(() => ({
 const details = computed(() => [
   { label: t('account.personal.name'), value: profile.value.name },
   { label: t('account.personal.email'), value: profile.value.email, ltr: true },
-  { label: t('account.personal.phone'), value: auth.account?.phone ?? '', ltr: true },
+  { label: t('account.personal.phone'), value: displayPhone(auth.account?.phone ?? ''), ltr: true },
 ])
 
 function startEditing(): void {
@@ -176,7 +181,6 @@ async function resendPhoneCode(): Promise<void> {
 
   <OtpDialog
     v-model:open="isOtpOpen"
-    :masked-phone="challenge?.verification.masked_identifier"
     :code-length="challenge?.verification.code_length"
     :verify="confirmPhone"
     :resend="resendPhoneCode"

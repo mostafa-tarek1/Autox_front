@@ -21,7 +21,7 @@ const ORDERS_PER_LOAD = 10
 
 const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
-const { formatDateTime } = useDateTime()
+const { formatDate } = useDateTime()
 
 const loaded = ref<Array<ReturnRequest & { createdAt: string }>>([])
 const nextPage = ref<number | null>(1)
@@ -60,7 +60,7 @@ async function loadMore(): Promise<void> {
     const found = perOrder.flatMap((shipments) =>
       shipments.items.flatMap((item) =>
         item.return_requests.map((request) => ({
-          ...toReturnRequest(request, item, shipments.order_reference, formatDateTime),
+          ...toReturnRequest(request, item, shipments.order_reference, formatDate),
           createdAt: request.created_at,
         })),
       ),

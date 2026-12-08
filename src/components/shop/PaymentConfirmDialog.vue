@@ -7,7 +7,7 @@ import SecurityIcon from '@/assets/icons/security-check--stroke-rounded.svg'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { amount } from '@/services/api/types'
-import type { PaymentOption } from '@/services/api/payments'
+import { METHOD_COPY, type PaymentOption } from '@/services/api/payments'
 
 import SummaryRow from './SummaryRow.vue'
 
@@ -37,7 +37,7 @@ const isTransfer = computed(() => props.option?.method === 'bank_transfer')
 <template>
   <BaseModal
     v-model:open="open"
-    :title="option?.label ?? ''"
+    :title="option ? t(METHOD_COPY[option.method]) : ''"
     :dismissible="!loading"
     panel-class="max-w-[584px] px-6 pt-16 pb-10 sm:px-10"
     title-class="mb-8 text-h3"

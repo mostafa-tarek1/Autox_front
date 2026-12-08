@@ -75,7 +75,9 @@ const cheapestId = computed(
           :class="offer.accepted || offer.id === cheapestId ? 'border-accent' : 'border-line'"
         >
           <div class="flex flex-wrap items-center gap-6">
-            <span class="text-body-sm text-ink">{{ offer.supplier }}</span>
+            <span class="text-body-sm text-ink">{{
+              t('catalog.supplierLabel', { position: offer.id })
+            }}</span>
             <BaseChip v-if="offer.accepted" tone="success" class="h-6 px-2 py-1">
               {{ t('quotes.acceptedOffer') }}
             </BaseChip>

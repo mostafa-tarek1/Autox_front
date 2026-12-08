@@ -76,6 +76,8 @@ export interface Order {
 export interface SellerOrder {
   id: string
   seller: LocalizedText
+  /** The N of the API's «المورد N»: shown as the design's «الشركة رقم N». */
+  position?: number
   status: OrderStatus
   total: number
   /** `awaitingPayment`: time the confirmed stock is held until ("موعد الدفع ينتهي في"). */

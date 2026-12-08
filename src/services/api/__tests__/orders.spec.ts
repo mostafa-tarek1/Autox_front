@@ -124,11 +124,9 @@ describe('orders API', () => {
       items: [shipment(1, 'received', 'تم الاستلام'), shipment(2, 'in_transit', 'قيد الشحن')],
     })
 
-    expect(first).toMatchObject({
-      status: 'shipping',
-      statusLabel: 'قيد الشحن',
-      canRequestReturn: true,
-    })
+    // In transit is a stage the design names («التجهيز والشحن»): no API label to show instead.
+    expect(first).toMatchObject({ status: 'shipping', number: 1, canRequestReturn: true })
+    expect(first?.statusLabel).toBeUndefined()
     expect(first?.items.map((line) => line.statusLabel)).toEqual(['تم الاستلام', undefined])
   })
 

@@ -499,7 +499,6 @@ async function run(
 
   <OtpDialog
     v-model:open="isOtpOpen"
-    :masked-phone="challenge?.masked_identifier"
     :code-length="challenge?.code_length"
     :verify="confirmWithCode"
     :resend="resendCode"

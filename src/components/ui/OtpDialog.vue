@@ -22,8 +22,6 @@ const props = withDefaults(
   defineProps<{
     title?: string
     subtitle?: string
-    /** Where the code went (`masked_identifier`). */
-    maskedPhone?: string
     codeLength?: number
     verify?: (code: string) => Promise<void>
     /** Asks for a new code (`429` with a cooldown is shown as the server says). */
@@ -34,7 +32,6 @@ const props = withDefaults(
   {
     title: undefined,
     subtitle: undefined,
-    maskedPhone: undefined,
     codeLength: 4,
     verify: undefined,
     resend: undefined,
@@ -55,11 +52,7 @@ const isResending = ref(false)
 const isComplete = computed(() => code.value.length === props.codeLength)
 const { seconds: resendWait, waitFor, waitUntil } = useResendCountdown()
 
-const subtitleText = computed(
-  () =>
-    props.subtitle ??
-    (props.maskedPhone ? t('otp.sentTo', { phone: props.maskedPhone }) : t('otp.subtitle')),
-)
+const subtitleText = computed(() => props.subtitle ?? t('otp.subtitle'))
 
 watch(open, (isOpen) => {
   if (isOpen) {

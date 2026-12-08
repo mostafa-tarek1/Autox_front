@@ -24,7 +24,7 @@ import { mapWithLimit } from '@/services/api/types'
 const { t, locale } = useI18n()
 const router = useRouter()
 const errorMessage = useApiErrorMessage()
-const { formatDateTime } = useDateTime()
+const { formatDate, formatDateTime } = useDateTime()
 
 const requests = ref<QuoteRequest[]>([])
 const nextPage = ref<number | null>(1)
@@ -68,7 +68,7 @@ async function loadMore(): Promise<void> {
     }
     requests.value = [
       ...requests.value,
-      ...details.map((rfq) => toQuoteRequest(rfq, formatDateTime)),
+      ...details.map((rfq) => toQuoteRequest(rfq, formatDate, formatDateTime)),
     ]
     nextPage.value = meta.current_page < meta.last_page ? meta.current_page + 1 : null
   } catch (caught) {
@@ -98,7 +98,7 @@ function replace(request: QuoteRequest): void {
 
 async function refresh(reference: string): Promise<void> {
   try {
-    replace(toQuoteRequest(await fetchRfq(reference), formatDateTime))
+    replace(toQuoteRequest(await fetchRfq(reference), formatDate, formatDateTime))
   } catch {
     // The error already shown says what happened; the list stays as it was.
   }
@@ -149,7 +149,7 @@ async function confirmCancel(): Promise<void> {
   isCancelling.value = true
   cancelError.value = ''
   try {
-    replace(toQuoteRequest(await cancelRfq(request.id), formatDateTime))
+    replace(toQuoteRequest(await cancelRfq(request.id), formatDate, formatDateTime))
     isCancelOpen.value = false
   } catch (caught) {
     cancelError.value = errorMessage(caught)
@@ -169,9 +169,6 @@ async function confirmCancel(): Promise<void> {
   />
 
   <div class="page-container flex flex-col gap-6 pt-10">
-    <div class="flex justify-end">
-      <BaseButton :to="{ name: 'quote-request' }">{{ t('quotes.newRequest') }}</BaseButton>
-    </div>
     <p
       v-if="error"
       class="flex items-center gap-2 rounded-xl bg-error/10 p-3 text-body-md text-ink"
@@ -203,7 +200,7 @@ async function confirmCancel(): Promise<void> {
       class="flex flex-col items-center gap-4 rounded-3xl bg-white p-10 text-center"
     >
       <p class="text-body-md text-secondary">{{ t('quotes.empty') }}</p>
-      <BaseButton :to="{ name: 'quote-request' }">{{ t('quotes.newRequest') }}</BaseButton>
+      <BaseButton :to="{ name: 'home' }">{{ t('quotes.searchParts') }}</BaseButton>
     </div>
     <div v-if="nextPage !== null && (requests.length || error)" class="flex justify-center">
       <BaseButton variant="outline" :loading="isLoading" @click="loadMore">

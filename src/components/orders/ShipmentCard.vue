@@ -30,7 +30,7 @@ const canReturn = computed(
     >
       <div class="flex flex-wrap items-center gap-x-8 gap-y-2">
         <h3 class="text-h4 text-ink">
-          {{ shipment.label ?? t('orders.shipment', { number: shipment.number }) }}
+          {{ t('orders.shipment', { number: shipment.number }) }}
         </h3>
         <OrderStatusChip :status="shipment.status" :label="shipment.statusLabel" />
         <OrderMeta

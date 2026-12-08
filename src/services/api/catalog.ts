@@ -146,7 +146,11 @@ export function offerToProduct(
     discounted: offer.discounted,
     inStock: offer.in_stock,
     highlight: offer.position === 1 && offersCount > 1 ? 'cheapest' : undefined,
-    alternatives: offer.alternatives?.map(partToProduct),
+    // An alternative shows its part's lowest price: «اقل سعر», as in the design.
+    alternatives: offer.alternatives?.map((part) => ({
+      ...partToProduct(part),
+      highlight: 'cheapest' as const,
+    })),
   }
 }
 

@@ -6,6 +6,8 @@
   "quotes": {
     "title": "Quotation requests",
     "offersSubmitted": "{count} offers received",
+    "awaitingOffers": "Awaiting offers",
+    "searchParts": "Search for parts",
     "requestDate": "Request date:",
     "quantity": "Qty: {count}",
     "viewOffers": "View offers",
@@ -47,7 +49,6 @@
     "acceptedOffer": "Accepted offer",
     "includesVat": "VAT included",
     "transferOnly": "Accepting an offer creates an order paid by bank transfer only.",
-    "newRequest": "New quotation request",
     "loading": "Loading requests…",
     "loadMore": "Show more",
     "cancel": {

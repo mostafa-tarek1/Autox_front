@@ -29,6 +29,22 @@ const TONES: Record<QuoteStatus, 'pending' | 'highlight' | 'success' | 'error'> 
 const isLive = computed(
   () => props.request.status === 'open' || props.request.status === 'quoting_closed',
 )
+
+/**
+ * The design's single chip while the request is live: «تم تقديم N عروض», or «بانتظار تقديم عروض»
+ * while it is open. Any other state (accepted, cancelled, expired, closed without offers) has no
+ * design chip: the API's label says it.
+ */
+const chip = computed<{ tone: 'pending' | 'highlight' | 'success' | 'error'; text: string }>(() => {
+  const { status, offers, statusLabel } = props.request
+  if (isLive.value && offers.length) {
+    return { tone: 'highlight', text: t('quotes.offersSubmitted', { count: offers.length }) }
+  }
+  if (status === 'open') {
+    return { tone: 'pending', text: t('quotes.awaitingOffers') }
+  }
+  return { tone: TONES[status], text: statusLabel }
+})
 </script>
 
 <template>
@@ -37,10 +53,7 @@ const isLive = computed(
       class="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface px-4 py-3"
     >
       <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <StatusChip :tone="TONES[request.status]">{{ request.statusLabel }}</StatusChip>
-        <StatusChip v-if="isLive && request.offers.length" tone="highlight">
-          {{ t('quotes.offersSubmitted', { count: request.offers.length }) }}
-        </StatusChip>
+        <StatusChip :tone="chip.tone">{{ chip.text }}</StatusChip>
         <p class="text-body-sm">
           <span class="text-secondary">{{ t('quotes.reference') }}</span>
           <bdi dir="ltr" class="text-ink tabular-nums">{{ request.id }}</bdi>

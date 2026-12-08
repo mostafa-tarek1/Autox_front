@@ -38,7 +38,7 @@ import { useAuthStore } from '@/stores/auth'
 const props = defineProps<{ id: string }>()
 const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
-const { formatDateTime } = useDateTime()
+const { formatDate, formatDeadline } = useDateTime()
 const invoice = useOrderInvoice()
 const auth = useAuthStore()
 
@@ -98,7 +98,7 @@ const header = computed<UiOrder | null>(() =>
         number: order.value.reference,
         kind: isPaid.value ? 'placed' : 'request',
         status: sellerStatus(order.value.items),
-        date: formatDateTime(order.value.requested_at),
+        date: formatDate(order.value.requested_at),
         total: summary.value.total,
         items: [],
         shipments: [],
@@ -108,7 +108,7 @@ const header = computed<UiOrder | null>(() =>
 /** Supplier parts with nothing paid yet: availability, payment, or dropped. */
 const waiting = computed(() =>
   order.value
-    ? toSellerOrders(order.value, formatDateTime).filter(
+    ? toSellerOrders(order.value, formatDeadline).filter(
         (entry) =>
           !order.value?.items.some((item) => item.label === entry.seller && item.status === 'paid'),
       )

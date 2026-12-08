@@ -87,7 +87,6 @@
     "title": "Enter the OTP code",
     "subtitle": "Enter the OTP code sent to your mobile number",
     "confirm": "Confirm",
-    "sentTo": "We sent the code to {phone}",
     "resend": "Resend the code",
     "resent": "A new code was sent",
     "resendIn": "Resend in {seconds} s"

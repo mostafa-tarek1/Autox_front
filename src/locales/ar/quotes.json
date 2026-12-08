@@ -6,6 +6,8 @@
   "quotes": {
     "title": "طلبات عروض الاسعار",
     "offersSubmitted": "تم تقديم {count} عروض",
+    "awaitingOffers": "بانتظار تقديم عروض",
+    "searchParts": "ابحث عن قطع الغيار",
     "requestDate": "تاريخ الطلب:",
     "quantity": "عدد: {count}",
     "viewOffers": "رؤية العروض",
@@ -47,7 +49,6 @@
     "acceptedOffer": "العرض المقبول",
     "includesVat": "شامل ضريبة القيمة المضافة",
     "transferOnly": "عند قبول عرض يُنشأ طلب يُدفع بالتحويل البنكي فقط.",
-    "newRequest": "طلب عرض سعر جديد",
     "loading": "جاري تحميل الطلبات…",
     "loadMore": "عرض المزيد",
     "cancel": {

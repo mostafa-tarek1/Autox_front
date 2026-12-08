@@ -38,7 +38,13 @@
       "submit": "Save details",
       "pendingChange": "Change of {kind} waiting for review",
       "requestedAt": "Sent on {date}",
-      "withdrawChange": "Withdraw request"
+      "withdrawChange": "Withdraw request",
+      "replaceDocument": "Replace {name}",
+      "documentKinds": {
+        "commercialRegister": "Commercial register",
+        "taxRegister": "VAT register",
+        "nationalAddress": "National address proof"
+      }
     },
     "addresses": {
       "title": "Shipping addresses",
@@ -137,6 +143,14 @@
     "pendingInfoLabel": "What is the pending balance?",
     "requestWithdraw": "Withdraw",
     "noReference": "—",
+    "operations": {
+      "walletWithdrawal": "Wallet withdrawal",
+      "returnRefund": "Return refund",
+      "cardFee": "Card payment fee",
+      "deposit": "Deposit",
+      "purchase": "Purchase",
+      "withdrawal": "Withdrawal"
+    },
     "withdrawals": {
       "title": "Withdrawal requests",
       "receipt": "Transfer receipt",

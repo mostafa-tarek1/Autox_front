@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import BuildingIcon from '@/assets/icons/building-03--stroke-rounded.svg'
 import FileIcon from '@/assets/icons/file-02--solid-rounded.svg'
+import EditIcon from '@/assets/icons/pencil-edit-02--solid-rounded.svg'
 import AccountCard from '@/components/account/AccountCard.vue'
 import AccountDetailList from '@/components/account/AccountDetailList.vue'
 import CompanyInfoForm, { type CompanyFormValues } from '@/components/account/CompanyInfoForm.vue'
@@ -52,6 +53,18 @@ const details = computed(() => [
 ])
 
 const documents = computed(() => auth.account?.documents ?? [])
+
+/** The design's names for the documents («السجل التجاري»…); another type keeps the API's label. */
+const DOCUMENT_KINDS: Readonly<Record<string, string>> = {
+  commercial_register: 'account.company.documentKinds.commercialRegister',
+  vat_certificate: 'account.company.documentKinds.taxRegister',
+  national_address: 'account.company.documentKinds.nationalAddress',
+}
+
+function documentName(document: { type: string; type_label: string }): string {
+  const key = DOCUMENT_KINDS[document.type]
+  return key ? t(key) : document.type_label
+}
 const pendingRequests = computed(() => auth.account?.pending_change_requests ?? [])
 
 const FIELDS: Record<string, keyof CompanyFormValues> = {
@@ -161,13 +174,25 @@ async function withdraw(id: number): Promise<void> {
             <li
               v-for="document in documents"
               :key="document.type"
-              class="flex h-12 items-center gap-1 rounded-lg bg-surface p-3"
+              class="flex h-12 items-center gap-6 rounded-lg bg-surface p-3"
               :title="document.original_name"
             >
-              <span class="grid size-6 place-items-center rounded-lg bg-white p-1 text-secondary">
-                <FileIcon class="size-4" aria-hidden="true" />
+              <span class="flex items-center gap-1">
+                <span class="grid size-6 place-items-center rounded-lg bg-white p-1 text-secondary">
+                  <FileIcon class="size-4" aria-hidden="true" />
+                </span>
+                <span class="text-body-sm text-primary">{{ documentName(document) }}</span>
               </span>
-              <span class="text-body-sm text-primary">{{ document.type_label }}</span>
+              <span class="flex items-center gap-2 text-primary">
+                <button
+                  type="button"
+                  class="transition-opacity hover:opacity-70"
+                  :aria-label="t('account.company.replaceDocument', { name: documentName(document) })"
+                  @click="startEditing"
+                >
+                  <EditIcon class="size-4" aria-hidden="true" />
+                </button>
+              </span>
             </li>
           </ul>
         </dd>

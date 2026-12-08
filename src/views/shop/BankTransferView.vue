@@ -44,7 +44,6 @@ const loadError = ref('')
 const isSubmitting = ref(false)
 const submitError = ref('')
 const isSentOpen = ref(false)
-const sentMessage = ref('')
 
 const isShort = computed(() => payment.value?.status === 'short')
 const amountDue = computed(() => {
@@ -115,7 +114,6 @@ async function upload(receipt: File): Promise<void> {
   try {
     const reply = await uploadReceipt(current.reference, receipt)
     payment.value = reply.data
-    sentMessage.value = reply.message || t('shop.bankTransfer.sent')
     isSentOpen.value = true
   } catch (error) {
     if (error instanceof ApiError && error.code === 'not_accepting_receipts') {
@@ -129,10 +127,10 @@ async function upload(receipt: File): Promise<void> {
   }
 }
 
-/** However the confirmation closes, the payment's page shows where it stands now. */
+/** «متابعة حالة الطلب», as the design: however the confirmation closes, the order follows. */
 watch(isSentOpen, (isOpen, wasOpen) => {
   if (wasOpen && !isOpen && payment.value) {
-    void openResult(payment.value.reference)
+    void router.push({ name: 'order-details', params: { id: payment.value.order_reference } })
   }
 })
 
@@ -206,8 +204,8 @@ watch(locale, () => {
 
   <ResultDialog
     v-model:open="isSentOpen"
-    :message="sentMessage"
-    :action-label="t('shop.bankTransfer.viewPayment')"
+    :message="t('shop.bankTransfer.sent')"
+    :action-label="t('shop.cart.trackOrder')"
     @action="isSentOpen = false"
   />
 </template>

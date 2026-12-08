@@ -74,7 +74,7 @@ onMounted(async () => {
     accounts.value = approved.map((account) => ({
       id: String(account.id),
       bankName: bankLabel(account.bank_name, localized),
-      iban: account.iban_masked,
+      iban: account.iban,
     }))
     const preferred = approved.find((account) => account.is_default) ?? approved[0]
     values.bankAccountId = preferred ? String(preferred.id) : ''
@@ -88,7 +88,6 @@ onMounted(async () => {
 const isSubmitting = ref(false)
 const isOtpOpen = ref(false)
 const isDone = ref(false)
-const doneMessage = ref('')
 const formError = ref('')
 const challenge = ref<OtpChallenge['verification'] | null>(null)
 /** Refused for a reason other than the code: the dialog closes and the form says why. */
@@ -126,13 +125,12 @@ async function send(code: string): Promise<void> {
     return
   }
   try {
-    const reply = await requestWithdrawal({
+    await requestWithdrawal({
       amount: values.amount,
       bank_account_id: Number(values.bankAccountId),
       otp_token: challenge.value.otp_token,
       code,
     })
-    doneMessage.value = reply.message
   } catch (caught) {
     if (caught instanceof ApiError && caught.status === 422 && caught.code !== 'invalid_code') {
       refused.value = true
@@ -229,7 +227,6 @@ watch(isDone, (open, wasOpen) => {
 
   <OtpDialog
     v-model:open="isOtpOpen"
-    :masked-phone="challenge?.masked_identifier"
     :code-length="challenge?.code_length"
     :verify="send"
     :resend="resend"
@@ -247,7 +244,7 @@ watch(isDone, (open, wasOpen) => {
       <span class="grid size-10 place-items-center rounded-full bg-accent text-primary">
         <TickIcon class="size-8" aria-hidden="true" />
       </span>
-      <p class="text-h4 text-secondary">{{ doneMessage || t('wallet.withdrawForm.sent') }}</p>
+      <p class="text-h4 text-secondary">{{ t('wallet.withdrawForm.sent') }}</p>
     </div>
   </BaseModal>
 </template>

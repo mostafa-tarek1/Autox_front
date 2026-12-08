@@ -182,10 +182,12 @@ async function run(id: number, action: (id: number) => Promise<ApiEnvelope<Addre
         <div class="flex w-full flex-col items-start gap-6">
           <div class="flex min-w-0 flex-col gap-1">
             <p class="text-body-sm text-secondary">
-              {{ t('account.addresses.label', { number: index + 1 }) }} ·
-              {{ address.delivery_city.name }}
+              {{ t('account.addresses.label', { number: index + 1 }) }}
             </p>
-            <p class="text-body-lg break-words text-ink">{{ address.address }}</p>
+            <!-- The design's one address line: the API keeps the city apart, so it ends the line. -->
+            <p class="text-body-lg break-words text-ink">
+              {{ address.address }}، {{ address.delivery_city.name }}
+            </p>
           </div>
           <div class="flex items-center gap-6">
             <button

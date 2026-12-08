@@ -47,6 +47,7 @@
     "payment": {
       "title": "الدفع",
       "chooseMethod": "اختر طريقة الدفع",
+      "cardFeeNote": "ملاحظة: يتم تطبيق رسوم {rate}% عند الدفع ب Visa , Mastercard",
       "methods": {
         "wallet": "دفع بالمحفظة",
         "card": "فيزا او ماستر كارد",
@@ -105,8 +106,7 @@
       "sent": "تم الارسال بنجاح",
       "paymentReference": "رمز الدفع",
       "payBefore": "ارفع الإيصال قبل",
-      "noPayment": "اختر التحويل البنكي من صفحة الدفع أولًا.",
-      "viewPayment": "متابعة حالة الدفع"
+      "noPayment": "اختر التحويل البنكي من صفحة الدفع أولًا."
     },
     "address": {
       "city": "المدينة",

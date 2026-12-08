@@ -23,6 +23,7 @@ function routerFor(path: string): Router {
       { path: '/checkout/payment', name: 'checkout-payment', component: Page },
       { path: '/checkout/payment/bank-transfer', name: 'checkout-bank-transfer', component: Page },
       { path: '/payments/:reference', name: 'payment-result', component: Page },
+      { path: '/orders/:id', name: 'order-details', component: Page },
     ],
   })
   void router.replace(path)
@@ -260,10 +261,11 @@ describe('bank transfer page', () => {
     await flushPromises()
 
     expect(requests.at(-1)?.path).toBe('payments/6HT3Q8WKDN/receipts')
-    expect(dialog().textContent).toContain('تم رفع الإيصال وهو قيد المراجعة.')
-    dialogButton('متابعة حالة الدفع').click()
+    // The design's confirmation, then «متابعة حالة الطلب» to the order.
+    expect(dialog().textContent).toContain('تم الارسال بنجاح')
+    dialogButton('متابعة حالة الطلب').click()
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/payments/6HT3Q8WKDN')
+    expect(router.currentRoute.value.fullPath).toBe(`/orders/${transfer.order_reference}`)
   })
 
   it('goes to the payment page when the payment no longer takes a receipt', async () => {

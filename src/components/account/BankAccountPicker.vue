@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n'
 
 import type { BankAccountChoice } from './types'
+import { formatIban } from './validators'
 
 /**
  * The bank account a withdrawal goes to (Figma 800:9175): one radio card per approved account with
@@ -37,7 +38,7 @@ const { t } = useI18n()
       </span>
       <span class="flex min-w-0 flex-1 flex-col items-start gap-1">
         <span class="text-body-sm text-ink">{{ account.bankName }}</span>
-        <span dir="ltr" class="text-body-sm text-ink tabular-nums">{{ account.iban }}</span>
+        <span dir="ltr" class="text-body-sm text-ink tabular-nums">{{ formatIban(account.iban) }}</span>
       </span>
     </label>
     <p v-if="!accounts.length" class="rounded-xl bg-surface p-4 text-body-sm text-secondary">

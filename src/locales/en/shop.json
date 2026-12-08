@@ -47,6 +47,7 @@
     "payment": {
       "title": "Payment",
       "chooseMethod": "Choose a payment method",
+      "cardFeeNote": "Note: a {rate}% fee applies when paying with Visa or Mastercard",
       "methods": {
         "wallet": "Pay with wallet",
         "card": "Visa or Mastercard",
@@ -105,8 +106,7 @@
       "sent": "Sent successfully",
       "paymentReference": "Payment code",
       "payBefore": "Upload the receipt before",
-      "noPayment": "Choose bank transfer on the payment page first.",
-      "viewPayment": "Follow the payment status"
+      "noPayment": "Choose bank transfer on the payment page first."
     },
     "address": {
       "city": "City",

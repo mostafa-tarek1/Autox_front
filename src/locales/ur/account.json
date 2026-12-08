@@ -38,7 +38,13 @@
       "submit": "تفصیلات شامل کریں",
       "pendingChange": "{kind} میں تبدیلی کی درخواست زیرِ جائزہ ہے",
       "requestedAt": "{date} کو بھیجی گئی",
-      "withdrawChange": "درخواست واپس لیں"
+      "withdrawChange": "درخواست واپس لیں",
+      "replaceDocument": "{name} تبدیل کریں",
+      "documentKinds": {
+        "commercialRegister": "کمرشل رجسٹریشن",
+        "taxRegister": "ٹیکس رجسٹریشن",
+        "nationalAddress": "قومی پتے کا ثبوت"
+      }
     },
     "addresses": {
       "title": "ترسیل کے پتے",
@@ -137,6 +143,14 @@
     "pendingInfoLabel": "زیرِ التوا بیلنس کیا ہے؟",
     "requestWithdraw": "رقم نکلوانے کی درخواست",
     "noReference": "—",
+    "operations": {
+      "walletWithdrawal": "والیٹ سے رقم نکلوانا",
+      "returnRefund": "واپسی کی رقم جمع",
+      "cardFee": "کارڈ ادائیگی کی فیس کی کٹوتی",
+      "deposit": "رقم جمع",
+      "purchase": "خریداری",
+      "withdrawal": "رقم نکلوانا"
+    },
     "withdrawals": {
       "title": "رقم نکلوانے کی درخواستیں",
       "receipt": "ٹرانسفر کی رسید",

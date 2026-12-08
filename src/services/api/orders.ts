@@ -249,13 +249,17 @@ export function sellerStatus(items: Array<Pick<OrderItem, 'status'>>): UiOrderSt
   return 'quantityUnavailable'
 }
 
+/**
+ * A line of a seller's request, as a compact row: its line total, so the lines add up to the
+ * seller's total as in the design.
+ */
 export function toUiOrderItem(item: OrderItem): UiOrderItem {
   return {
     id: String(item.id),
     title: item.part.name,
     partNumber: item.part.number,
     quantity: item.quantity,
-    price: amount(item.unit_price.total),
+    price: amount(item.line_total),
     statusLabel: isDropped(item) ? item.status_label : undefined,
   }
 }
@@ -271,7 +275,8 @@ function bySupplier<T extends { label: string }>(items: T[]): Array<{ label: str
     .sort((a, b) => supplierNumber(a.label) - supplierNumber(b.label))
 }
 
-export function toSellerOrders(order: Order, formatDate: DateFormatter): SellerOrder[] {
+/** `formatDeadline` gives each seller's payment deadline. */
+export function toSellerOrders(order: Order, formatDeadline: DateFormatter): SellerOrder[] {
   return bySupplier(order.items).map(({ label, items }) => {
     const deadlines = items
       .filter((item) => item.status === 'available' && item.payment_deadline_at)
@@ -280,28 +285,39 @@ export function toSellerOrders(order: Order, formatDate: DateFormatter): SellerO
     return {
       id: `${order.reference}:${label}`,
       seller: label,
+      position: supplierNumber(label),
       status: sellerStatus(items),
       total: roundMoney(
         items
           .filter((item) => !isDropped(item))
           .reduce((sum, item) => sum + amount(item.line_total), 0),
       ),
-      paymentDeadline: deadlines[0] ? formatDate(deadlines[0]) : undefined,
+      paymentDeadline: deadlines[0] ? formatDeadline(deadlines[0]) : undefined,
       items: items.map(toUiOrderItem),
     }
   })
 }
 
-export function toOrderRequest(order: Order, formatDate: DateFormatter): OrderRequest {
+/** `formatDeadline` gives the sellers' payment deadlines (the date format by default). */
+export function toOrderRequest(
+  order: Order,
+  formatDate: DateFormatter,
+  formatDeadline: DateFormatter = formatDate,
+): OrderRequest {
   return {
     id: order.reference,
     number: order.reference,
     date: formatDate(order.requested_at),
-    sellers: toSellerOrders(order, formatDate),
+    sellers: toSellerOrders(order, formatDeadline),
   }
 }
 
-/** A paid item's stage as a status chip: its own label, the closest style. */
+/**
+ * A paid item's stage as a status chip, in the closest style. The stages the design names
+ * («التجهيز والشحن», «تم التوصيل») use its wording; the others keep the API's label.
+ */
+const DESIGN_STAGES: readonly ShipmentStage[] = ['in_transit', 'received', 'settled']
+
 const STAGE_STATUS: Record<ShipmentStage, UiOrderStatus> = {
   in_transit: 'shipping',
   received: 'delivered',
@@ -311,17 +327,21 @@ const STAGE_STATUS: Record<ShipmentStage, UiOrderStatus> = {
   refunded: 'paid',
 }
 
-/** One supplier's paid items as a shipment. Its stage is that of its least advanced item. */
+/**
+ * One supplier's paid items as a shipment («الشحنة N», numbered in supplier order). Its stage is
+ * that of its least advanced item.
+ */
 export function toShipments(order: Order, shipments: OrderShipments): Shipment[] {
   const byId = new Map(order.items.map((item) => [item.id, item]))
-  return bySupplier(shipments.items).map(({ label, items }) => {
+  return bySupplier(shipments.items).map(({ label, items }, index) => {
     const leading = items.find((item) => item.stage.value === 'in_transit') ?? items[0]!
     return {
       id: label,
-      number: supplierNumber(label),
+      // «الشحنة 1», «الشحنة 2»… in supplier order.
+      number: index + 1,
       label,
       status: STAGE_STATUS[leading.stage.value],
-      statusLabel: leading.stage.label,
+      statusLabel: DESIGN_STAGES.includes(leading.stage.value) ? undefined : leading.stage.label,
       canRequestReturn: items.some((item) => item.can_request_return),
       items: items.map((item) => {
         const orderItem = byId.get(item.order_item_id)
@@ -356,8 +376,8 @@ export function toReturnRequest(
     orderId: orderReference,
     orderNumber: orderReference,
     date: formatDate(request.created_at),
+    // The design names all three («تحت المراجعة», «تم الرفض», «تم استرجاع الطلب»).
     status: RETURN_STATUS[request.status.value],
-    statusLabel: request.status.label,
     part: `${item.part.name} · ${item.part.number}`,
     reason: request.reason?.label ?? request.type.label,
     notes: request.note ?? '',

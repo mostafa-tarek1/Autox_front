@@ -23,6 +23,7 @@ import { ApiError } from '@/services/api/client'
 import { fetchCheckout, type OrderCheckout } from '@/services/api/orders'
 import {
   fetchPaymentOptions,
+  METHOD_COPY,
   openPayment,
   summarize,
   type PaymentMethodCode,
@@ -122,6 +123,17 @@ async function load(): Promise<void> {
     state.value = 'error'
   }
 }
+
+/**
+ * The card fee as a rate of the items («2.5%» in the design's note), from the card option's fee
+ * before VAT. None while the options are loading or the card has no fee.
+ */
+const cardFeeRate = computed(() => {
+  const card = options.value?.methods.find((option) => option.method === 'card')
+  const itemsTotal = amount(options.value?.items_total)
+  const fee = card ? amount(card.fee) : 0
+  return fee > 0 && itemsTotal > 0 ? Math.round((fee / itemsTotal) * 1000) / 10 : 0
+})
 
 function hintFor(option: PaymentOption): string | undefined {
   if (!option.available) {
@@ -243,6 +255,13 @@ watch(orderReference, (next) => {
         <h2 id="payment-methods-title" class="text-h3 text-black">
           {{ t('shop.payment.chooseMethod') }}
         </h2>
+        <p
+          v-if="cardFeeRate"
+          class="flex items-center gap-1 rounded-lg bg-orange/10 p-2 text-body-sm text-ink"
+        >
+          <AlertIcon class="size-4 shrink-0 text-orange" aria-hidden="true" />
+          {{ t('shop.payment.cardFeeNote', { rate: cardFeeRate }) }}
+        </p>
       </template>
 
       <p
@@ -295,7 +314,7 @@ watch(orderReference, (next) => {
           name="payment-method"
           :value="option.method"
           :logo="LOGOS[option.method]"
-          :label="option.label"
+          :label="t(METHOD_COPY[option.method])"
           :disabled="!option.available || blockers.length > 0"
           :hint="hintFor(option)"
         >

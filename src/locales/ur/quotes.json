@@ -6,6 +6,8 @@
   "quotes": {
     "title": "کوٹیشن کی درخواستیں",
     "offersSubmitted": "{count} آفرز موصول ہوئیں",
+    "awaitingOffers": "آفرز کا انتظار",
+    "searchParts": "اسپیئر پارٹس تلاش کریں",
     "requestDate": "درخواست کی تاریخ:",
     "quantity": "تعداد: {count}",
     "viewOffers": "آفرز دیکھیں",
@@ -47,7 +49,6 @@
     "acceptedOffer": "منظور شدہ آفر",
     "includesVat": "ویلیو ایڈڈ ٹیکس سمیت",
     "transferOnly": "آفر قبول کرنے پر ایک آرڈر بنتا ہے جس کی ادائیگی صرف بینک ٹرانسفر سے ہوتی ہے۔",
-    "newRequest": "نئی قیمت کی درخواست",
     "loading": "درخواستیں لوڈ ہو رہی ہیں…",
     "loadMore": "مزید دکھائیں",
     "cancel": {

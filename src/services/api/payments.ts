@@ -13,6 +13,16 @@ export type PaymentMethodCode = 'mada' | 'card' | 'tabby' | 'tamara' | 'wallet' 
 
 export const ELECTRONIC_METHODS: readonly PaymentMethodCode[] = ['mada', 'card', 'tabby', 'tamara']
 
+/** The design's name for each method (`shop.payment.methods.*`), shown instead of the API's `label`. */
+export const METHOD_COPY: Readonly<Record<PaymentMethodCode, string>> = {
+  wallet: 'shop.payment.methods.wallet',
+  card: 'shop.payment.methods.card',
+  mada: 'shop.payment.methods.mada',
+  tabby: 'shop.payment.methods.tabby',
+  tamara: 'shop.payment.methods.tamara',
+  bank_transfer: 'shop.payment.methods.bankTransfer',
+}
+
 export type UnavailableReason =
   'over_limit' | 'insufficient_balance' | 'not_configured' | 'rfq_transfer_only'
 

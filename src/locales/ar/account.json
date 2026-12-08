@@ -38,7 +38,13 @@
       "submit": "اضافة البيانات",
       "pendingChange": "طلب تعديل {kind} قيد مراجعة الإدارة",
       "requestedAt": "أُرسل في {date}",
-      "withdrawChange": "سحب الطلب"
+      "withdrawChange": "سحب الطلب",
+      "replaceDocument": "تعديل {name}",
+      "documentKinds": {
+        "commercialRegister": "السجل التجاري",
+        "taxRegister": "السجل الضريبي",
+        "nationalAddress": "اثبات العنوان الوطني"
+      }
     },
     "addresses": {
       "title": "عناوين الشحن",
@@ -137,6 +143,14 @@
     "pendingInfoLabel": "ما هو الرصيد المعلق؟",
     "requestWithdraw": "طلب سحب",
     "noReference": "—",
+    "operations": {
+      "walletWithdrawal": "سحب من المحفظة",
+      "returnRefund": "ايداع اموال مرتجع",
+      "cardFee": "سحب عمولة دفع بطاقة",
+      "deposit": "ايداع",
+      "purchase": "عملية شراء",
+      "withdrawal": "سحب"
+    },
     "withdrawals": {
       "title": "طلبات السحب",
       "receipt": "إيصال التحويل",

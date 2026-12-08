@@ -35,7 +35,7 @@ import {
  */
 const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
-const { formatDateTime } = useDateTime()
+const { formatDate, formatDateTime } = useDateTime()
 
 const wallet = ref<Wallet | null>(null)
 const page = ref(1)
@@ -56,13 +56,23 @@ const balance = computed(() => amount(wallet.value?.balance))
 const reserved = computed(() => amount(wallet.value?.reserved))
 const totalPages = computed(() => wallet.value?.meta.last_page ?? 1)
 
+/**
+ * The design's names for the entry types it shows; the others keep the API's label. (The design's
+ * «سحب عمولة دفع بطاقة» and «ايداع» have no entry type yet.)
+ */
+const OPERATION_COPY: Readonly<Record<string, string>> = {
+  payment: 'wallet.operations.purchase',
+  return_refund: 'wallet.operations.returnRefund',
+  withdrawal: 'wallet.operations.walletWithdrawal',
+}
+
 const rows = computed<WalletRow[]>(() =>
   (wallet.value?.entries ?? []).map((entry) => ({
     id: entry.id,
     reference: entry.order_reference,
     amount: amount(entry.amount),
-    operation: entry.type_label,
-    date: formatDateTime(entry.created_at),
+    operation: OPERATION_COPY[entry.type] ? t(OPERATION_COPY[entry.type]!) : entry.type_label,
+    date: formatDate(entry.created_at),
     note: entry.note,
   })),
 )
