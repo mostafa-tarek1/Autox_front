@@ -8,7 +8,7 @@ import TimeIcon from '@/assets/icons/time-04--stroke-standard.svg'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import StatusChip from '@/components/ui/StatusChip.vue'
 
-import type { QuoteRequest, QuoteStatus } from './types'
+import type { QuoteItem, QuoteRequest, QuoteStatus } from './types'
 
 /**
  * One quotation request: its status, dates and parts. Offers open in a side panel; an accepted
@@ -24,6 +24,13 @@ const TONES: Record<QuoteStatus, 'pending' | 'highlight' | 'success' | 'error'> 
   accepted: 'success',
   cancelled: 'error',
   expired: 'error',
+}
+
+/** «أصلي · اليابان», as the design writes it after the part number. */
+function partDetails(item: QuoteItem): string {
+  return [item.type ? t(`catalog.partTypes.${item.type}`) : '', item.origin ?? '']
+    .filter(Boolean)
+    .join(' · ')
 }
 
 const isLive = computed(
@@ -96,6 +103,7 @@ const chip = computed<{ tone: 'pending' | 'highlight' | 'success' | 'error'; tex
           <p class="text-body-sm text-ink">{{ item.name }}</p>
           <p class="text-body-sm text-muted">
             <bdi dir="ltr">{{ item.partNumber }}</bdi>
+            <template v-if="partDetails(item)"> · {{ partDetails(item) }}</template>
           </p>
         </div>
         <span class="shrink-0 text-body-sm text-muted">{{

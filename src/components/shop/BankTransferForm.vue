@@ -11,7 +11,9 @@ import FileDropzone from '@/components/form/FileDropzone.vue'
 import OrderMeta from '@/components/orders/OrderMeta.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
+import type { TransferBank } from '@/services/api/payments'
 
+import { bankLogo } from './bankLogos'
 import CopyableValue from './CopyableValue.vue'
 
 /**
@@ -21,7 +23,7 @@ import CopyableValue from './CopyableValue.vue'
  * date are read from it by the reviewer.
  */
 const props = defineProps<{
-  bank: { bank_name: string; account_name: string; iban: string }
+  bank: TransferBank
   amount: number
   paymentReference: string
   orderNumber?: string
@@ -34,6 +36,8 @@ const props = defineProps<{
 const emit = defineEmits<{ submit: [receipt: File] }>()
 const { t, tm, rt } = useI18n()
 
+/** The bank's logo, as in the design, when its code is one we have; a bank icon otherwise. */
+const logo = computed(() => bankLogo(props.bank.bank_code))
 const receipt = ref<File | null>(null)
 const showErrors = ref(false)
 const instructions = computed(() =>
@@ -89,6 +93,19 @@ function submit(): void {
         <dl class="flex flex-col divide-y divide-line">
           <div class="flex items-center gap-4 pb-4">
             <span
+              v-if="logo"
+              class="grid h-14 w-32 shrink-0 place-items-center rounded-xl bg-white p-2"
+            >
+              <img
+                :src="logo"
+                :alt="bank.bank_name"
+                width="112"
+                height="40"
+                class="h-10 w-28 object-contain"
+              />
+            </span>
+            <span
+              v-else
               class="grid size-14 shrink-0 place-items-center rounded-xl bg-surface p-2 text-primary"
             >
               <BankIcon class="size-8" aria-hidden="true" />

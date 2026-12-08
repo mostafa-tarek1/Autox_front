@@ -22,6 +22,7 @@ import {
   fetchOrder,
   fetchShipments,
   sellerStatus,
+  stageChip,
   toSellerOrders,
   toShipments,
   type Order,
@@ -91,13 +92,22 @@ const summary = computed(() =>
     kept.value.reduce((sum, item) => sum + Number(item.line_total), 0).toFixed(2),
   ),
 )
+/**
+ * What the trader must do next (availability, payment), else where the paid items are: the
+ * order's stage from its shipments (spec 023 §3), «تم الدفع» on servers without it.
+ */
+const status = computed<Pick<UiOrder, 'status' | 'statusLabel'>>(() => {
+  const next = sellerStatus(order.value?.items ?? [])
+  const stage = shipments.value?.stage
+  return next === 'paid' && stage ? stageChip(stage) : { status: next }
+})
 const header = computed<UiOrder | null>(() =>
   order.value
     ? {
         id: order.value.reference,
         number: order.value.reference,
         kind: isPaid.value ? 'placed' : 'request',
-        status: sellerStatus(order.value.items),
+        ...status.value,
         date: formatDate(order.value.requested_at),
         total: summary.value.total,
         items: [],

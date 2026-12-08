@@ -5,7 +5,10 @@ import { orderItem } from '@/__tests__/support/payments'
 import {
   collectOrders,
   openReturn,
+  orderOf,
+  partDetails,
   sellerStatus,
+  stageChip,
   toSellerOrders,
   toShipments,
   type Order,
@@ -69,6 +72,61 @@ describe('orders API', () => {
     await expect(collectOrders(1, 10, () => true)).resolves.toEqual({
       entries: [entry('A', 'open')],
       nextPage: null,
+    })
+  })
+
+  it('asks the server for open or closed orders only', async () => {
+    const { requests } = useFakeApi(() => ({
+      data: { orders: [entry('A', 'closed')], meta: { current_page: 1, last_page: 1, total: 1 } },
+    }))
+
+    await collectOrders(1, 10, (found) => found.status === 'closed', 'closed')
+
+    expect(requests[0]?.url.searchParams.get('status')).toBe('closed')
+  })
+
+  it("takes an order's items from the list, and reads the order when the list has none", async () => {
+    const { requests } = useFakeApi(() => ({ data: order([item(2, 'المورد 1', 'paid')]) }))
+    const listed = { ...entry('A', 'open'), items: [item(1, 'المورد 1', 'available')] }
+
+    await expect(orderOf(listed)).resolves.toMatchObject({ reference: 'A', items: listed.items })
+    expect(requests).toHaveLength(0)
+
+    await expect(orderOf(entry('B', 'open'))).resolves.toMatchObject({
+      items: [{ id: 2 }],
+    })
+    expect(requests.map((request) => request.path)).toEqual(['orders/B'])
+  })
+
+  it("reads the part's type, brand and origin, when the API gives them", () => {
+    expect(
+      partDetails({
+        id: 12,
+        number: '81110-06A40',
+        name: 'فانوس كامري',
+        type: 'original',
+        type_label: 'أصلي',
+        brand: 'تويوتا',
+        origin: 'اليابان',
+      }),
+    ).toEqual({ type: 'original', brandName: 'تويوتا', countryName: 'اليابان' })
+    expect(partDetails({ id: 12, number: '81110-06A40', name: 'فانوس كامري', type: null })).toEqual(
+      { type: undefined, brandName: undefined, countryName: undefined },
+    )
+  })
+
+  it("words the order's stage as the design does, and keeps the API's label for the others", () => {
+    expect(stageChip({ value: 'in_transit', label: 'في الطريق' })).toEqual({
+      status: 'shipping',
+      statusLabel: undefined,
+    })
+    expect(stageChip({ value: 'settled', label: 'مكتمل' })).toEqual({
+      status: 'completed',
+      statusLabel: undefined,
+    })
+    expect(stageChip({ value: 'refunded', label: 'تم الاسترداد' })).toEqual({
+      status: 'paid',
+      statusLabel: 'تم الاسترداد',
     })
   })
 

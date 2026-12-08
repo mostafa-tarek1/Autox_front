@@ -2,13 +2,19 @@ import { onBeforeUnmount, onMounted, ref, watch, type MaybeRefOrGetter, toValue 
 
 import { apiBlob } from '@/services/api/client'
 
+/** A file somewhere else (the accounting system's invoice page): opened as is, without our token. */
+export interface ExternalFile {
+  external: string
+}
+
 /**
  * Opens a file the API serves to its owner only (an invoice PDF): a tab is opened at the click, so
  * the browser does not block it as a pop-up, then pointed at the downloaded copy. `resolveUrl` may
- * look the file up first; `null` means there is none (the tab closes, `false` is returned).
+ * look the file up first; `null` means there is none (the tab closes, `false` is returned). An
+ * `ExternalFile` is opened in that tab directly.
  */
 export async function openProtectedFile(
-  resolveUrl: () => Promise<string | null>,
+  resolveUrl: () => Promise<string | ExternalFile | null>,
 ): Promise<boolean> {
   const tab = window.open('', '_blank')
   try {
@@ -16,6 +22,16 @@ export async function openProtectedFile(
     if (!url) {
       tab?.close()
       return false
+    }
+    if (typeof url !== 'string') {
+      if (tab) {
+        // The other site gets no handle on this page.
+        tab.opener = null
+        tab.location.href = url.external
+      } else {
+        window.location.assign(url.external)
+      }
+      return true
     }
     const objectUrl = URL.createObjectURL(await apiBlob(url))
     if (tab) {

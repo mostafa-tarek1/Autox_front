@@ -33,6 +33,8 @@ export interface PaymentOption {
   reason: UnavailableReason | null
   /** Ready to show, in the request's language. */
   reason_message: string | null
+  /** The fee's rate, «2.5» (spec 023 §4); absent on older servers. */
+  fee_percent?: string
   fee: string
   fee_vat: string
   total: string
@@ -64,6 +66,14 @@ export interface TransferReceipt {
   uploaded_at: string
 }
 
+/** `bank_code`: AutoX's bank from the IBAN («80» for Al Rajhi), for its logo (spec 023 §4). */
+export interface TransferBank {
+  bank_name: string
+  bank_code?: string | null
+  account_name: string
+  iban: string
+}
+
 export interface Payment {
   reference: string
   order_reference: string
@@ -83,8 +93,10 @@ export interface Payment {
   paid_at: string | null
   /** Electronic and `pending` only. */
   redirect_url?: string
+  /** The rate the fee was worked out at, `"0"` for transfers and the wallet (spec 023 §4). */
+  fee_percent?: string
   /** Bank transfer only, always in AutoX's name. */
-  bank?: { bank_name: string; account_name: string; iban: string }
+  bank?: TransferBank
   receipts?: TransferReceipt[]
   shortfall_deadline_at?: string | null
   /** Bank transfer in `short` only (`total - received`). */

@@ -6,7 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { useFakeApi, type FakeReply, type RecordedRequest } from '@/__tests__/support/fakeApi'
 import { i18n } from '@/plugins/i18n'
-import type { Rfq } from '@/services/api/rfqs'
+import type { Rfq, RfqListEntry } from '@/services/api/rfqs'
 import QuotesView from '@/views/quotes/QuotesView.vue'
 
 const Page = defineComponent({ render: () => null })
@@ -128,5 +128,62 @@ describe('quotation requests list', () => {
 
     expect(versions).toEqual([1, 2])
     expect(router.currentRoute.value.fullPath).toBe('/checkout/payment?order=XKC9B2JR3E')
+  })
+
+  it('shows requests without offers from the list, and reads only the ones with offers', async () => {
+    const part = {
+      part_id: 30,
+      part_number: '54500-AA100',
+      part_name: 'مقص أمامي',
+      type: 'original' as const,
+      type_label: 'أصلي',
+      brand: 'هيونداي',
+      origin: 'كوريا الجنوبية',
+      quantity: 2,
+    }
+    const waiting: RfqListEntry = {
+      reference: 'P3W8N6TQ2R',
+      status: 'open',
+      status_label: 'مفتوح',
+      items_count: 1,
+      offers_count: 0,
+      items: [part],
+      response_deadline_at: '2026-11-23T09:00:00Z',
+      valid_until: '2026-11-25T09:00:00Z',
+      created_at: '2026-11-22T09:00:00Z',
+    }
+    const { requests } = useFakeApi((request) => {
+      if (request.path === 'rfqs?page=1') {
+        return {
+          data: {
+            rfqs: [waiting, { ...waiting, reference: 'K7M2Q9XH4P', offers_count: 1 }],
+            meta: { current_page: 1, last_page: 1, total: 2 },
+          },
+        }
+      }
+      if (request.path === 'rfqs/K7M2Q9XH4P') {
+        return { data: rfq(1, 182180) }
+      }
+      return { status: 404 }
+    })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'home', component: Page },
+        { path: '/quotes', name: 'quotes', component: QuotesView },
+        { path: '/quotes/request', name: 'quote-request', component: Page },
+        { path: '/orders/:id', name: 'order-details', component: Page },
+      ],
+    })
+    await router.replace('/quotes')
+    const wrapper = mount(QuotesView, { global: { plugins: [router, i18n, createPinia()] } })
+    mounted.push(wrapper)
+    await flushPromises()
+
+    expect(requests.map((request) => request.path)).toEqual(['rfqs?page=1', 'rfqs/K7M2Q9XH4P'])
+    const first = wrapper.findAll('article')[0]!
+    expect(first.text()).toContain('بانتظار تقديم عروض')
+    expect(first.text()).toContain('54500-AA100 · أصلي · كوريا الجنوبية')
+    expect(first.find('button[aria-label="إلغاء الطلب"]').exists()).toBe(true)
   })
 })

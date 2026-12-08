@@ -13,7 +13,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { useDateTime } from '@/composables/useDateTime'
 import { useOrderInvoice } from '@/composables/useOrderInvoice'
-import { collectOrders, fetchOrder, toOrderRequest } from '@/services/api/orders'
+import { collectOrders, orderOf, toOrderRequest } from '@/services/api/orders'
 import { mapWithLimit } from '@/services/api/types'
 
 /**
@@ -59,8 +59,9 @@ async function loadMore(): Promise<void> {
       nextPage.value,
       ORDERS_PER_LOAD,
       (entry) => entry.status === wantedStatus,
+      wantedStatus,
     )
-    const details = await mapWithLimit(entries, 5, (entry) => fetchOrder(entry.reference))
+    const details = await mapWithLimit(entries, 5, orderOf)
     if (current !== generation) {
       return
     }

@@ -13,12 +13,19 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { useDateTime } from '@/composables/useDateTime'
 import { ApiError } from '@/services/api/client'
-import { acceptOffer, cancelRfq, fetchRfq, fetchRfqs, toQuoteRequest } from '@/services/api/rfqs'
+import {
+  acceptOffer,
+  cancelRfq,
+  fetchRfq,
+  fetchRfqs,
+  rfqOf,
+  toQuoteRequest,
+} from '@/services/api/rfqs'
 import { mapWithLimit } from '@/services/api/types'
 
 /**
- * The trader's quotation requests, newest first (20 per page). The list has no parts, so each
- * request is read on its own for its parts and offers. Accepting an offer creates an order and
+ * The trader's quotation requests, newest first (20 per page), with their parts from the list.
+ * Requests with offers are read on their own for the offers and the order they made. Accepting an offer creates an order and
  * opens its payment, which takes a bank transfer only.
  */
 const { t, locale } = useI18n()
@@ -62,7 +69,7 @@ async function loadMore(): Promise<void> {
   error.value = ''
   try {
     const { rfqs, meta } = await fetchRfqs(nextPage.value)
-    const details = await mapWithLimit(rfqs, 5, (entry) => fetchRfq(entry.reference))
+    const details = await mapWithLimit(rfqs, 5, rfqOf)
     if (current !== generation) {
       return
     }

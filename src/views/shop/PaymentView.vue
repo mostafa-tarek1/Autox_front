@@ -125,13 +125,19 @@ async function load(): Promise<void> {
 }
 
 /**
- * The card fee as a rate of the items («2.5%» in the design's note), from the card option's fee
- * before VAT. None while the options are loading or the card has no fee.
+ * The card fee's rate («2.5%» in the design's note): the card option's `fee_percent`, or on older
+ * servers its fee before VAT over the items. None while the options are loading or without a fee.
  */
 const cardFeeRate = computed(() => {
   const card = options.value?.methods.find((option) => option.method === 'card')
+  if (!card) {
+    return 0
+  }
+  if (card.fee_percent !== undefined) {
+    return Number(card.fee_percent) || 0
+  }
   const itemsTotal = amount(options.value?.items_total)
-  const fee = card ? amount(card.fee) : 0
+  const fee = amount(card.fee)
   return fee > 0 && itemsTotal > 0 ? Math.round((fee / itemsTotal) * 1000) / 10 : 0
 })
 

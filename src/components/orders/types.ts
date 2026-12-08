@@ -26,9 +26,10 @@ export interface OrderItem {
   id: string
   title: LocalizedText
   partNumber: string
-  /** Type, origin and brand are not on the API's order items (mock orders only). */
+  /** Type, origin and brand: from the API since spec 023 (`countryName`), or mock orders (`countryId`). */
   type?: PartType
   countryId?: string
+  countryName?: LocalizedText
   brandName?: LocalizedText
   brandLogo?: string
   quantity: number
@@ -61,6 +62,8 @@ export interface Order {
   number: string
   kind: 'request' | 'placed'
   status: OrderStatus
+  /** The API's own wording for `status`. */
+  statusLabel?: string
   seller?: LocalizedText
   date: string
   total: number

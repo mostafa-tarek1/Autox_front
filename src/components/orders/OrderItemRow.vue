@@ -25,17 +25,22 @@ const localized = useLocalizedText()
     :class="bordered && 'rounded-xl border border-line bg-white p-3'"
   >
     <div class="flex min-w-0 flex-1 items-center gap-4">
+      <!-- The brand tile: its logo, or its name until the API sends logos. -->
       <span
-        v-if="variant === 'rich' && item.brandLogo"
-        class="grid size-20 shrink-0 place-items-center rounded-xl bg-surface sm:size-24"
+        v-if="variant === 'rich' && (item.brandLogo || item.brandName)"
+        class="grid size-20 shrink-0 place-items-center rounded-xl bg-surface p-2 sm:size-24"
       >
         <img
+          v-if="item.brandLogo"
           :src="item.brandLogo"
           :alt="item.brandName ? localized(item.brandName) : ''"
           width="55"
           height="28"
           class="h-7 w-[55px] object-contain"
         />
+        <span v-else class="text-center text-body-sm text-secondary">{{
+          localized(item.brandName!)
+        }}</span>
       </span>
       <div class="flex min-w-0 flex-1 flex-col items-start gap-2">
         <h3 :class="variant === 'rich' ? 'text-h4' : 'text-body-md'" class="text-ink">
@@ -46,6 +51,7 @@ const localized = useLocalizedText()
           v-if="item.type"
           :type="item.type"
           :country-id="item.countryId"
+          :country-name="item.countryName"
           :tone="variant === 'rich' ? 'white' : 'surface'"
         />
       </div>

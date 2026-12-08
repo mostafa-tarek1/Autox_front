@@ -1,6 +1,7 @@
 import type { QuoteRequest } from '@/components/quotes/types'
 import { api, apiEnvelope, type ApiEnvelope } from '@/services/api/client'
 import type { PageMeta } from '@/services/api/types'
+import type { PartType } from '@/types/catalog'
 
 /**
  * Quotation requests (spec 014, ../Autox/specs/014-rfq/api.md): the trader lists catalog parts,
@@ -9,6 +10,21 @@ import type { PageMeta } from '@/services/api/types'
  */
 
 export type RfqStatus = QuoteRequest['status']
+
+/**
+ * A requested part. `type`, `type_label`, `brand` and `origin` describe the part as it is now
+ * (spec 023 §1): `null` once it is removed or before it is classified, absent on older servers.
+ */
+export interface RfqItem {
+  part_id: number
+  part_number: string
+  part_name: string
+  quantity: number
+  type?: PartType | null
+  type_label?: string | null
+  brand?: string | null
+  origin?: string | null
+}
 
 export interface RfqListEntry {
   reference: string
@@ -19,6 +35,8 @@ export interface RfqListEntry {
   response_deadline_at: string
   valid_until: string
   created_at: string
+  /** The requested parts (spec 023 §2); absent on older servers. */
+  items?: RfqItem[]
 }
 
 export interface RfqOffer {
@@ -40,13 +58,13 @@ export interface RfqOffer {
   }>
 }
 
-export interface Rfq extends Omit<RfqListEntry, 'items_count' | 'offers_count'> {
+export interface Rfq extends Omit<RfqListEntry, 'items_count' | 'offers_count' | 'items'> {
   cancelled_at: string | null
   closed_at: string | null
   order_reference: string | null
   can_accept: boolean
   can_cancel: boolean
-  items: Array<{ part_id: number; part_number: string; part_name: string; quantity: number }>
+  items: RfqItem[]
   /** Standing offers only, cheapest first. */
   offers: RfqOffer[]
 }
@@ -69,6 +87,31 @@ export function fetchRfqs(page = 1): Promise<{ rfqs: RfqListEntry[]; meta: PageM
 
 export function fetchRfq(reference: string): Promise<Rfq> {
   return api<Rfq>(`rfqs/${encodeURIComponent(reference)}`)
+}
+
+/** What the quotes screen shows of a request. */
+export type RfqCard = Omit<Rfq, 'cancelled_at' | 'closed_at'>
+
+/**
+ * A request from the list, read on its own only when the list is not enough. The list sends the
+ * parts (spec 023 §2) but not the offers or the order an accepted offer made, so a request with
+ * offers, an accepted one, or any request from a server without parts in the list, is read. The
+ * rest can be cancelled while open or awaiting acceptance, as the request's page says.
+ */
+export function rfqOf(entry: RfqListEntry): Promise<RfqCard> {
+  if (!entry.items || entry.offers_count > 0 || entry.status === 'accepted') {
+    return fetchRfq(entry.reference)
+  }
+  const { items_count: _items, offers_count: _offers, items, ...rest } = entry
+  const live = entry.status === 'open' || entry.status === 'quoting_closed'
+  return Promise.resolve({
+    ...rest,
+    items,
+    offers: [],
+    order_reference: null,
+    can_accept: false,
+    can_cancel: live,
+  })
 }
 
 /** How many suppliers offer every part, without sending anything. */
@@ -107,7 +150,7 @@ export function cancelRfq(reference: string): Promise<Rfq> {
 
 /** `formatDate` gives the request date, `formatMoment` its deadlines (with their time). */
 export function toQuoteRequest(
-  rfq: Rfq,
+  rfq: RfqCard,
   formatDate: (value: string | null | undefined) => string,
   formatMoment: (value: string | null | undefined) => string = formatDate,
 ): QuoteRequest {
@@ -122,6 +165,8 @@ export function toQuoteRequest(
       id: String(item.part_id),
       name: item.part_name,
       partNumber: item.part_number,
+      type: item.type ?? undefined,
+      origin: item.origin ?? undefined,
       quantity: item.quantity,
     })),
     offers: rfq.offers.map((offer) => ({

@@ -8,11 +8,38 @@ import type {
 } from '@/components/orders/types'
 import { api, apiEnvelope, type ApiEnvelope } from '@/services/api/client'
 import { amount, supplierNumber, type Money, type PageMeta } from '@/services/api/types'
+import type { PartType } from '@/types/catalog'
 
 /**
  * Orders, their checkout, shipments, returns and invoices (specs 008, 009, 010, 011, 014, 020). A
  * `reference` is 10 characters. The trader never sees a supplier: items carry «المورد N» only.
  */
+
+/**
+ * The part on an order, shipment or return line. Number and name are copied when ordered; type,
+ * brand and origin are the part's now (spec 023 §1), `null` once it is removed or unclassified,
+ * and missing on a server before 023.
+ */
+export interface OrderPart {
+  id: number
+  number: string
+  name: string
+  type?: PartType | null
+  type_label?: string | null
+  brand?: string | null
+  origin?: string | null
+}
+
+/** What an item row shows of its part beyond the name and number. */
+export function partDetails(
+  part: OrderPart,
+): Pick<UiOrderItem, 'type' | 'countryName' | 'brandName'> {
+  return {
+    type: part.type ?? undefined,
+    countryName: part.origin ?? undefined,
+    brandName: part.brand ?? undefined,
+  }
+}
 
 export type OrderItemStatus =
   'awaiting' | 'available' | 'unavailable' | 'lapsed' | 'paying' | 'paid'
@@ -20,7 +47,7 @@ export type OrderItemStatus =
 export interface OrderItem {
   id: number
   label: string
-  part: { id: number; number: string; name: string }
+  part: OrderPart
   quantity: number
   unit_price: Money
   line_total: string
@@ -78,27 +105,41 @@ export interface OrderListEntry {
   awaiting_count: number
   available_count: number
   paid_count: number
+  /** The items as `GET orders/{ref}` gives them (spec 023 §2); absent on older servers. */
+  items?: OrderItem[]
 }
 
 /** 20 per page, newest first. There is no status filter. */
-export function fetchOrders(page = 1): Promise<{ orders: OrderListEntry[]; meta: PageMeta }> {
-  return api<{ orders: OrderListEntry[]; meta: PageMeta }>('orders', { query: { page } })
+/** `status` keeps only the open or the closed orders (spec 023 §2); without it, all of them. */
+export function fetchOrders(
+  page = 1,
+  status?: Order['status'],
+): Promise<{ orders: OrderListEntry[]; meta: PageMeta }> {
+  return api<{ orders: OrderListEntry[]; meta: PageMeta }>('orders', {
+    query: status ? { page, status } : { page },
+  })
+}
+
+/** The order behind a list entry: the list's own items when it sends them, else it is read. */
+export function orderOf(entry: OrderListEntry): Promise<Order> {
+  return entry.items ? Promise.resolve({ ...entry, items: entry.items }) : fetchOrder(entry.reference)
 }
 
 /**
  * Reads `GET orders` pages from `page` on and keeps the rows `match` accepts, until `wanted` rows
- * are found or the pages end. The list has no status filter and no items (an API gap): the
- * «current» and «finished» tabs filter here, and each order's page is read for its items.
+ * are found or the pages end. `status` asks the server for open or closed orders only; `match`
+ * still checks each row, for servers that ignore the filter.
  */
 export async function collectOrders(
   page: number,
   wanted: number,
   match: (entry: OrderListEntry) => boolean,
+  status?: Order['status'],
 ): Promise<{ entries: OrderListEntry[]; nextPage: number | null }> {
   const entries: OrderListEntry[] = []
   let current = page
   for (;;) {
-    const { orders, meta } = await fetchOrders(current)
+    const { orders, meta } = await fetchOrders(current, status)
     entries.push(...orders.filter(match))
     const nextPage = meta.current_page < meta.last_page ? meta.current_page + 1 : null
     if (entries.length >= wanted || nextPage === null) {
@@ -135,7 +176,7 @@ export interface ApiReturnRequest {
 export interface ShipmentItem {
   order_item_id: number
   label: string
-  part: { id: number; number: string; name: string }
+  part: OrderPart
   quantity: number
   refundable_quantity: number
   stage: Labelled<ShipmentStage>
@@ -152,6 +193,11 @@ export interface OrderShipments {
   order_reference: string
   return_policy: string | null
   photo_limits: { count: number; kb: number; types: string[] }
+  /**
+   * The whole order's stage (spec 023 §3): its least advanced working item, else `refunded` or
+   * `cancelled` once every item is done; `null` before any payment, absent on older servers.
+   */
+  stage?: Labelled<ShipmentStage> | null
   /** The paid items, in the order's item order. */
   items: ShipmentItem[]
 }
@@ -205,6 +251,12 @@ export interface OrderInvoice {
   total: string
   related: { reference: string; number: string } | null
   document_url: string | null
+  /**
+   * Where `document_url` leads (spec 023 §5): `provider`, the accounting system's own page, opened
+   * as is; `file`, a PDF we serve, read with the token; `null` while there is none. Absent on
+   * older servers, whose `document_url` is ours.
+   */
+  document_source?: 'provider' | 'file' | null
 }
 
 /** The order's tax invoices and credit notes, newest first. */
@@ -258,6 +310,7 @@ export function toUiOrderItem(item: OrderItem): UiOrderItem {
     id: String(item.id),
     title: item.part.name,
     partNumber: item.part.number,
+    ...partDetails(item.part),
     quantity: item.quantity,
     price: amount(item.line_total),
     statusLabel: isDropped(item) ? item.status_label : undefined,
@@ -327,6 +380,17 @@ const STAGE_STATUS: Record<ShipmentStage, UiOrderStatus> = {
   refunded: 'paid',
 }
 
+/** A stage as a chip: the design's wording where it has one, the API's label otherwise. */
+export function stageChip(stage: Labelled<ShipmentStage>): {
+  status: UiOrderStatus
+  statusLabel?: string
+} {
+  return {
+    status: STAGE_STATUS[stage.value],
+    statusLabel: DESIGN_STAGES.includes(stage.value) ? undefined : stage.label,
+  }
+}
+
 /**
  * One supplier's paid items as a shipment («الشحنة N», numbered in supplier order). Its stage is
  * that of its least advanced item.
@@ -340,8 +404,7 @@ export function toShipments(order: Order, shipments: OrderShipments): Shipment[]
       // «الشحنة 1», «الشحنة 2»… in supplier order.
       number: index + 1,
       label,
-      status: STAGE_STATUS[leading.stage.value],
-      statusLabel: DESIGN_STAGES.includes(leading.stage.value) ? undefined : leading.stage.label,
+      ...stageChip(leading.stage),
       canRequestReturn: items.some((item) => item.can_request_return),
       items: items.map((item) => {
         const orderItem = byId.get(item.order_item_id)
@@ -349,6 +412,7 @@ export function toShipments(order: Order, shipments: OrderShipments): Shipment[]
           id: String(item.order_item_id),
           title: item.part.name,
           partNumber: item.part.number,
+          ...partDetails(item.part),
           quantity: item.quantity,
           price: orderItem ? amount(orderItem.unit_price.total) : 0,
           // The shipment shows its stage; a line says its own only when it differs.

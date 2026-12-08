@@ -22,14 +22,20 @@ export function useOrderInvoice() {
     try {
       const opened = await openProtectedFile(async () => {
         const { invoices } = await fetchOrderInvoices(orderReference)
-        return latestInvoice(invoices)?.document_url ?? null
+        const invoice = latestInvoice(invoices)
+        if (!invoice?.document_url) {
+          return null
+        }
+        return invoice.document_source === 'provider'
+          ? { external: invoice.document_url }
+          : invoice.document_url
       })
       if (!opened) {
         error.value = t('orders.invoiceMissing')
       }
     } catch (caught) {
-      // An invoice the accounting system issued is a redirect to its own site, which a request
-      // carrying the token cannot follow from the browser (an API gap): no answer reaches us.
+      // Servers before spec 023 send the accounting system's invoice as a redirect from our URL,
+      // which a request carrying the token cannot follow from the browser: no answer reaches us.
       error.value =
         caught instanceof ApiError && caught.status === 0
           ? t('orders.invoiceOpenFailed')

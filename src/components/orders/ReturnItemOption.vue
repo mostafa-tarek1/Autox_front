@@ -45,10 +45,11 @@ watch(quantity, () => (selected.value = true))
 
     <label :for="checkboxId" class="flex min-w-0 flex-1 cursor-pointer items-start gap-4">
       <span
-        v-if="item.brandLogo"
+        v-if="item.brandLogo || item.brandName"
         class="flex size-[68px] shrink-0 flex-col items-center justify-center gap-[3px] rounded-xl bg-surface"
       >
         <img
+          v-if="item.brandLogo"
           :src="item.brandLogo"
           alt=""
           width="38"

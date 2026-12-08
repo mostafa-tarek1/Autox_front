@@ -11,8 +11,9 @@ import { fetchFooterContact, fetchSupportContact } from '@/services/api/auth'
  * - `glass`: on the frosted auth card (Figma 1292:12466), white text on a 10% white tile.
  * - `light`: on the supplier dashboard card (Figma 1292:12640), surface tile with a white icon box.
  *
- * Both are the admin's, read once mounted: the phone from `GET structures/contact` (spec 022, the
- * footer's as a fallback), the email from `GET structures/footer`. A tile waits for its value.
+ * Both are the admin's, read once mounted from `GET structures/contact` (spec 022, its email since
+ * spec 023), the footer's (`GET structures/footer`) standing in for an empty one. A tile waits for
+ * its value.
  */
 withDefaults(defineProps<{ tone?: 'glass' | 'light' }>(), { tone: 'glass' })
 const { t } = useI18n()
@@ -22,10 +23,12 @@ const email = ref('')
 
 onMounted(async () => {
   const [contact, footer] = await Promise.allSettled([fetchSupportContact(), fetchFooterContact()])
-  const contactPhone = contact.status === 'fulfilled' ? contact.value.phone?.trim() : ''
-  const footerPhone = footer.status === 'fulfilled' ? footer.value.phone?.trim() : ''
-  phone.value = contactPhone || footerPhone || ''
-  email.value = (footer.status === 'fulfilled' && footer.value.email?.trim()) || ''
+  const fromContact = (field: 'phone' | 'email') =>
+    contact.status === 'fulfilled' ? (contact.value[field]?.trim() ?? '') : ''
+  const fromFooter = (field: 'phone' | 'email') =>
+    footer.status === 'fulfilled' ? (footer.value[field]?.trim() ?? '') : ''
+  phone.value = fromContact('phone') || fromFooter('phone')
+  email.value = fromContact('email') || fromFooter('email')
 })
 
 /** Email first (inline start), then the phone, as in both frames. */

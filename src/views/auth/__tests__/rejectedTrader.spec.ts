@@ -66,6 +66,25 @@ describe('rejected screen (spec 022)', () => {
     expect(wrapper.find('a[href="mailto:support@example.test"]').exists()).toBe(true)
   })
 
+  it("prefers the contact section's email to the footer's", async () => {
+    useFakeApi((request) => {
+      if (request.path === 'traders/me') {
+        return { data: rejectedAccount() }
+      }
+      if (request.path === 'structures/contact') {
+        return { data: { phone: '+966 11 000 0000', whatsapp: '', email: 'help@example.test' } }
+      }
+      if (request.path === 'structures/footer') {
+        return { data: { email: 'support@example.test', phone: '', whatsapp: '' } }
+      }
+      return { status: 404, message: 'غير موجود' }
+    })
+    const { wrapper } = await mountAt(AccountRejectedView, '/account-rejected')
+
+    expect(wrapper.find('a[href="mailto:help@example.test"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="mailto:support@example.test"]').exists()).toBe(false)
+  })
+
   it('offers no resubmission until the admin opens it', async () => {
     useTraderServer(rejectedAccount({ can_resubmit: false }))
     const { wrapper } = await mountAt(AccountRejectedView, '/account-rejected')

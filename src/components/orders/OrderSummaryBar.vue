@@ -23,7 +23,7 @@ const localized = useLocalizedText()
     class="flex flex-col gap-4 rounded-lg bg-surface px-4 py-3 lg:flex-row lg:items-center lg:justify-between"
   >
     <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-      <OrderStatusChip v-if="!hideStatus" :status="order.status" />
+      <OrderStatusChip v-if="!hideStatus" :status="order.status" :label="order.statusLabel" />
       <OrderMeta v-if="order.seller" :icon="BuildingIcon" :label="t('orders.meta.seller')">{{
         localized(order.seller)
       }}</OrderMeta>

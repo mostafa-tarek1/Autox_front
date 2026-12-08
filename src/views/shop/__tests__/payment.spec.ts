@@ -101,6 +101,16 @@ describe('payment page', () => {
     expect(wrapper.find('input[type="tel"]').exists()).toBe(false)
   })
 
+  it("notes the card fee at the rate the server gives", async () => {
+    useOrderServer(
+      () => ({}),
+      optionsOf(items, { card: { fee_percent: '2.5', fee: '10.00', fee_vat: '1.50' } }),
+    )
+    const { wrapper } = await mountView(PaymentView, '/checkout/payment?order=7KQ2M9XH4P')
+
+    expect(wrapper.text()).toContain('يتم تطبيق رسوم 2.5% عند الدفع ب Visa , Mastercard')
+  })
+
   it('sends an electronic payment to the provider once, however often the button is clicked', async () => {
     const assign = vi.fn<(url: string) => void>()
     vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, assign })
@@ -230,7 +240,12 @@ describe('bank transfer page', () => {
     method_label: 'تحويل بنكي',
     status: 'awaiting_receipt',
     hold_expires_at: null,
-    bank: { bank_name: 'مصرف الراجحي', account_name: 'AutoX', iban: 'SA4420000001234567891234' },
+    bank: {
+      bank_name: 'مصرف الراجحي',
+      bank_code: '80',
+      account_name: 'AutoX',
+      iban: 'SA4420000001234567891234',
+    },
     receipts: [],
   })
 
@@ -250,6 +265,7 @@ describe('bank transfer page', () => {
     )
 
     expect(wrapper.text()).toContain('مصرف الراجحي')
+    expect(wrapper.find('img[alt="مصرف الراجحي"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('SA4420000001234567891234')
     expect(wrapper.text()).toContain('6HT3Q8WKDN')
 

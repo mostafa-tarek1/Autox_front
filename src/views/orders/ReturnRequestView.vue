@@ -19,6 +19,7 @@ import {
   fetchOrder,
   fetchShipments,
   openReturn,
+  partDetails,
   type OrderShipments,
   type ReturnReason,
   type ReturnType,
@@ -89,6 +90,7 @@ async function load(): Promise<void> {
         id: String(item.order_item_id),
         title: item.part.name,
         partNumber: item.part.number,
+        ...partDetails(item.part),
         quantity: item.refundable_quantity,
         price: amount(prices.get(item.order_item_id)),
       }))

@@ -213,10 +213,12 @@ function applicationForm({
   return form
 }
 
-/** The support numbers shown to rejected and suspended traders (spec 022 §2). */
+/** The support contacts shown to rejected and suspended traders (spec 022 §2). */
 export interface SupportContact {
   phone: string
   whatsapp: string
+  /** The contact section's email (spec 023 §6): may be `""`, absent on older servers. */
+  email?: string
 }
 
 /** Public `GET structures/contact`; `404` until the admin publishes the contact section. */
@@ -224,7 +226,7 @@ export function fetchSupportContact(): Promise<SupportContact> {
   return api<SupportContact>('structures/contact')
 }
 
-/** Public `GET structures/footer`: the site's contact email (the contact section has none). */
+/** Public `GET structures/footer`: its email and phone stand in for the contact section's. */
 export interface FooterContact {
   email: string
   phone: string

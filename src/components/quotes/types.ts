@@ -1,3 +1,5 @@
+import type { PartType } from '@/types/catalog'
+
 /** A quotation request as the quotes screens show it. */
 
 export type QuoteStatus = 'open' | 'quoting_closed' | 'accepted' | 'cancelled' | 'expired'
@@ -6,6 +8,9 @@ export interface QuoteItem {
   id: string
   name: string
   partNumber: string
+  /** «أصلي · اليابان» next to the number, when the API classifies the part. */
+  type?: PartType
+  origin?: string
   quantity: number
 }
 
