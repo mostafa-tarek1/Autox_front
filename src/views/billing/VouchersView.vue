@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CardValidationIcon from '@/assets/icons/credit-card-validation--duotone-rounded.svg'
@@ -15,8 +16,18 @@ import IconBox from '@/components/billing/IconBox.vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import SectionHeading from '@/components/billing/SectionHeading.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { useDateTime } from '@/composables/useDateTime'
+import {
+  canRequestInstallments,
+  fetchInstallments,
+  requestInstallments,
+  type Installments,
+} from '@/services/api/vouchers'
 
 const { t } = useI18n()
+const errorMessage = useApiErrorMessage()
+const { formatDate } = useDateTime()
 
 const advantages = [
   { key: 'customers', icon: UserStarIcon },
@@ -31,8 +42,68 @@ const steps = [
   { key: 'payment', icon: CheckIcon },
 ] as const
 
-/** Opens the support chat; the request flow is handled by customer service. */
-const contactLink = '/contact'
+/**
+ * The service as the trader has it (spec 013 §1): enabled, it opens «انشاء قسيمة شراء»; never
+ * asked (or allowed again after a refusal), «تواصل لطلب الخدمة» sends the request.
+ */
+const installments = ref<Installments | null>(null)
+const isRequesting = ref(false)
+const notice = ref('')
+const error = ref('')
+
+onMounted(async () => {
+  try {
+    installments.value = await fetchInstallments()
+  } catch (caught) {
+    error.value = errorMessage(caught)
+  }
+})
+
+const action = computed(() => {
+  const state = installments.value
+  if (state?.status === 'approved') {
+    return { to: { name: 'voucher-create' }, label: t('billing.createPurchaseVoucher') }
+  }
+  return {
+    disabled: !state || !canRequestInstallments(state),
+    label: t('billing.installments.requestService'),
+  }
+})
+
+/** Under the buttons: the request's state, the admin's reason, and when to ask again. */
+const status = computed(() => {
+  const state = installments.value
+  if (notice.value || error.value || !state) {
+    return notice.value || error.value
+  }
+  if (state.status === 'pending') {
+    return t('billing.installments.status.pending')
+  }
+  if (state.status !== 'rejected' && state.status !== 'revoked') {
+    return ''
+  }
+  const reason = t(`billing.installments.status.${state.status}`, { reason: state.reason ?? '' })
+  return canRequestInstallments(state)
+    ? reason
+    : `${reason} ${t('billing.installments.status.retryFrom', { date: formatDate(state.can_request_at) })}`
+})
+
+async function request(): Promise<void> {
+  if (isRequesting.value || action.value.to || action.value.disabled) {
+    return
+  }
+  isRequesting.value = true
+  error.value = ''
+  try {
+    const reply = await requestInstallments()
+    installments.value = reply.data
+    notice.value = reply.message
+  } catch (caught) {
+    error.value = errorMessage(caught)
+  } finally {
+    isRequesting.value = false
+  }
+}
 </script>
 
 <template>
@@ -70,9 +141,15 @@ const contactLink = '/contact'
           <p class="text-h3 text-white">{{ t('billing.installments.heroSubtitle') }}</p>
         </div>
         <div class="flex flex-wrap justify-center gap-4">
-          <BaseButton :to="contactLink" class="w-[238px] max-w-full">{{
-            t('billing.installments.requestService')
-          }}</BaseButton>
+          <BaseButton
+            :to="action.to"
+            :disabled="action.disabled"
+            :loading="isRequesting"
+            class="w-[238px] max-w-full"
+            @click="request"
+          >
+            {{ action.label }}
+          </BaseButton>
           <BaseButton
             variant="outline"
             :to="{ name: 'voucher-transactions' }"
@@ -81,6 +158,9 @@ const contactLink = '/contact'
             {{ t('billing.transactionsDetails') }}
           </BaseButton>
         </div>
+        <p v-if="status" class="max-w-[794px] text-body-md text-white" role="status">
+          {{ status }}
+        </p>
       </div>
     </div>
   </section>
@@ -170,9 +250,16 @@ const contactLink = '/contact'
           {{ t('billing.installments.ctaText') }}
         </p>
       </div>
-      <BaseButton :to="contactLink" class="w-[238px] max-w-full">{{
-        t('billing.installments.requestService')
-      }}</BaseButton>
+      <BaseButton
+        :to="action.to"
+        :disabled="action.disabled"
+        :loading="isRequesting"
+        class="w-[238px] max-w-full"
+        @click="request"
+      >
+        {{ action.label }}
+      </BaseButton>
+      <p v-if="status" class="max-w-[720px] text-body-md text-white/80">{{ status }}</p>
     </div>
   </section>
 </template>

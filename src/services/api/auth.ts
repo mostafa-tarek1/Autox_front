@@ -251,6 +251,8 @@ export interface FooterContact {
   email: string
   phone: string
   whatsapp: string
+  /** `icon` is the admin's free text («facebook»…), `null` when left empty. */
+  social_links?: Array<{ url: string; icon: string | null }>
 }
 
 export function fetchFooterContact(): Promise<FooterContact> {

@@ -3,7 +3,7 @@ import { useId } from 'vue'
 
 import tabbyLogo from '@/assets/images/billing/tabby-method.webp'
 import tamaraLogo from '@/assets/images/billing/tamara-method.webp'
-import type { InstallmentProvider } from '@/mocks/billing'
+import type { InstallmentProvider } from '@/services/api/vouchers'
 
 /** Installment provider choice on the create-voucher form (Figma 846:8867). */
 defineProps<{ label: string; error?: string }>()

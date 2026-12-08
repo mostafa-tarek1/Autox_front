@@ -62,6 +62,7 @@
   "notifications": {
     "title": "Notifications",
     "empty": "No new notifications",
+    "loading": "Loading notifications…",
     "kinds": {
       "quoteOffer": {
         "title": "New quote from {supplier}"

@@ -9,14 +9,16 @@ import CouponIcon from '@/assets/icons/coupon-01--stroke-rounded.svg'
 import MoneyIcon from '@/assets/icons/money-01--stroke-rounded.svg'
 import CartIcon from '@/assets/icons/shopping-cart-01--stroke-rounded.svg'
 import PriceTag from '@/components/ui/PriceTag.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
 
-import type { AppNotification } from './notifications'
+import type { NotificationItem, NotificationKind } from './notifications'
 
-/** Bell dropdown (Figma "notifications" 1008:10947). */
-defineProps<{ notifications: AppNotification[] }>()
+/**
+ * Bell dropdown (Figma "notifications" 1008:10947). `loading` until the first lines arrive;
+ * `error` says why they could not be read.
+ */
+defineProps<{ notifications: NotificationItem[]; loading?: boolean; error?: string }>()
 
-const kindIcons: Record<AppNotification['kind'], Component> = {
+const kindIcons: Record<NotificationKind, Component> = {
   quoteOffer: HotPriceIcon,
   availabilityConfirmed: CartCheckIcon,
   newOrder: CartIcon,
@@ -25,14 +27,6 @@ const kindIcons: Record<AppNotification['kind'], Component> = {
 }
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
-const localized = useLocalizedText()
-
-/** Message parameters in the current locale (supplier names come localized with the data). */
-function messageParams(notification: AppNotification): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(notification.params).map(([key, value]) => [key, localized(value)]),
-  )
-}
 </script>
 
 <template>
@@ -53,7 +47,15 @@ function messageParams(notification: AppNotification): Record<string, string> {
       </button>
     </header>
 
-    <p v-if="!notifications.length" class="px-4 text-center text-body-sm text-secondary">
+    <p v-if="error" class="px-4 text-center text-body-sm text-error" role="alert">{{ error }}</p>
+    <p
+      v-else-if="loading && !notifications.length"
+      class="px-4 text-center text-body-sm text-secondary"
+      role="status"
+    >
+      {{ t('notifications.loading') }}
+    </p>
+    <p v-else-if="!notifications.length" class="px-4 text-center text-body-sm text-secondary">
       {{ t('notifications.empty') }}
     </p>
     <ul v-else class="flex flex-col gap-4 px-3">
@@ -68,17 +70,15 @@ function messageParams(notification: AppNotification): Record<string, string> {
           <component :is="kindIcons[notification.kind]" class="size-6" aria-hidden="true" />
         </span>
         <div class="flex min-w-0 flex-1 flex-col items-start gap-1">
-          <p class="text-body-sm text-ink">
-            {{ t(`notifications.kinds.${notification.kind}.title`, messageParams(notification)) }}
-          </p>
+          <p class="text-body-sm text-ink">{{ notification.title }}</p>
           <PriceTag
             v-if="notification.amount !== undefined"
             :amount="notification.amount"
             size="md"
             tone="primary"
           />
-          <p v-else class="text-body-sm text-secondary">
-            {{ t(`notifications.kinds.${notification.kind}.body`) }}
+          <p v-else-if="notification.body" class="text-body-sm text-secondary">
+            {{ notification.body }}
           </p>
         </div>
         <time class="shrink-0 text-body-sm text-secondary" dir="ltr">{{ notification.time }}</time>

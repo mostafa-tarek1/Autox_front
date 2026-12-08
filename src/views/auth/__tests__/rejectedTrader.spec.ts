@@ -2,6 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { useFakeApi, type FakeReply, type RecordedRequest } from '@/__tests__/support/fakeApi'
+import { resetPublicContacts } from '@/composables/usePublicContacts'
 import type { TraderAccount } from '@/services/api/auth'
 import { TOKEN_STORAGE_KEY, useAuthStore } from '@/stores/auth'
 import AccountRejectedView from '@/views/auth/AccountRejectedView.vue'
@@ -51,6 +52,8 @@ async function send(wrapper: VueWrapper) {
 beforeEach(() => {
   localStorage.clear()
   localStorage.setItem(TOKEN_STORAGE_KEY, 'test-token')
+  // The contacts are read once a visit: each test is a new visit.
+  resetPublicContacts()
 })
 afterEach(unmountAll)
 

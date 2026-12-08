@@ -62,6 +62,7 @@
   "notifications": {
     "title": "الاشعارات",
     "empty": "لا توجد اشعارات جديدة",
+    "loading": "جارٍ تحميل الإشعارات…",
     "kinds": {
       "quoteOffer": {
         "title": "تم تقديم عرض سعر من {supplier}"

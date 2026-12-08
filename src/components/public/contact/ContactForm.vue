@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import MailIcon from '@/assets/icons/mail-01--stroke-rounded.svg'
@@ -8,12 +8,22 @@ import UserIcon from '@/assets/icons/user--stroke-rounded.svg'
 import FileDropzone from '@/components/form/FileDropzone.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { contactSender } from '@/mocks/public'
+import { useAuthStore } from '@/stores/auth'
 
 const { t } = useI18n()
 
+const auth = useAuthStore()
+
 /** Name and email come prefilled from the signed-in account, as in the design. */
-const form = reactive({ ...contactSender, subject: '', message: '' })
+const form = reactive({ name: '', email: '', subject: '', message: '' })
+watch(
+  () => auth.account,
+  (account) => {
+    form.name ||= account?.name ?? ''
+    form.email ||= account?.email ?? ''
+  },
+  { immediate: true },
+)
 /** Optional screenshot of the problem. */
 const attachment = ref<File | null>(null)
 const submitted = ref(false)

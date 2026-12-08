@@ -62,6 +62,7 @@
   "notifications": {
     "title": "اطلاعات",
     "empty": "کوئی نئی اطلاع نہیں ہے",
+    "loading": "اطلاعات لوڈ ہو رہی ہیں…",
     "kinds": {
       "quoteOffer": {
         "title": "{supplier} کی جانب سے کوٹیشن موصول ہوئی ہے"

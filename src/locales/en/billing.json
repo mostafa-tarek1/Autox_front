@@ -20,6 +20,8 @@
     "noResults": "No matching results",
     "loading": "Loading payments…",
     "empty": "No payments yet",
+    "vouchersLoading": "Loading vouchers…",
+    "vouchersEmpty": "No vouchers yet",
     "orderNumber": "Order no.:",
     "completePayment": "Complete payment",
     "orderDetails": "Order details",
@@ -57,9 +59,13 @@
       "none": "None"
     },
     "installmentStatus": {
-      "paid": "Paid",
-      "processing": "Processing",
-      "rejected": "Rejected"
+      "awaiting_customer": "Processing",
+      "paid": "Being collected",
+      "settled": "Paid",
+      "rejected": "Rejected",
+      "expired": "Expired",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded"
     },
     "providers": {
       "tabby": "Tabby",
@@ -107,7 +113,13 @@
         }
       },
       "ctaTitle": "Ready to create your wallet?",
-      "ctaText": "Contact our customer service team to set up your e-wallet and activate installments with Tabby or Tamara"
+      "ctaText": "Contact our customer service team to set up your e-wallet and activate installments with Tabby or Tamara",
+      "status": {
+        "pending": "Your installments request is under review; we will tell you once it is decided.",
+        "rejected": "Installments were not enabled: {reason}",
+        "revoked": "Installments were stopped: {reason}",
+        "retryFrom": "You can ask again from {date}."
+      }
     },
     "voucherForm": {
       "welcome": "Welcome!",
@@ -132,7 +144,8 @@
         "phone": "Enter a valid 9-digit mobile number starting with 5",
         "amount": "Enter an amount greater than zero",
         "terms": "You must accept the terms and conditions",
-        "provider": "Choose an installment method"
+        "provider": "Choose an installment method",
+        "limits": "The final amount is outside the gateway limits ({min} to {max} SAR)."
       },
       "installmentMethod": "Choose an installment method",
       "summary": {

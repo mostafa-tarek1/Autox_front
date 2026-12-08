@@ -1,17 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import LegalDocument from '@/components/public/legal/LegalDocument.vue'
-import PageHero from '@/components/layout/PageHero.vue'
-import { privacyPolicy } from '@/mocks/public'
-import type { AppLocale } from '@/plugins/i18n'
+import LegalPage from '@/components/public/legal/LegalPage.vue'
 
-const { t, locale } = useI18n()
-const sections = computed(() => privacyPolicy[locale.value as AppLocale] ?? privacyPolicy.ar)
+const { t } = useI18n()
 </script>
 
 <template>
-  <PageHero :title="t('pageTitles.privacy')" />
-  <LegalDocument :sections="sections" />
+  <LegalPage page="privacy_policy" :title="t('pageTitles.privacy')" />
 </template>

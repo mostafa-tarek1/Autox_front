@@ -2,13 +2,10 @@
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 
-import FacebookIcon from '@/assets/icons/facebook-02--duotone-rounded.svg'
-import InstagramIcon from '@/assets/icons/instagram--duotone-rounded.svg'
-import XIcon from '@/assets/icons/new-twitter--duotone-rounded.svg'
-import SnapchatIcon from '@/assets/icons/snapchat--duotone-rounded.svg'
 import vatLogo from '@/assets/images/vat-logo.webp'
 import AppLogo from '@/components/ui/AppLogo.vue'
 import XPattern from '@/components/ui/XPattern.vue'
+import { usePublicContacts } from '@/composables/usePublicContacts'
 
 /**
  * `default`: site footer (links row, divider within the 1200px column).
@@ -25,13 +22,8 @@ const links = [
   { key: 'contact', to: '/contact' },
 ] as const
 
-/** Placeholder URLs until the real accounts are provided. */
-const socials = [
-  { name: 'Facebook', href: '#', icon: FacebookIcon },
-  { name: 'Instagram', href: '#', icon: InstagramIcon },
-  { name: 'X', href: '#', icon: XIcon },
-  { name: 'Snapchat', href: '#', icon: SnapchatIcon },
-]
+/** The admin's social links (`GET structures/footer`), read once mounted. */
+const { socials } = usePublicContacts()
 </script>
 
 <template>
@@ -51,7 +43,7 @@ const socials = [
           </li>
         </ul>
 
-        <ul class="flex items-center gap-6" :aria-label="t('footer.social')">
+        <ul v-if="socials.length" class="flex items-center gap-6" :aria-label="t('footer.social')">
           <li v-for="social in socials" :key="social.name">
             <a
               :href="social.href"

@@ -10,16 +10,16 @@ import CartIcon from '@/assets/icons/shopping-cart-01--stroke-rounded.svg'
 import CartPopover from '@/components/shop/CartPopover.vue'
 import AppLogo from '@/components/ui/AppLogo.vue'
 import { navItems } from '@/composables/useNavItems'
+import { useTraderNotifications } from '@/composables/useTraderNotifications'
 import { readStoredToken, useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 
 import LanguageSwitcher from './LanguageSwitcher.vue'
 import NavIconButton from './NavIconButton.vue'
-import { mockNotifications } from './notifications'
 import NotificationsMenu from './NotificationsMenu.vue'
 import UserMenu from './UserMenu.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const isMenuOpen = ref(false)
@@ -38,13 +38,22 @@ watch(
     isMenuOpen.value = false
     isCartOpen.value = false
     isNotificationsOpen.value = false
+    if (readStoredToken()) {
+      void notifications.refreshCount()
+    }
   },
 )
 
 const auth = useAuthStore()
 /** The trader's name from `GET traders/me`, loaded once mounted (the pages are pre-rendered). */
 const user = computed(() => ({ name: auth.account?.name ?? '' }))
-const notifications = mockNotifications
+const notifications = useTraderNotifications()
+/** Opening the bell reads the latest notifications; they come in the UI language only. */
+watch([isNotificationsOpen, locale], ([open]) => {
+  if (open) {
+    void notifications.load()
+  }
+})
 
 const cart = useCartStore()
 
@@ -59,6 +68,7 @@ onMounted(() => {
     })
   }
   void cart.refresh()
+  void notifications.refreshCount()
 })
 
 async function logout(): Promise<void> {
@@ -120,7 +130,7 @@ async function logout(): Promise<void> {
         <div ref="notificationsRoot" class="relative">
           <NavIconButton
             :label="t('nav.notifications')"
-            :count="notifications.length"
+            :count="notifications.unread.value"
             aria-haspopup="dialog"
             :aria-expanded="isNotificationsOpen"
             @click="isNotificationsOpen = !isNotificationsOpen"
@@ -135,7 +145,9 @@ async function logout(): Promise<void> {
           >
             <NotificationsMenu
               v-if="isNotificationsOpen"
-              :notifications="notifications"
+              :notifications="notifications.items.value"
+              :loading="notifications.loading.value"
+              :error="notifications.error.value"
               class="fixed inset-x-4 top-[84px] z-40 sm:absolute sm:inset-x-auto sm:top-full sm:left-1/2 sm:mt-3 sm:-translate-x-1/2"
               @close="isNotificationsOpen = false"
             />

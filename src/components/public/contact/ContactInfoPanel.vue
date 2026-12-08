@@ -1,35 +1,25 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CallingIcon from '@/assets/icons/calling-02--stroke-rounded.svg'
-import FacebookIcon from '@/assets/icons/facebook-02--duotone-rounded.svg'
-import InstagramIcon from '@/assets/icons/instagram--duotone-rounded.svg'
 import MailIcon from '@/assets/icons/mail-02--stroke-rounded.svg'
-import XIcon from '@/assets/icons/new-twitter--duotone-rounded.svg'
-import SnapchatIcon from '@/assets/icons/snapchat--duotone-rounded.svg'
 import partsBanner from '@/assets/images/parts-banner.webp'
 import XPattern from '@/components/ui/XPattern.vue'
-import { contactDetails } from '@/mocks/public'
+import { usePublicContacts } from '@/composables/usePublicContacts'
 
 const { t } = useI18n()
+const { phone, phoneHref, email, socials } = usePublicContacts()
 
-const channels = [
-  { key: 'call', value: contactDetails.phone, href: contactDetails.phoneHref, icon: CallingIcon },
-  {
-    key: 'email',
-    value: contactDetails.email,
-    href: `mailto:${contactDetails.email}`,
-    icon: MailIcon,
-  },
-] as const
-
-/** Placeholder URLs until the real accounts are provided. */
-const socials = [
-  { name: 'Facebook', href: '#', icon: FacebookIcon },
-  { name: 'Instagram', href: '#', icon: InstagramIcon },
-  { name: 'X', href: '#', icon: XIcon },
-  { name: 'Snapchat', href: '#', icon: SnapchatIcon },
-]
+/** The admin's phone and email; a line waits for its value. */
+const channels = computed(() => [
+  ...(phone.value
+    ? [{ key: 'call', value: phone.value, href: phoneHref.value, icon: CallingIcon }]
+    : []),
+  ...(email.value
+    ? [{ key: 'email', value: email.value, href: `mailto:${email.value}`, icon: MailIcon }]
+    : []),
+])
 </script>
 
 <template>
@@ -61,7 +51,11 @@ const socials = [
       </li>
     </ul>
 
-    <ul class="-mt-2.5 flex items-center gap-6" :aria-label="t('footer.social')">
+    <ul
+      v-if="socials.length"
+      class="-mt-2.5 flex items-center gap-6"
+      :aria-label="t('footer.social')"
+    >
       <li v-for="social in socials" :key="social.name">
         <a
           :href="social.href"

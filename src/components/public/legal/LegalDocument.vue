@@ -2,14 +2,17 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { LegalSection } from '@/mocks/public'
+import LegalBlocks from './LegalBlocks.vue'
+import type { LegalBlock, LegalSection } from './types'
 
-import RichText from './RichText.vue'
-
-/** `embedded`: inside the supplier dashboard, which already pads its content (Figma 1314:13662). */
-const props = withDefaults(defineProps<{ sections: LegalSection[]; embedded?: boolean }>(), {
-  embedded: false,
-})
+/**
+ * `embedded`: inside the supplier dashboard, which already pads its content (Figma 1314:13662).
+ * `intro`: text above the first section, when the page has one.
+ */
+const props = withDefaults(
+  defineProps<{ sections: LegalSection[]; intro?: LegalBlock[]; embedded?: boolean }>(),
+  { intro: () => [], embedded: false },
+)
 const { t } = useI18n()
 
 const activeId = ref(props.sections[0]?.id ?? '')
@@ -42,7 +45,12 @@ function observe(): void {
 onMounted(observe)
 watch(
   () => props.sections,
-  () => requestAnimationFrame(observe),
+  (sections) => {
+    if (!sections.some((section) => section.id === activeId.value)) {
+      activeId.value = sections[0]?.id ?? ''
+    }
+    requestAnimationFrame(observe)
+  },
 )
 onBeforeUnmount(() => observer?.disconnect())
 </script>
@@ -53,6 +61,7 @@ onBeforeUnmount(() => observer?.disconnect())
     :class="embedded ? 'w-full' : 'page-container pt-10'"
   >
     <nav
+      v-if="sections.length"
       :aria-label="t('public.legal.contents')"
       class="rounded-2xl bg-white py-2 shadow-card lg:sticky lg:top-24 lg:w-[282px] lg:shrink-0"
     >
@@ -74,6 +83,7 @@ onBeforeUnmount(() => observer?.disconnect())
     </nav>
 
     <article class="flex min-w-0 flex-1 flex-col gap-8">
+      <LegalBlocks v-if="intro.length" :blocks="intro" />
       <section
         v-for="(section, index) in sections"
         :id="section.id"
@@ -84,30 +94,7 @@ onBeforeUnmount(() => observer?.disconnect())
         <h2 :id="`${section.id}-title`" class="text-h2 text-ink">
           {{ index + 1 }}. {{ section.title }}
         </h2>
-        <div class="text-body-sm text-ink">
-          <template v-for="(block, blockIndex) in section.blocks" :key="blockIndex">
-            <p v-if="block.type === 'paragraph'"><RichText :text="block.text" /></p>
-            <h3 v-else-if="block.type === 'subheading'" class="text-body-sm">{{ block.text }}</h3>
-            <component
-              :is="block.ordered ? 'ol' : 'ul'"
-              v-else
-              class="ps-6"
-              :class="block.ordered ? 'list-decimal' : 'list-disc marker:text-[10px]'"
-            >
-              <li v-for="(item, itemIndex) in block.items" :key="itemIndex">
-                <RichText v-if="typeof item === 'string'" :text="item" />
-                <template v-else>
-                  <RichText :text="item.text" />
-                  <ul class="list-disc ps-6 marker:text-[10px]">
-                    <li v-for="(child, childIndex) in item.items" :key="childIndex">
-                      <RichText :text="child" />
-                    </li>
-                  </ul>
-                </template>
-              </li>
-            </component>
-          </template>
-        </div>
+        <LegalBlocks :blocks="section.blocks" />
       </section>
     </article>
   </div>

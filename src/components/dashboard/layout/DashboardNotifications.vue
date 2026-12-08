@@ -1,18 +1,36 @@
 <script setup lang="ts">
 import { onClickOutside } from '@vueuse/core'
-import { ref, useTemplateRef, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
 import NotificationIcon from '@/assets/icons/notification-02--stroke-rounded.svg'
 import NavIconButton from '@/components/layout/NavIconButton.vue'
-import { mockSupplierNotifications } from '@/components/layout/notifications'
+import {
+  mockSupplierNotifications,
+  type NotificationItem,
+} from '@/components/layout/notifications'
 import NotificationsMenu from '@/components/layout/NotificationsMenu.vue'
+import { useLocalizedText } from '@/composables/useLocalizedText'
 
-/** Supplier notifications bell + menu, shared by every dashboard header. */
-const { t } = useI18n()
+/** Supplier notifications bell + menu, shared by every dashboard header (mock data for now). */
+const { t, te } = useI18n()
 const route = useRoute()
-const notifications = mockSupplierNotifications
+const localized = useLocalizedText()
+
+const notifications = computed<NotificationItem[]>(() =>
+  mockSupplierNotifications.map(({ params, ...notification }) => {
+    const values = Object.fromEntries(
+      Object.entries(params).map(([key, value]) => [key, localized(value)]),
+    )
+    const body = `notifications.kinds.${notification.kind}.body`
+    return {
+      ...notification,
+      title: t(`notifications.kinds.${notification.kind}.title`, values),
+      body: te(body) ? t(body) : undefined,
+    }
+  }),
+)
 
 const isOpen = ref(false)
 const root = useTemplateRef<HTMLElement>('root')

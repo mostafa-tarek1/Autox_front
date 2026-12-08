@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CallingIcon from '@/assets/icons/calling-02--stroke-rounded.svg'
 import MailIcon from '@/assets/icons/mail-02--stroke-rounded.svg'
-import { fetchFooterContact, fetchSupportContact } from '@/services/api/auth'
+import { usePublicContacts } from '@/composables/usePublicContacts'
 
 /**
  * "اتصل بنا" / "راسلنا" tiles shown when an account is rejected or suspended.
@@ -18,18 +18,7 @@ import { fetchFooterContact, fetchSupportContact } from '@/services/api/auth'
 withDefaults(defineProps<{ tone?: 'glass' | 'light' }>(), { tone: 'glass' })
 const { t } = useI18n()
 
-const phone = ref('')
-const email = ref('')
-
-onMounted(async () => {
-  const [contact, footer] = await Promise.allSettled([fetchSupportContact(), fetchFooterContact()])
-  const fromContact = (field: 'phone' | 'email') =>
-    contact.status === 'fulfilled' ? (contact.value[field]?.trim() ?? '') : ''
-  const fromFooter = (field: 'phone' | 'email') =>
-    footer.status === 'fulfilled' ? (footer.value[field]?.trim() ?? '') : ''
-  phone.value = fromContact('phone') || fromFooter('phone')
-  email.value = fromContact('email') || fromFooter('email')
-})
+const { phone, phoneHref, email } = usePublicContacts()
 
 /** Email first (inline start), then the phone, as in both frames. */
 const items = computed(() => [
@@ -42,7 +31,7 @@ const items = computed(() => [
           key: 'call',
           icon: CallingIcon,
           value: phone.value,
-          href: `tel:${phone.value.replace(/[^\d+]/g, '')}`,
+          href: phoneHref.value,
         },
       ]
     : []),

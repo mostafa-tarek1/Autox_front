@@ -93,7 +93,8 @@
       "sent": "Your message was sent. We'll get back to you soon."
     },
     "legal": {
-      "contents": "On this page"
+      "contents": "On this page",
+      "loading": "Loading the page…"
     }
   }
 }

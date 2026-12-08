@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import FileIcon from '@/assets/icons/file-02--stroke-rounded.svg'
 import NoteIcon from '@/assets/icons/note-01--stroke-rounded.svg'
 import UserIcon from '@/assets/icons/user--stroke-rounded.svg'
@@ -14,9 +15,26 @@ import PhoneField from '@/components/form/PhoneField.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
-import { installmentFeeRates, type InstallmentProvider } from '@/mocks/billing'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { ApiError } from '@/services/api/client'
+import { amount as toAmount } from '@/services/api/types'
+import {
+  createVoucher,
+  quoteVoucher,
+  type InstallmentProvider,
+  type VoucherQuote,
+} from '@/services/api/vouchers'
 
+/**
+ * «انشاء قسيمة شراء» (spec 013 §2.2–2.3): the summary is the server's quote for the amount on the
+ * chosen gateway (fee and what the customer pays), asked again once typing stops; creating sends
+ * the customer the payment link.
+ */
 const { t } = useI18n()
+const errorMessage = useApiErrorMessage()
+const QUOTE_DELAY = 300
+
+type Field = 'customerName' | 'phone' | 'note' | 'amount' | 'provider'
 
 const form = reactive<{
   customerName: string
@@ -38,49 +56,139 @@ const form = reactive<{
 const submitted = ref(false)
 const isSubmitting = ref(false)
 const showSuccess = ref(false)
+const formError = ref('')
+const serverErrors = ref<Partial<Record<Field, string>>>({})
 
-const errors = computed(() => {
-  if (!submitted.value) {
-    return {}
+const quote = ref<VoucherQuote | null>(null)
+const quoteError = ref('')
+let quoteTimer: ReturnType<typeof setTimeout> | undefined
+let quoteRun = 0
+
+/**
+ * The amount as the API takes it: riyals, up to two decimals, above zero. A number input's
+ * `v-model` gives a number once something is typed.
+ */
+const amountValue = computed(() => {
+  const value = String(form.amount).trim()
+  return /^\d+(\.\d{1,2})?$/.test(value) && Number(value) > 0 ? value : ''
+})
+
+watch(
+  () => [form.provider, amountValue.value] as const,
+  ([provider, value]) => {
+    clearTimeout(quoteTimer)
+    const run = ++quoteRun
+    quote.value = null
+    quoteError.value = ''
+    if (!provider || !value) {
+      return
+    }
+    quoteTimer = setTimeout(async () => {
+      try {
+        const answer = await quoteVoucher(provider, value)
+        if (run === quoteRun) {
+          quote.value = answer
+        }
+      } catch (caught) {
+        if (run === quoteRun) {
+          quoteError.value = errorMessage(caught)
+        }
+      }
+    }, QUOTE_DELAY)
+  },
+)
+onBeforeUnmount(() => clearTimeout(quoteTimer))
+
+/** Outside the gateway's limits on what the customer pays: creating would be refused. */
+const limitsError = computed(() => {
+  const answer = quote.value
+  if (!answer || answer.within_limits) {
+    return ''
   }
-  const amount = Number(form.amount)
+  return t('billing.voucherForm.errors.limits', {
+    min: answer.min ?? '—',
+    max: answer.max ?? '—',
+  })
+})
+
+const errors = computed<Partial<Record<Field | 'acceptedTerms', string>>>(() => {
+  const local = submitted.value
+    ? {
+        customerName: form.customerName.trim()
+          ? undefined
+          : t('billing.voucherForm.errors.customerName'),
+        phone: /^5\d{8}$/.test(form.phone) ? undefined : t('billing.voucherForm.errors.phone'),
+        amount: amountValue.value ? undefined : t('billing.voucherForm.errors.amount'),
+        provider: form.provider ? undefined : t('billing.voucherForm.errors.provider'),
+        acceptedTerms: form.acceptedTerms ? undefined : t('billing.voucherForm.errors.terms'),
+      }
+    : {}
   return {
-    customerName: form.customerName.trim()
-      ? undefined
-      : t('billing.voucherForm.errors.customerName'),
-    phone: /^5\d{8}$/.test(form.phone) ? undefined : t('billing.voucherForm.errors.phone'),
-    amount:
-      Number.isFinite(amount) && amount > 0 ? undefined : t('billing.voucherForm.errors.amount'),
-    provider: form.provider ? undefined : t('billing.voucherForm.errors.provider'),
-    acceptedTerms: form.acceptedTerms ? undefined : t('billing.voucherForm.errors.terms'),
+    ...serverErrors.value,
+    ...Object.fromEntries(Object.entries(local).filter(([, message]) => message)),
+    ...(limitsError.value ? { amount: limitsError.value } : {}),
   }
 })
 
 /** "المبلغ / الرسوم / المبلغ النهائي" under the installment choice (Figma 490:7757). */
 const summary = computed(() => {
-  const amount = Math.max(0, Number(form.amount) || 0)
-  const fees = form.provider
-    ? Math.round(amount * installmentFeeRates[form.provider] * 100) / 100
-    : 0
+  const answer = quote.value
+  const value = answer ? toAmount(answer.amount) : Number(amountValue.value) || 0
+  const fee = answer ? toAmount(answer.fee) : 0
   return [
-    { key: 'amount', value: amount },
-    { key: 'fees', value: fees },
-    { key: 'total', value: amount + fees },
+    { key: 'amount', value },
+    { key: 'fees', value: fee },
+    { key: 'total', value: answer ? toAmount(answer.total) : value + fee },
   ] as const
 })
 
 const hasErrors = computed(() => Object.values(errors.value).some(Boolean))
 
+const FIELDS: Record<string, Field> = {
+  customer_name: 'customerName',
+  customer_phone: 'phone',
+  note: 'note',
+  amount: 'amount',
+  provider: 'provider',
+}
+
 async function submit(): Promise<void> {
   submitted.value = true
-  if (hasErrors.value) {
+  serverErrors.value = {}
+  formError.value = ''
+  if (hasErrors.value || isSubmitting.value || !form.provider) {
     return
   }
   isSubmitting.value = true
-  // UI phase: simulate the API round-trip.
-  await new Promise((resolve) => setTimeout(resolve, 600))
-  isSubmitting.value = false
-  showSuccess.value = true
+  try {
+    const reply = await createVoucher({
+      provider: form.provider,
+      amount: amountValue.value,
+      customerName: form.customerName,
+      customerPhone: form.phone,
+      note: form.note,
+    })
+    // Cancelled before the link went out (spec 013 I-11): nothing reached the customer.
+    if (reply.data.status === 'cancelled') {
+      formError.value = reply.message
+      return
+    }
+    showSuccess.value = true
+  } catch (caught) {
+    const found: Partial<Record<Field, string>> = {}
+    if (caught instanceof ApiError) {
+      for (const [field, key] of Object.entries(FIELDS)) {
+        const message = caught.fieldErrors[field]?.[0]
+        if (message) {
+          found[key] = message
+        }
+      }
+    }
+    serverErrors.value = found
+    formError.value = Object.keys(found).length ? '' : errorMessage(caught)
+  } finally {
+    isSubmitting.value = false
+  }
 }
 </script>
 
@@ -139,6 +247,7 @@ async function submit(): Promise<void> {
         :placeholder="t('billing.voucherForm.notePlaceholder')"
         sample-placeholder
         :icon="NoteIcon"
+        :error="errors.note"
       />
     </StepCard>
 
@@ -166,6 +275,7 @@ async function submit(): Promise<void> {
         :label="t('billing.voucherForm.installmentMethod')"
         :error="errors.provider"
       />
+      <p v-if="quoteError" class="text-caption text-error" role="alert">{{ quoteError }}</p>
       <dl class="mt-[11px] flex flex-col items-start gap-4 rounded-xl bg-surface p-3">
         <div v-for="row in summary" :key="row.key" class="flex items-center gap-4">
           <dt class="min-w-[82px] text-body-md text-black">
@@ -201,6 +311,14 @@ async function submit(): Promise<void> {
       </CheckboxField>
     </StepCard>
 
+    <p
+      v-if="formError"
+      class="flex items-center gap-2 rounded-xl bg-error/10 p-3 text-body-md text-ink"
+      role="alert"
+    >
+      <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+      {{ formError }}
+    </p>
     <div class="flex justify-start">
       <BaseButton type="submit" class="w-full sm:w-[238px]" :loading="isSubmitting">
         {{ t('billing.voucherForm.submit') }}
