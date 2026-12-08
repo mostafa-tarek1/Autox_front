@@ -2,22 +2,27 @@
 import { useI18n } from 'vue-i18n'
 
 import BuildingIcon from '@/assets/icons/building-03--stroke-rounded.svg'
+import FileIcon from '@/assets/icons/file-02--stroke-rounded.svg'
 import LegalIcon from '@/assets/icons/legal-document-01--stroke-rounded.svg'
+import LocationIcon from '@/assets/icons/location-04--stroke-rounded.svg'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 
 import { useFormValidation } from './useFormValidation'
-import { digits, minLength, required, vatNumber } from './validators'
+import { digits, minLength, required, unifiedNumber, vatNumber } from './validators'
 
 export interface CompanyFormValues {
   name: string
   commercialRegister: string
   taxNumber: string
+  nationalAddress: string
+  unifiedNumber: string
 }
 
 /**
- * "معلومات المؤسسة" edit form (Figma 339:5443): the company name, commercial register and VAT
- * number. Documents are not re-uploaded here. The changes go to the admin for review.
+ * "معلومات المؤسسة" edit form (Figma 339:5443): the company name, commercial register, VAT
+ * number, national address and unified number. Documents are not re-uploaded here. The changes go
+ * to the admin for review.
  */
 const props = defineProps<{
   company: CompanyFormValues
@@ -33,6 +38,8 @@ const { values, errors, check } = useFormValidation(
     name: [required, minLength(3)],
     commercialRegister: [required, digits(10)],
     taxNumber: [required, vatNumber],
+    nationalAddress: [required],
+    unifiedNumber: [required, unifiedNumber],
   },
 )
 
@@ -42,6 +49,8 @@ function submit(): void {
       name: values.name.trim(),
       commercialRegister: values.commercialRegister.trim(),
       taxNumber: values.taxNumber.trim(),
+      nationalAddress: values.nationalAddress.trim(),
+      unifiedNumber: values.unifiedNumber.replace(/[\s-]/g, ''),
     })
   }
 }
@@ -72,6 +81,23 @@ function submit(): void {
         :label="t('account.company.taxNumber')"
         :icon="LegalIcon"
         :error="errors.taxNumber ?? serverErrors?.taxNumber"
+        inputmode="numeric"
+        dir="ltr"
+        class="rtl:text-right"
+      />
+      <TextField
+        v-model="values.nationalAddress"
+        :label="t('account.company.nationalAddress')"
+        :placeholder="t('account.company.nationalAddressPlaceholder')"
+        :icon="LocationIcon"
+        :error="errors.nationalAddress ?? serverErrors?.nationalAddress"
+        :maxlength="500"
+      />
+      <TextField
+        v-model="values.unifiedNumber"
+        :label="t('account.company.unifiedNumber')"
+        :icon="FileIcon"
+        :error="errors.unifiedNumber ?? serverErrors?.unifiedNumber"
         inputmode="numeric"
         dir="ltr"
         class="rtl:text-right"

@@ -94,6 +94,8 @@ export function rejectedAccount(overrides: Partial<TraderAccount> = {}): TraderA
       name: 'مؤسسة النور لقطع الغيار',
       commercial_register: '1010123456',
       vat_number: '300000000000003',
+      unified_number: '7001234567',
+      national_address: 'RRRD2929، حي النخيل، الرياض',
     },
     default_address: null,
     address_complete: false,

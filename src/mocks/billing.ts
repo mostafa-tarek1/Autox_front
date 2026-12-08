@@ -1,26 +1,8 @@
 /**
- * Local mock data for payments and installment vouchers (UI phase only).
+ * Local mock data for installment vouchers (UI phase only).
  */
 import tabbyLogo from '@/assets/images/billing/tabby.webp'
 import tamaraLogo from '@/assets/images/billing/tamara.webp'
-
-export type PaymentStatus = 'pending' | 'paid' | 'failed'
-export type PaymentMethod = 'bankTransfer' | 'card'
-
-export interface Payment {
-  id: string
-  orderNumber: string
-  status: PaymentStatus
-  amount: number
-  method: PaymentMethod
-  date: string
-}
-
-export interface PaymentSummary {
-  totalInvoices: number
-  pendingAmount: number
-  totalPaid: number
-}
 
 export type InstallmentStatus = 'paid' | 'processing' | 'rejected'
 export type InstallmentProvider = 'tabby' | 'tamara'
@@ -50,63 +32,6 @@ export const providerLogos: Record<InstallmentProvider, string> = {
   tabby: tabbyLogo,
   tamara: tamaraLogo,
 }
-
-export const paymentSummary: PaymentSummary = {
-  totalInvoices: 18,
-  pendingAmount: 8200,
-  totalPaid: 200000,
-}
-
-export const payments: Payment[] = [
-  {
-    id: 'pay-1',
-    orderNumber: 'AX-10248',
-    status: 'pending',
-    amount: 200000,
-    method: 'bankTransfer',
-    date: '2027-10-15',
-  },
-  {
-    id: 'pay-2',
-    orderNumber: 'AX-10248',
-    status: 'paid',
-    amount: 200000,
-    method: 'card',
-    date: '2027-10-15',
-  },
-  {
-    id: 'pay-3',
-    orderNumber: 'AX-10248',
-    status: 'paid',
-    amount: 200000,
-    method: 'card',
-    date: '2027-10-15',
-  },
-  {
-    id: 'pay-4',
-    orderNumber: 'AX-10248',
-    status: 'failed',
-    amount: 200000,
-    method: 'card',
-    date: '2027-10-15',
-  },
-  {
-    id: 'pay-5',
-    orderNumber: 'AX-10248',
-    status: 'paid',
-    amount: 200000,
-    method: 'card',
-    date: '2027-10-15',
-  },
-  {
-    id: 'pay-6',
-    orderNumber: 'AX-10248',
-    status: 'paid',
-    amount: 200000,
-    method: 'card',
-    date: '2027-10-15',
-  },
-]
 
 export const installmentSummary = { totalSales: 100000, currentBalance: 200000 }
 

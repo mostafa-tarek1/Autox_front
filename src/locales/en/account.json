@@ -34,6 +34,9 @@
       "companyName": "Company name",
       "commercialRegister": "Commercial register number",
       "taxNumber": "VAT number",
+      "unifiedNumber": "Unified number",
+      "nationalAddress": "National address",
+      "nationalAddressPlaceholder": "Address",
       "documents": "Documents",
       "submit": "Save details",
       "pendingChange": "Change of {kind} waiting for review",
@@ -68,6 +71,7 @@
       "email": "Enter a valid email address",
       "digits": "Must be {length} digits",
       "taxNumber": "VAT number is 15 digits starting and ending with 3",
+      "unifiedNumber": "Unified number is 10 digits starting with 7",
       "iban": "Enter a valid Saudi IBAN: SA followed by 22 digits"
     },
     "bank": {
@@ -113,6 +117,8 @@
     "title": "Wallet",
     "balance": "Wallet balance",
     "transactions": "Transactions",
+    "startDate": "Start date",
+    "endDate": "End date",
     "downloadExcel": "Download Excel",
     "empty": "No transactions in this period",
     "columns": {
@@ -120,7 +126,8 @@
       "operation": "Operation",
       "amount": "Amount",
       "date": "Date",
-      "note": "Notes"
+      "note": "Notes",
+      "status": "Status"
     },
     "noNote": "None",
     "withdrawForm": {
@@ -157,6 +164,11 @@
       "cancel": "Cancel request",
       "reason": "Rejection reason: {reason}",
       "transferReference": "Transfer reference:"
+    },
+    "statuses": {
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "pending": "Under review"
     }
   }
 }

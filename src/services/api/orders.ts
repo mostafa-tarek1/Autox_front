@@ -7,6 +7,7 @@ import type {
   Shipment,
 } from '@/components/orders/types'
 import { api, apiEnvelope, type ApiEnvelope } from '@/services/api/client'
+import type { PaymentIssue } from '@/services/api/payments'
 import { amount, supplierNumber, type Money, type PageMeta } from '@/services/api/types'
 import type { PartType } from '@/types/catalog'
 
@@ -27,17 +28,20 @@ export interface OrderPart {
   type?: PartType | null
   type_label?: string | null
   brand?: string | null
+  /** Public URL (spec 023 §12). */
+  brand_logo?: string | null
   origin?: string | null
 }
 
 /** What an item row shows of its part beyond the name and number. */
 export function partDetails(
   part: OrderPart,
-): Pick<UiOrderItem, 'type' | 'countryName' | 'brandName'> {
+): Pick<UiOrderItem, 'type' | 'countryName' | 'brandName' | 'brandLogo'> {
   return {
     type: part.type ?? undefined,
     countryName: part.origin ?? undefined,
     brandName: part.brand ?? undefined,
+    brandLogo: part.brand_logo ?? undefined,
   }
 }
 
@@ -171,6 +175,21 @@ export interface ApiReturnRequest {
   created_at: string
   decided_at: string | null
   photos: Array<{ id: number; name: string; mime: string; url: string }>
+}
+
+/** A return in the trader's list (spec 023 §10): the request with its order, item and part. */
+export interface ApiReturnListEntry extends ApiReturnRequest {
+  order_reference: string
+  order_item_id: number
+  label: string
+  part: OrderPart
+}
+
+/** Every return request of the trader, from all orders, newest first, 20 per page. */
+export function fetchReturns(
+  page = 1,
+): Promise<{ returns: ApiReturnListEntry[]; meta: PageMeta }> {
+  return api<{ returns: ApiReturnListEntry[]; meta: PageMeta }>('returns', { query: { page } })
 }
 
 export interface ShipmentItem {
@@ -328,8 +347,27 @@ function bySupplier<T extends { label: string }>(items: T[]): Array<{ label: str
     .sort((a, b) => supplierNumber(a.label) - supplierNumber(b.label))
 }
 
-/** `formatDeadline` gives each seller's payment deadline. */
-export function toSellerOrders(order: Order, formatDeadline: DateFormatter): SellerOrder[] {
+/**
+ * The status of items waiting for their payment's confirmation, once that payment needs the
+ * trader again (`issue`, C-262): a rejected receipt or a short transfer, with «اعادة الدفع».
+ */
+export function withIssue(
+  status: UiOrderStatus,
+  items: Array<Pick<OrderItem, 'id'>>,
+  issue: PaymentIssue | null | undefined,
+): Pick<SellerOrder, 'status' | 'retryPayment'> {
+  const held = issue && items.some((item) => issue.itemIds.includes(item.id))
+  return status === 'awaitingPaymentConfirmation' && issue && held
+    ? { status: issue.status, retryPayment: issue.payment }
+    : { status }
+}
+
+/** `formatDeadline` gives each seller's payment deadline; `issue`, the latest payment's trouble. */
+export function toSellerOrders(
+  order: Order,
+  formatDeadline: DateFormatter,
+  issue?: PaymentIssue | null,
+): SellerOrder[] {
   return bySupplier(order.items).map(({ label, items }) => {
     const deadlines = items
       .filter((item) => item.status === 'available' && item.payment_deadline_at)
@@ -339,7 +377,7 @@ export function toSellerOrders(order: Order, formatDeadline: DateFormatter): Sel
       id: `${order.reference}:${label}`,
       seller: label,
       position: supplierNumber(label),
-      status: sellerStatus(items),
+      ...withIssue(sellerStatus(items), items, issue),
       total: roundMoney(
         items
           .filter((item) => !isDropped(item))
@@ -356,13 +394,19 @@ export function toOrderRequest(
   order: Order,
   formatDate: DateFormatter,
   formatDeadline: DateFormatter = formatDate,
+  issue?: PaymentIssue | null,
 ): OrderRequest {
   return {
     id: order.reference,
     number: order.reference,
     date: formatDate(order.requested_at),
-    sellers: toSellerOrders(order, formatDeadline),
+    sellers: toSellerOrders(order, formatDeadline, issue),
   }
+}
+
+/** Only an order with items in a payment can have a payment issue: the others are not asked. */
+export function awaitsPayment(order: Pick<Order, 'items'>): boolean {
+  return order.items.some((item) => item.status === 'paying')
 }
 
 /**

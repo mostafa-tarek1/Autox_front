@@ -18,6 +18,8 @@
     "paymentsHistory": "سجل المدفوعات",
     "searchOrder": "ابحث عن الطلب",
     "noResults": "لا توجد نتائج مطابقة",
+    "loading": "جارٍ تحميل المدفوعات…",
+    "empty": "لا توجد مدفوعات بعد",
     "orderNumber": "رقم الطلب:",
     "completePayment": "استكمال الدفع",
     "orderDetails": "تفاصيل الطلب",

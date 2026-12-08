@@ -7,6 +7,7 @@ import DownloadIcon from '@/assets/icons/file-download--stroke-rounded.svg'
 import WalletIcon from '@/assets/icons/wallet-02--duotone-rounded.svg'
 import WalletDoneIcon from '@/assets/icons/wallet-done-01--duotone-rounded.svg'
 import WalletRemoveIcon from '@/assets/icons/wallet-remove-01--duotone-rounded.svg'
+import DateFilterField from '@/components/account/DateFilterField.vue'
 import InfoHint from '@/components/account/InfoHint.vue'
 import WalletBalanceCard from '@/components/account/WalletBalanceCard.vue'
 import WalletTransactionsTable, {
@@ -17,21 +18,24 @@ import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
-import { useDateTime } from '@/composables/useDateTime'
+import { riyadhDay, useDateTime } from '@/composables/useDateTime'
 import { openProtectedFile } from '@/composables/useProtectedFile'
 import { amount } from '@/services/api/types'
 import {
   cancelWithdrawal,
   fetchWallet,
+  fetchWalletExport,
   fetchWithdrawals,
   type Wallet,
+  type WalletEntry,
   type Withdrawal,
 } from '@/services/api/wallet'
 
 /**
  * «المحفظة» (Figma 588:12932, specs 009 §6 and 012 §1): the balance with what a pending withdrawal
- * holds, the movements (20 per page, newest first), and the withdrawal requests with their status.
- * A pending request can be cancelled: its amount returns to the balance.
+ * holds, the movements (20 per page, newest first, between two days if asked, spec 023 §14), and
+ * the withdrawal requests with their status. A pending request can be cancelled: its amount returns
+ * to the balance. «تحميل اكسيل» downloads the server's CSV of the same period.
  */
 const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
@@ -39,6 +43,10 @@ const { formatDate, formatDateTime } = useDateTime()
 
 const wallet = ref<Wallet | null>(null)
 const page = ref(1)
+/** Riyadh days (`Y-m-d`), both included. */
+const startDate = ref('')
+const endDate = ref('')
+const isExporting = ref(false)
 const isLoading = ref(true)
 const error = ref('')
 
@@ -66,6 +74,23 @@ const OPERATION_COPY: Readonly<Record<string, string>> = {
   withdrawal: 'wallet.operations.walletWithdrawal',
 }
 
+/**
+ * The design's status column: a withdrawal's request as it stands («قيد المراجعة», «مقبولة»,
+ * «مرفوضة», or the API's word for a cancelled one); any other movement went through: «مقبولة».
+ */
+function entryStatus(entry: WalletEntry): WalletRow['status'] {
+  switch (entry.status?.value) {
+    case 'pending':
+      return { tone: 'pending', text: t('wallet.statuses.pending') }
+    case 'rejected':
+      return { tone: 'error', text: t('wallet.statuses.rejected') }
+    case 'cancelled':
+      return { tone: 'error', text: entry.status.label }
+    default:
+      return { tone: 'success', text: t('wallet.statuses.accepted') }
+  }
+}
+
 const rows = computed<WalletRow[]>(() =>
   (wallet.value?.entries ?? []).map((entry) => ({
     id: entry.id,
@@ -74,8 +99,13 @@ const rows = computed<WalletRow[]>(() =>
     operation: OPERATION_COPY[entry.type] ? t(OPERATION_COPY[entry.type]!) : entry.type_label,
     date: formatDate(entry.created_at),
     note: entry.note,
+    status: entryStatus(entry),
   })),
 )
+
+const period = computed(() => ({ from: startDate.value, to: endDate.value }))
+/** Set once mounted: a pre-rendered page would keep the build day as the limit. */
+const today = ref<string>()
 
 let generation = 0
 
@@ -84,7 +114,7 @@ async function loadWallet(): Promise<void> {
   isLoading.value = true
   error.value = ''
   try {
-    const result = await fetchWallet(page.value)
+    const result = await fetchWallet(page.value, period.value)
     if (current === generation) {
       wallet.value = result
     }
@@ -109,10 +139,19 @@ async function loadWithdrawals(): Promise<void> {
 }
 
 onMounted(() => {
+  today.value = riyadhDay()
   void loadWallet()
   void loadWithdrawals()
 })
 watch(page, loadWallet)
+/** Another period starts from its first page. */
+watch([startDate, endDate], () => {
+  if (page.value === 1) {
+    void loadWallet()
+  } else {
+    page.value = 1
+  }
+})
 /** Labels come back in the request's language only. */
 watch(locale, () => {
   void loadWallet()
@@ -152,34 +191,26 @@ async function openReceipt(withdrawal: Withdrawal): Promise<void> {
   }
 }
 
-/** "+2,000" / "-20": the sign tells credits from debits in the export. */
-function formatSignedAmount(value: number): string {
-  const formatted = Math.abs(value).toLocaleString('en-US', { maximumFractionDigits: 2 })
-  return `${value < 0 ? '-' : '+'}${formatted}`
-}
-
-/** Exports the movements of this page as a CSV file (opens in Excel). */
-function downloadExcel(): void {
-  const header = ['reference', 'amount', 'operation', 'date', 'note'].map((column) =>
-    t(`wallet.columns.${column}`),
-  )
-  const lines = rows.value.map((row) => [
-    row.reference ?? '',
-    formatSignedAmount(row.amount),
-    row.operation,
-    row.date,
-    row.note ?? t('wallet.noNote'),
-  ])
-  const csv = [header, ...lines]
-    .map((line) => line.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(','))
-    .join('\n')
-  const url = URL.createObjectURL(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }))
-  const link = Object.assign(document.createElement('a'), {
-    href: url,
-    download: 'wallet-transactions.csv',
-  })
-  link.click()
-  URL.revokeObjectURL(url)
+/** The server's CSV of the period (every movement in it, not this page only). */
+async function downloadExcel(): Promise<void> {
+  if (isExporting.value) {
+    return
+  }
+  isExporting.value = true
+  error.value = ''
+  try {
+    const url = URL.createObjectURL(await fetchWalletExport(period.value))
+    const link = Object.assign(document.createElement('a'), {
+      href: url,
+      download: `wallet_${riyadhDay().replaceAll('-', '')}.csv`,
+    })
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1_000)
+  } catch (caught) {
+    error.value = errorMessage(caught)
+  } finally {
+    isExporting.value = false
+  }
 }
 </script>
 
@@ -261,12 +292,30 @@ function downloadExcel(): void {
     </section>
 
     <section class="flex flex-col gap-4" aria-labelledby="transactions-title">
-      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <h2 id="transactions-title" class="text-h3 text-ink">{{ t('wallet.transactions') }}</h2>
-        <BaseButton variant="soft" :disabled="!rows.length" @click="downloadExcel">
-          <template #icon><DownloadIcon class="size-5" aria-hidden="true" /></template>
-          {{ t('wallet.downloadExcel') }}
-        </BaseButton>
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+          <DateFilterField
+            v-model="startDate"
+            :placeholder="t('wallet.startDate')"
+            :max="endDate || today"
+          />
+          <DateFilterField
+            v-model="endDate"
+            :placeholder="t('wallet.endDate')"
+            :min="startDate || undefined"
+            :max="today"
+          />
+          <BaseButton
+            variant="soft"
+            :disabled="!wallet?.meta.total"
+            :loading="isExporting"
+            @click="downloadExcel"
+          >
+            <template #icon><DownloadIcon class="size-5" aria-hidden="true" /></template>
+            {{ t('wallet.downloadExcel') }}
+          </BaseButton>
+        </div>
       </div>
 
       <div

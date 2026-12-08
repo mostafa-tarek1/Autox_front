@@ -99,6 +99,10 @@
         "The payment is confirmed only after the transfer is reviewed and verified."
       ],
       "confirmTitle": "Confirm bank transfer",
+      "reference": "Transfer reference",
+      "referencePlaceholder": "Enter the transfer reference",
+      "date": "Transfer date",
+      "datePlaceholder": "Date",
       "receipt": "Transfer receipt",
       "receiptUpload": "Upload transfer receipt",
       "submit": "Confirm transfer and send receipt",

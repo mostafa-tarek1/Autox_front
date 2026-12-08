@@ -34,6 +34,9 @@
       "companyName": "اسم الشركة",
       "commercialRegister": "رقم السجل التجاري",
       "taxNumber": "رقم السجل الضريبي",
+      "unifiedNumber": "الرقم الموحد",
+      "nationalAddress": "العنوان الوطني",
+      "nationalAddressPlaceholder": "العنوان",
       "documents": "المستندات",
       "submit": "اضافة البيانات",
       "pendingChange": "طلب تعديل {kind} قيد مراجعة الإدارة",
@@ -68,6 +71,7 @@
       "email": "أدخل بريدا الكترونيا صحيحا",
       "digits": "يجب أن يتكون من {length} أرقام",
       "taxNumber": "الرقم الضريبي يتكون من 15 رقما ويبدأ وينتهي بـ 3",
+      "unifiedNumber": "الرقم الموحد يتكون من 10 أرقام ويبدأ بـ 7",
       "iban": "أدخل رقم آيبان سعودي صحيح يبدأ بـ SA ويتبعه 22 رقما"
     },
     "bank": {
@@ -113,6 +117,8 @@
     "title": "المحفظة",
     "balance": "رصيد المحفظة",
     "transactions": "العمليات",
+    "startDate": "تاريخ البداية",
+    "endDate": "تاريخ الانتهاء",
     "downloadExcel": "تحميل Excel",
     "empty": "لا توجد عمليات في هذه الفترة",
     "columns": {
@@ -120,7 +126,8 @@
       "operation": "العملية",
       "amount": "المبلغ",
       "date": "التاريخ",
-      "note": "ملاحظات"
+      "note": "ملاحظات",
+      "status": "الحالة"
     },
     "noNote": "لا يوجد",
     "withdrawForm": {
@@ -157,6 +164,11 @@
       "cancel": "إلغاء الطلب",
       "reason": "سبب الرفض: {reason}",
       "transferReference": "مرجع التحويل:"
+    },
+    "statuses": {
+      "accepted": "مقبولة",
+      "rejected": "مرفوضة",
+      "pending": "قيد المراجعة"
     }
   }
 }

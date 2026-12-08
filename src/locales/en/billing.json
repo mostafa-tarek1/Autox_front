@@ -18,6 +18,8 @@
     "paymentsHistory": "Payment history",
     "searchOrder": "Search orders",
     "noResults": "No matching results",
+    "loading": "Loading payments…",
+    "empty": "No payments yet",
     "orderNumber": "Order no.:",
     "completePayment": "Complete payment",
     "orderDetails": "Order details",

@@ -44,6 +44,12 @@ export function formatDeadline(value: string | null | undefined, now: Date = new
   return sameDay ? time : `${parts.day}/${parts.month}/${parts.year} ${time}`
 }
 
+/** The day in Riyadh as `Y-m-d`, the API's date format (`2026-12-08`). */
+export function riyadhDay(now: Date = new Date()): string {
+  const parts = riyadhParts(now.toISOString())
+  return parts ? `${parts.year}-${parts.month}-${parts.day}` : ''
+}
+
 function riyadhParts(value: string | null | undefined): Record<string, string> | null {
   if (!value) {
     return null

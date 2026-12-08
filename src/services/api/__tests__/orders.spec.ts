@@ -11,6 +11,7 @@ import {
   stageChip,
   toSellerOrders,
   toShipments,
+  withIssue,
   type Order,
   type OrderItem,
   type OrderListEntry,
@@ -109,9 +110,14 @@ describe('orders API', () => {
         brand: 'تويوتا',
         origin: 'اليابان',
       }),
-    ).toEqual({ type: 'original', brandName: 'تويوتا', countryName: 'اليابان' })
+    ).toEqual({
+      type: 'original',
+      brandName: 'تويوتا',
+      brandLogo: undefined,
+      countryName: 'اليابان',
+    })
     expect(partDetails({ id: 12, number: '81110-06A40', name: 'فانوس كامري', type: null })).toEqual(
-      { type: undefined, brandName: undefined, countryName: undefined },
+      { type: undefined, brandName: undefined, brandLogo: undefined, countryName: undefined },
     )
   })
 
@@ -128,6 +134,21 @@ describe('orders API', () => {
       status: 'paid',
       statusLabel: 'تم الاسترداد',
     })
+  })
+
+  it("marks only the supplier whose items the troubled payment holds, with «اعادة الدفع»", () => {
+    const issue = { status: 'paymentRejected' as const, payment: '6HT3Q8WKDN', itemIds: [2] }
+    const sellers = toSellerOrders(
+      order([item(1, 'المورد 1', 'paying'), item(2, 'المورد 2', 'paying')]),
+      formatDate,
+      issue,
+    )
+
+    expect(sellers.map((seller) => [seller.status, seller.retryPayment])).toEqual([
+      ['awaitingPaymentConfirmation', undefined],
+      ['paymentRejected', '6HT3Q8WKDN'],
+    ])
+    expect(withIssue('awaitingPayment', [{ id: 2 }], issue)).toEqual({ status: 'awaitingPayment' })
   })
 
   it('names a supplier group by what the trader can do next', () => {

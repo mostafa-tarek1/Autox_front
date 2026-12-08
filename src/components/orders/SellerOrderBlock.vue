@@ -31,7 +31,12 @@ const payLabel = computed(() => {
     : undefined
 })
 
-const payTarget = computed(() => ({ name: 'checkout-payment', query: { order: props.orderId } }))
+/** A rejected or short transfer gets another receipt on the same payment; otherwise pay anew. */
+const payTarget = computed(() =>
+  props.entry.retryPayment
+    ? { name: 'checkout-bank-transfer', query: { payment: props.entry.retryPayment } }
+    : { name: 'checkout-payment', query: { order: props.orderId } },
+)
 </script>
 
 <template>

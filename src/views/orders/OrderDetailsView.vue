@@ -19,16 +19,18 @@ import { useDateTime } from '@/composables/useDateTime'
 import { useOrderInvoice } from '@/composables/useOrderInvoice'
 import { ApiError } from '@/services/api/client'
 import {
+  awaitsPayment,
   fetchOrder,
   fetchShipments,
   sellerStatus,
   stageChip,
   toSellerOrders,
   toShipments,
+  withIssue,
   type Order,
   type OrderShipments,
 } from '@/services/api/orders'
-import { summarize } from '@/services/api/payments'
+import { fetchPaymentIssue, summarize, type PaymentIssue } from '@/services/api/payments'
 import { useAuthStore } from '@/stores/auth'
 
 /**
@@ -46,6 +48,8 @@ const auth = useAuthStore()
 const state = ref<'loading' | 'ready' | 'missing' | 'error'>('loading')
 const order = ref<Order | null>(null)
 const shipments = ref<OrderShipments | null>(null)
+/** The latest payment's rejected receipt or short transfer (C-262). */
+const issue = ref<PaymentIssue | null>(null)
 const loadError = ref('')
 
 async function load(): Promise<void> {
@@ -55,6 +59,7 @@ async function load(): Promise<void> {
       fetchOrder(props.id),
       fetchShipments(props.id),
     ])
+    issue.value = awaitsPayment(nextOrder) ? await fetchPaymentIssue(props.id) : null
     order.value = nextOrder
     shipments.value = nextShipments
     state.value = 'ready'
@@ -97,9 +102,12 @@ const summary = computed(() =>
  * order's stage from its shipments (spec 023 §3), «تم الدفع» on servers without it.
  */
 const status = computed<Pick<UiOrder, 'status' | 'statusLabel'>>(() => {
-  const next = sellerStatus(order.value?.items ?? [])
+  const items = order.value?.items ?? []
+  const next = sellerStatus(items)
   const stage = shipments.value?.stage
-  return next === 'paid' && stage ? stageChip(stage) : { status: next }
+  return next === 'paid' && stage
+    ? stageChip(stage)
+    : { status: withIssue(next, items, issue.value).status }
 })
 const header = computed<UiOrder | null>(() =>
   order.value
@@ -118,7 +126,7 @@ const header = computed<UiOrder | null>(() =>
 /** Supplier parts with nothing paid yet: availability, payment, or dropped. */
 const waiting = computed(() =>
   order.value
-    ? toSellerOrders(order.value, formatDeadline).filter(
+    ? toSellerOrders(order.value, formatDeadline, issue.value).filter(
         (entry) =>
           !order.value?.items.some((item) => item.label === entry.seller && item.status === 'paid'),
       )

@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
+import ArrowDownIcon from '@/assets/icons/arrow-down-01--stroke-standard.svg'
 import BankIcon from '@/assets/icons/bank--duotone-rounded.svg'
 import OrderNumberIcon from '@/assets/icons/border-full--stroke-rounded.svg'
 import CalendarIcon from '@/assets/icons/calendar-02--stroke-rounded.svg'
 import InfoIcon from '@/assets/icons/information-circle--duotone-rounded.svg'
 import FileDropzone from '@/components/form/FileDropzone.vue'
+import TextField from '@/components/form/TextField.vue'
 import OrderMeta from '@/components/orders/OrderMeta.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
-import type { TransferBank } from '@/services/api/payments'
+import { riyadhDay } from '@/composables/useDateTime'
+import type { ReceiptUpload, TransferBank } from '@/services/api/payments'
 
 import { bankLogo } from './bankLogos'
 import CopyableValue from './CopyableValue.vue'
@@ -19,8 +22,8 @@ import CopyableValue from './CopyableValue.vue'
 /**
  * Bank transfer instructions + receipt upload (Figma 675:17401, spec 009 §5): the amount and the
  * deadline on top, AutoX's bank account and the payment code the trader writes in the transfer
- * note, then the receipt. The API takes the receipt file only: the transfer's own reference and
- * date are read from it by the reviewer.
+ * note, then the transfer's bank reference, its day and the receipt, all three asked for as in
+ * the design (the API keeps the first two next to the receipt, spec 023 §9).
  */
 const props = defineProps<{
   bank: TransferBank
@@ -32,24 +35,49 @@ const props = defineProps<{
   submitting?: boolean
   /** The server's answer to the last upload (wrong type, too big, deadline passed…). */
   error?: string
+  /** The server's messages on `transfer_reference` and `transferred_on`. */
+  fieldErrors?: Record<string, string[]>
 }>()
-const emit = defineEmits<{ submit: [receipt: File] }>()
+const emit = defineEmits<{ submit: [upload: ReceiptUpload] }>()
 const { t, tm, rt } = useI18n()
 
 /** The bank's logo, as in the design, when its code is one we have; a bank icon otherwise. */
 const logo = computed(() => bankLogo(props.bank.bank_code))
-const receipt = ref<File | null>(null)
+const form = reactive({ reference: '', date: '', receipt: null as File | null })
 const showErrors = ref(false)
+/** Shown as a placeholder text field until focused, like the design's «التاريخ» select. */
+const isDateFocused = ref(false)
+/**
+ * The latest transfer day: today in Riyadh, as the API checks it. Set once mounted, so a
+ * pre-rendered page does not keep the build day as the limit.
+ */
+const today = ref<string>()
+onMounted(() => (today.value = riyadhDay()))
+
+const referenceError = computed(
+  () =>
+    props.fieldErrors?.transfer_reference?.[0] ??
+    (showErrors.value && !form.reference.trim() ? t('shop.bankTransfer.required') : undefined),
+)
+const dateError = computed(
+  () =>
+    props.fieldErrors?.transferred_on?.[0] ??
+    (showErrors.value && !form.date ? t('shop.bankTransfer.required') : undefined),
+)
 const instructions = computed(() =>
   (tm('shop.bankTransfer.instructions') as unknown as string[]).map((line) => rt(line)),
 )
 
 function submit(): void {
-  if (!receipt.value) {
+  if (!form.reference.trim() || !form.date || !form.receipt) {
     showErrors.value = true
     return
   }
-  emit('submit', receipt.value)
+  emit('submit', {
+    file: form.receipt,
+    transferReference: form.reference.trim(),
+    transferredOn: form.date,
+  })
 }
 </script>
 
@@ -142,12 +170,47 @@ function submit(): void {
 
       <h3 class="text-h4 text-ink">{{ t('shop.bankTransfer.confirmTitle') }}</h3>
       <div class="flex flex-col gap-4 rounded-xl border border-line bg-white px-6 py-4">
+        <TextField
+          v-model="form.reference"
+          :label="t('shop.bankTransfer.reference')"
+          :placeholder="t('shop.bankTransfer.referencePlaceholder')"
+          dir="ltr"
+          :maxlength="64"
+          :error="referenceError"
+        />
+        <label class="flex flex-col gap-2">
+          <span class="text-body-sm text-ink">{{ t('shop.bankTransfer.date') }}</span>
+          <span
+            class="relative flex h-12 items-center rounded-xl border bg-white px-4 focus-within:border-accent"
+            :class="dateError ? 'border-error' : 'border-line'"
+          >
+            <input
+              v-model="form.date"
+              :type="isDateFocused || form.date ? 'date' : 'text'"
+              :max="today"
+              :placeholder="t('shop.bankTransfer.datePlaceholder')"
+              :aria-invalid="dateError ? true : undefined"
+              :aria-describedby="dateError ? 'transfer-date-error' : undefined"
+              class="min-w-0 flex-1 bg-transparent pe-6 text-label text-ink outline-none placeholder:text-secondary/50"
+              @focus="isDateFocused = true"
+              @blur="isDateFocused = false"
+            />
+            <ArrowDownIcon
+              v-if="!isDateFocused && !form.date"
+              class="pointer-events-none absolute end-4 size-4 text-secondary"
+              aria-hidden="true"
+            />
+          </span>
+          <span v-if="dateError" id="transfer-date-error" class="text-caption text-error">{{
+            dateError
+          }}</span>
+        </label>
         <FileDropzone
-          v-model="receipt"
+          v-model="form.receipt"
           :label="t('shop.bankTransfer.receipt')"
           :title="t('shop.bankTransfer.receiptUpload')"
           :hint="t('form.allowedFiles')"
-          :error="showErrors && !receipt ? t('shop.bankTransfer.required') : undefined"
+          :error="showErrors && !form.receipt ? t('shop.bankTransfer.required') : undefined"
           required
         />
         <p

@@ -40,16 +40,16 @@ const company = computed<CompanyFormValues>(() => ({
   name: auth.account?.organization.name ?? '',
   commercialRegister: auth.account?.organization.commercial_register ?? '',
   taxNumber: auth.account?.organization.vat_number ?? '',
+  nationalAddress: auth.account?.organization.national_address ?? '',
+  unifiedNumber: auth.account?.organization.unified_number ?? '',
 }))
 
+/** The design's four lines: name, unified number, VAT number and national address. */
 const details = computed(() => [
   { label: t('account.company.name'), value: company.value.name },
-  {
-    label: t('account.company.commercialRegister'),
-    value: company.value.commercialRegister,
-    ltr: true,
-  },
+  { label: t('account.company.unifiedNumber'), value: company.value.unifiedNumber, ltr: true },
   { label: t('account.company.taxNumber'), value: company.value.taxNumber, ltr: true },
+  { label: t('account.company.nationalAddress'), value: company.value.nationalAddress },
 ])
 
 const documents = computed(() => auth.account?.documents ?? [])
@@ -71,6 +71,8 @@ const FIELDS: Record<string, keyof CompanyFormValues> = {
   organization_name: 'name',
   commercial_register: 'commercialRegister',
   vat_number: 'taxNumber',
+  national_address: 'nationalAddress',
+  unified_number: 'unifiedNumber',
 }
 
 function startEditing(): void {
@@ -90,6 +92,9 @@ async function save(values: CompanyFormValues): Promise<void> {
   form.append('organization_name', values.name)
   form.append('commercial_register', values.commercialRegister)
   form.append('vat_number', values.taxNumber)
+  // Spec 023 §11; an empty value would be ignored anyway.
+  form.append('national_address', values.nationalAddress)
+  form.append('unified_number', values.unifiedNumber)
   try {
     const reply = await requestProfileChange(form)
     auth.account = reply.data

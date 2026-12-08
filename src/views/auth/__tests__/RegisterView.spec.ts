@@ -39,6 +39,7 @@ async function fillForm(wrapper: VueWrapper, commercialRegister = '1010-123 456'
   await inputLabelled(wrapper, 'رقم الجوال').setValue('500000000')
   await inputLabelled(wrapper, 'البريد الالكتروني').setValue('fahad@example.test')
   await inputLabelled(wrapper, 'اسم المؤسسة').setValue('مؤسسة النور لقطع الغيار')
+  await inputLabelled(wrapper, 'الرقم الموحد').setValue('7001-234 567')
   await inputLabelled(wrapper, 'رقم السجل التجاري').setValue(commercialRegister)
   await inputLabelled(wrapper, 'الرقم الضريبي').setValue('300000000000003')
   const files = wrapper.findAll<HTMLInputElement>('input[type="file"]')
@@ -88,6 +89,7 @@ describe('registration', () => {
       phone: '500000000',
       email: 'fahad@example.test',
       organization_name: 'مؤسسة النور لقطع الغيار',
+      unified_number: '7001234567',
       commercial_register: '1010-123 456',
       vat_number: '300000000000003',
       'documents[commercial_register]': 'cr.pdf',
@@ -128,6 +130,7 @@ describe('registration', () => {
     await inputLabelled(wrapper, 'رقم الجوال').setValue('500000000')
     await inputLabelled(wrapper, 'البريد الالكتروني').setValue('fahad@example.test')
     await inputLabelled(wrapper, 'اسم المؤسسة').setValue('مؤسسة النور لقطع الغيار')
+    await inputLabelled(wrapper, 'الرقم الموحد').setValue('7001234567')
     await inputLabelled(wrapper, 'رقم السجل التجاري').setValue('1010123456')
     await inputLabelled(wrapper, 'الرقم الضريبي').setValue('300000000000003')
     await attach(files[0]!, pdf('cr.pdf'))
@@ -143,10 +146,12 @@ describe('registration', () => {
     const { wrapper } = await mountAt(RegisterView, '/register')
 
     await inputLabelled(wrapper, 'رقم السجل التجاري').setValue('12345')
+    await inputLabelled(wrapper, 'الرقم الموحد').setValue('6001234567')
     await send(wrapper)
 
     expect(sent()).toHaveLength(0)
     expect(wrapper.text()).toContain('رقم السجل التجاري مكون من 10 أرقام')
+    expect(wrapper.text()).toContain('الرقم الموحد مكون من 10 أرقام ويبدأ بـ 7')
     expect(wrapper.text()).toContain('يرجى ارفاق المستندات المطلوبة')
     expect(wrapper.findAll('input[type="file"][aria-invalid="true"]')).toHaveLength(3)
   })

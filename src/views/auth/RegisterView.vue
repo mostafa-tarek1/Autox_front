@@ -15,6 +15,7 @@ import {
   isValidCommercialRegister,
   isValidEmail,
   isValidSaudiMobile,
+  isValidUnifiedNumber,
   isValidVatNumber,
 } from '@/components/auth/validation'
 import PhoneField from '@/components/form/PhoneField.vue'
@@ -57,13 +58,21 @@ const router = useRouter()
 const auth = useAuthStore()
 const errorMessage = useApiErrorMessage()
 
-type Field = 'name' | 'phone' | 'email' | 'organization_name' | 'commercial_register' | 'vat_number'
+type Field =
+  | 'name'
+  | 'phone'
+  | 'email'
+  | 'organization_name'
+  | 'unified_number'
+  | 'commercial_register'
+  | 'vat_number'
 
 const FIELDS: readonly Field[] = [
   'name',
   'phone',
   'email',
   'organization_name',
+  'unified_number',
   'commercial_register',
   'vat_number',
 ]
@@ -80,9 +89,12 @@ const form = reactive<Record<Field, string>>({
   phone: '',
   email: '',
   organization_name: '',
+  unified_number: '',
   commercial_register: '',
   vat_number: '',
 })
+/** Resubmission: the national address on file, sent again so it is kept (the form has no field). */
+const nationalAddress = ref('')
 const documents = reactive<Partial<Record<string, File | null>>>({})
 /** The API's defaults until `registration-requirements` answers. */
 const requirements = ref<RegistrationRequirements>(DEFAULT_REGISTRATION_REQUIREMENTS)
@@ -171,9 +183,11 @@ async function loadApplication(): Promise<void> {
       name: account.name,
       email: account.email ?? '',
       organization_name: account.organization.name,
+      unified_number: account.organization.unified_number ?? '',
       commercial_register: account.organization.commercial_register,
       vat_number: account.organization.vat_number,
     })
+    nationalAddress.value = account.organization.national_address ?? ''
     documentsOnFile.value = (account.documents ?? []).map((document) => document.type)
     isLoading.value = false
   } catch (error) {
@@ -200,6 +214,8 @@ function localError(field: Field): string {
       return isValidEmail(form.email) ? '' : t('auth.errors.email')
     case 'organization_name':
       return form.organization_name.trim().length < 2 ? t('auth.errors.companyName') : ''
+    case 'unified_number':
+      return isValidUnifiedNumber(form.unified_number) ? '' : t('auth.errors.unifiedNumber')
     case 'commercial_register':
       return isValidCommercialRegister(form.commercial_register)
         ? ''
@@ -285,6 +301,8 @@ function application(): TraderApplication {
     name: form.name.trim(),
     email: form.email.trim(),
     organization_name: form.organization_name.trim(),
+    unified_number: form.unified_number.replace(/[\s-]/g, ''),
+    national_address: nationalAddress.value,
     commercial_register: form.commercial_register.trim(),
     vat_number: form.vat_number,
     documents: attached,
@@ -424,6 +442,16 @@ function onRefused(error: unknown): void {
           :icon="BuildingIcon"
           :error="errors.organization_name"
           autocomplete="organization"
+        />
+        <TextField
+          v-model="form.unified_number"
+          dir="ltr"
+          class="rtl:text-right"
+          inputmode="numeric"
+          :label="t('auth.fields.unifiedNumber')"
+          :placeholder="t('auth.placeholders.unifiedNumber')"
+          :icon="FileIcon"
+          :error="errors.unified_number"
         />
         <TextField
           v-model="form.commercial_register"

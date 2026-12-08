@@ -34,6 +34,9 @@
       "companyName": "کمپنی کا نام",
       "commercialRegister": "کمرشل رجسٹریشن نمبر",
       "taxNumber": "ٹیکس رجسٹریشن نمبر",
+      "unifiedNumber": "یونیفائیڈ نمبر",
+      "nationalAddress": "قومی پتہ (نیشنل ایڈریس)",
+      "nationalAddressPlaceholder": "پتہ",
       "documents": "دستاویزات",
       "submit": "تفصیلات شامل کریں",
       "pendingChange": "{kind} میں تبدیلی کی درخواست زیرِ جائزہ ہے",
@@ -68,6 +71,7 @@
       "email": "درست ای میل ایڈریس درج کریں",
       "digits": "{length} ہندسوں پر مشتمل ہونا چاہیے",
       "taxNumber": "ٹیکس نمبر 15 ہندسوں پر مشتمل ہوتا ہے اور 3 سے شروع اور 3 پر ختم ہوتا ہے",
+      "unifiedNumber": "یونیفائیڈ نمبر 10 ہندسوں پر مشتمل ہوتا ہے اور 7 سے شروع ہوتا ہے",
       "iban": "درست سعودی IBAN درج کریں جو SA سے شروع ہو اور اس کے بعد 22 ہندسے ہوں"
     },
     "bank": {
@@ -113,6 +117,8 @@
     "title": "والیٹ",
     "balance": "والیٹ بیلنس",
     "transactions": "لین دین",
+    "startDate": "آغاز کی تاریخ",
+    "endDate": "اختتام کی تاریخ",
     "downloadExcel": "Excel ڈاؤن لوڈ کریں",
     "empty": "اس مدت میں کوئی لین دین نہیں",
     "columns": {
@@ -120,7 +126,8 @@
       "operation": "لین دین",
       "amount": "رقم",
       "date": "تاریخ",
-      "note": "نوٹس"
+      "note": "نوٹس",
+      "status": "صورتحال"
     },
     "noNote": "کوئی نہیں",
     "withdrawForm": {
@@ -157,6 +164,11 @@
       "cancel": "درخواست منسوخ کریں",
       "reason": "مسترد کرنے کی وجہ: {reason}",
       "transferReference": "ٹرانسفر حوالہ:"
+    },
+    "statuses": {
+      "accepted": "منظور شدہ",
+      "rejected": "مسترد",
+      "pending": "زیرِ جائزہ"
     }
   }
 }

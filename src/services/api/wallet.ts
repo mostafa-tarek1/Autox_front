@@ -1,5 +1,5 @@
 import type { OtpChallenge } from '@/services/api/auth'
-import { api, apiEnvelope, type ApiEnvelope } from '@/services/api/client'
+import { api, apiBlob, apiEnvelope, type ApiEnvelope } from '@/services/api/client'
 import type { PageMeta } from '@/services/api/types'
 
 /** SAR as a 2-decimal string (`"777.77"`); negative with `-`. */
@@ -29,8 +29,25 @@ export interface WalletEntry {
   amount: Sar
   order_reference: string | null
   note: string | null
+  /**
+   * A withdrawal's (or its reversal's) request as it stands now (spec 023 §14); `null` on any
+   * other entry, absent on older servers.
+   */
+  status?: { value: 'pending' | 'executed' | 'rejected' | 'cancelled'; label: string } | null
   /** With the Riyadh offset (`2026-11-28T12:40:50+03:00`). */
   created_at: string
+}
+
+/** Riyadh days, `Y-m-d`, both included; either may be left out. */
+export interface WalletPeriod {
+  from?: string
+  to?: string
+}
+
+function periodQuery(period: WalletPeriod): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(period).filter((entry): entry is [string, string] => Boolean(entry[1])),
+  )
 }
 
 export interface Wallet {
@@ -70,8 +87,8 @@ export interface Withdrawal {
 }
 
 /** 20 entries per page, newest first. */
-export function fetchWallet(page = 1): Promise<Wallet> {
-  return api<Wallet>('wallet', { query: { page } })
+export function fetchWallet(page = 1, period: WalletPeriod = {}): Promise<Wallet> {
+  return api<Wallet>('wallet', { query: { page, ...periodQuery(period) } })
 }
 
 /** The default approved account (masked), and the smallest amount a request takes. */
@@ -115,4 +132,13 @@ export function cancelWithdrawal(reference: string): Promise<ApiEnvelope<Withdra
   return apiEnvelope<Withdrawal>(`withdrawals/${encodeURIComponent(reference)}/cancel`, {
     method: 'POST',
   })
+}
+
+/**
+ * Every movement of the period, newest first, as a CSV file (UTF-8 with a BOM, for Excel), its
+ * columns in the request's language. Read with the token; 10 a minute (`429` after).
+ */
+export function fetchWalletExport(period: WalletPeriod = {}): Promise<Blob> {
+  const query = new URLSearchParams(periodQuery(period)).toString()
+  return apiBlob(query ? `wallet/export?${query}` : 'wallet/export')
 }

@@ -276,12 +276,58 @@ describe('bank transfer page', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
+    // The design asks for the transfer's reference and day too.
+    expect(requests.filter((request) => request.method === 'POST')).toHaveLength(0)
+    expect(wrapper.findAll('[aria-invalid="true"]')).toHaveLength(2)
+
+    await wrapper.get('input[dir="ltr"]').setValue(' FT-2026-001 ')
+    await wrapper.get('input[placeholder="التاريخ"]').setValue('2026-12-07')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
     expect(requests.at(-1)?.path).toBe('payments/6HT3Q8WKDN/receipts')
+    const sent = requests.at(-1)?.body as FormData
+    expect(sent.get('transfer_reference')).toBe('FT-2026-001')
+    expect(sent.get('transferred_on')).toBe('2026-12-07')
+    expect((sent.get('file') as File).name).toBe('receipt.pdf')
     // The design's confirmation, then «متابعة حالة الطلب» to the order.
     expect(dialog().textContent).toContain('تم الارسال بنجاح')
     dialogButton('متابعة حالة الطلب').click()
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe(`/orders/${transfer.order_reference}`)
+  })
+
+  it("shows the server's refusal of the transfer day under that field", async () => {
+    useFakeApi((request) =>
+      request.method === 'POST'
+        ? {
+            status: 422,
+            message: 'تاريخ التحويل لا يمكن أن يكون بعد اليوم.',
+            data: [{ transferred_on: ['تاريخ التحويل لا يمكن أن يكون بعد اليوم.'] }],
+          }
+        : { data: transfer },
+    )
+    const { wrapper } = await mountView(
+      BankTransferView,
+      '/checkout/payment/bank-transfer?payment=6HT3Q8WKDN',
+    )
+
+    const input = wrapper.get<HTMLInputElement>('input[type="file"]')
+    Object.defineProperty(input.element, 'files', {
+      value: [new File(['%PDF'], 'receipt.pdf', { type: 'application/pdf' })],
+    })
+    await input.trigger('change')
+    await wrapper.get('input[dir="ltr"]').setValue('FT-2026-001')
+    await wrapper.get('input[placeholder="التاريخ"]').setValue('2026-12-09')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('#transfer-date-error').text()).toBe(
+      'تاريخ التحويل لا يمكن أن يكون بعد اليوم.',
+    )
+    expect(wrapper.findAll('[role="alert"]').map((alert) => alert.text())).not.toContain(
+      'تاريخ التحويل لا يمكن أن يكون بعد اليوم.',
+    )
   })
 
   it('goes to the payment page when the payment no longer takes a receipt', async () => {

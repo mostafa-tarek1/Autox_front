@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
+import StatusChip, { type StatusTone } from '@/components/ui/StatusChip.vue'
+
 import SignedAmount from './SignedAmount.vue'
 
 /** One wallet movement as the table shows it (`GET wallet` entries). */
@@ -14,12 +16,13 @@ export interface WalletRow {
   operation: string
   date: string
   note: string | null
+  status: { tone: StatusTone; text: string }
 }
 
 defineProps<{ transactions: WalletRow[] }>()
 const { t } = useI18n()
 
-const columns = ['reference', 'amount', 'operation', 'date', 'note'] as const
+const columns = ['reference', 'amount', 'operation', 'date', 'note', 'status'] as const
 </script>
 
 <template>
@@ -42,6 +45,9 @@ const columns = ['reference', 'amount', 'operation', 'date', 'note'] as const
           <span dir="ltr" class="text-body-md text-secondary">{{
             transaction.reference ?? t('wallet.noReference')
           }}</span>
+          <StatusChip :tone="transaction.status.tone" :with-icon="false">{{
+            transaction.status.text
+          }}</StatusChip>
         </div>
         <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-body-sm">
           <dt class="text-secondary">{{ t('wallet.columns.amount') }}</dt>
@@ -70,7 +76,7 @@ const columns = ['reference', 'amount', 'operation', 'date', 'note'] as const
               :class="[
                 index === 0 && 'w-[129px] rounded-s-2xl ps-6',
                 index === columns.length - 1 && 'rounded-e-2xl',
-                index > 0 && index < columns.length - 1 && 'w-[220px]',
+                index > 0 && index < columns.length - 1 && 'w-[195px]',
                 index > 0 && 'ps-6',
               ]"
             >
@@ -97,6 +103,11 @@ const columns = ['reference', 'amount', 'operation', 'date', 'note'] as const
             <td class="text-body-md text-secondary tabular-nums">{{ transaction.date }}</td>
             <td class="text-body-md text-secondary">
               {{ transaction.note ?? t('wallet.noNote') }}
+            </td>
+            <td>
+              <StatusChip :tone="transaction.status.tone" :with-icon="false">{{
+                transaction.status.text
+              }}</StatusChip>
             </td>
           </tr>
         </tbody>

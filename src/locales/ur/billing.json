@@ -18,6 +18,8 @@
     "paymentsHistory": "ادائیگیوں کی تاریخ",
     "searchOrder": "آرڈر تلاش کریں",
     "noResults": "کوئی مماثل نتائج نہیں ملے",
+    "loading": "ادائیگیاں لوڈ ہو رہی ہیں…",
+    "empty": "ابھی کوئی ادائیگی نہیں",
     "orderNumber": "آرڈر نمبر:",
     "completePayment": "ادائیگی مکمل کریں",
     "orderDetails": "آرڈر کی تفصیلات",

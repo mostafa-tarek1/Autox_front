@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import PriceTag from '@/components/ui/PriceTag.vue'
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import BorderIcon from '@/assets/icons/border-full--stroke-rounded.svg'
@@ -8,26 +6,15 @@ import CalendarIcon from '@/assets/icons/calendar-02--duotone-rounded.svg'
 import MoneyIcon from '@/assets/icons/money-04--duotone-rounded.svg'
 import PaymentIcon from '@/assets/icons/payment-02--duotone-rounded.svg'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import type { Payment } from '@/mocks/billing'
+import PriceTag from '@/components/ui/PriceTag.vue'
+import StatusChip from '@/components/ui/StatusChip.vue'
 
-import { formatDate } from './formatDate'
 import InfoItem from './InfoItem.vue'
-import StatusChip, { type StatusTone } from '@/components/ui/StatusChip.vue'
+import type { PaymentRow } from './types'
 
-const props = defineProps<{ payment: Payment }>()
-const emit = defineEmits<{ pay: [payment: Payment] }>()
+/** One payment of «سجل المدفوعات»: status, order, amount, method and day. */
+defineProps<{ payment: PaymentRow }>()
 const { t } = useI18n()
-
-const statusTone = computed<StatusTone>(() => {
-  switch (props.payment.status) {
-    case 'pending':
-      return 'pending'
-    case 'failed':
-      return 'error'
-    default:
-      return 'paid'
-  }
-})
 </script>
 
 <template>
@@ -38,8 +25,10 @@ const statusTone = computed<StatusTone>(() => {
       class="flex flex-col gap-3 rounded-lg bg-surface px-4 py-3 lg:flex-row lg:items-center lg:justify-between"
     >
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2 sm:gap-6">
-        <StatusChip :tone="statusTone">{{
-          t(`billing.paymentStatus.${payment.status}`)
+        <StatusChip :tone="payment.status.tone">{{
+          payment.status.key
+            ? t(`billing.paymentStatus.${payment.status.key}`)
+            : payment.status.label
         }}</StatusChip>
         <p class="flex items-center gap-1 text-body-sm">
           <BorderIcon class="size-4 text-primary" aria-hidden="true" />
@@ -55,15 +44,15 @@ const statusTone = computed<StatusTone>(() => {
           variant="outline"
           size="sm"
           class="h-[38px] px-2! sm:px-6!"
-          :to="`/orders/${payment.orderNumber}`"
+          :to="{ name: 'order-details', params: { id: payment.orderNumber } }"
         >
           {{ t('billing.orderDetails') }}
         </BaseButton>
         <BaseButton
-          v-if="payment.status === 'pending'"
+          v-if="payment.complete"
           size="sm"
           class="h-9 self-center px-2! sm:px-6!"
-          @click="emit('pay', payment)"
+          :to="payment.complete"
         >
           {{ t('billing.completePayment') }}
         </BaseButton>
@@ -75,10 +64,10 @@ const statusTone = computed<StatusTone>(() => {
         <PriceTag :amount="payment.amount" class="text-primary [&_svg]:text-secondary" />
       </InfoItem>
       <InfoItem :label="t('billing.paymentMethod')" :icon="PaymentIcon">
-        {{ t(`billing.paymentMethods.${payment.method}`) }}
+        {{ t(payment.methodKey) }}
       </InfoItem>
       <InfoItem :label="t('billing.transactionDate')" :icon="CalendarIcon">
-        <span class="tabular-nums">{{ formatDate(payment.date) }}</span>
+        <span class="tabular-nums">{{ payment.date }}</span>
       </InfoItem>
     </div>
   </article>

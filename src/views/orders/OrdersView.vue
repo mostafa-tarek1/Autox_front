@@ -13,7 +13,8 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { useDateTime } from '@/composables/useDateTime'
 import { useOrderInvoice } from '@/composables/useOrderInvoice'
-import { collectOrders, orderOf, toOrderRequest } from '@/services/api/orders'
+import { awaitsPayment, collectOrders, orderOf, toOrderRequest } from '@/services/api/orders'
+import { fetchPaymentIssue } from '@/services/api/payments'
 import { mapWithLimit } from '@/services/api/types'
 
 /**
@@ -61,14 +62,16 @@ async function loadMore(): Promise<void> {
       (entry) => entry.status === wantedStatus,
       wantedStatus,
     )
-    const details = await mapWithLimit(entries, 5, orderOf)
+    const details = await mapWithLimit(entries, 5, async (entry) => {
+      const order = await orderOf(entry)
+      // Only orders with items in a payment can show a rejected receipt or a short transfer.
+      const issue = awaitsPayment(order) ? await fetchPaymentIssue(order.reference) : null
+      return toOrderRequest(order, formatDate, formatDeadline, issue)
+    })
     if (current !== generation) {
       return
     }
-    loaded.value = [
-      ...loaded.value,
-      ...details.map((order) => toOrderRequest(order, formatDate, formatDeadline)),
-    ]
+    loaded.value = [...loaded.value, ...details]
     nextPage.value = next
   } catch (caught) {
     if (current === generation) {

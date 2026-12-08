@@ -20,6 +20,7 @@ import {
   summarize,
   uploadReceipt,
   type Payment,
+  type ReceiptUpload,
 } from '@/services/api/payments'
 import { amount } from '@/services/api/types'
 
@@ -43,6 +44,7 @@ const payment = ref<Payment | null>(null)
 const loadError = ref('')
 const isSubmitting = ref(false)
 const submitError = ref('')
+const fieldErrors = ref<Record<string, string[]>>({})
 const isSentOpen = ref(false)
 
 const isShort = computed(() => payment.value?.status === 'short')
@@ -104,13 +106,14 @@ async function load(): Promise<void> {
   }
 }
 
-async function upload(receipt: File): Promise<void> {
+async function upload(receipt: ReceiptUpload): Promise<void> {
   const current = payment.value
   if (!current || isSubmitting.value) {
     return
   }
   isSubmitting.value = true
   submitError.value = ''
+  fieldErrors.value = {}
   try {
     const reply = await uploadReceipt(current.reference, receipt)
     payment.value = reply.data
@@ -120,8 +123,14 @@ async function upload(receipt: File): Promise<void> {
       await openResult(current.reference)
       return
     }
+    if (error instanceof ApiError) {
+      fieldErrors.value = error.fieldErrors
+    }
+    // The reference and the date show theirs under their fields.
+    const onFields = fieldErrors.value.transfer_reference || fieldErrors.value.transferred_on
     submitError.value =
-      (error instanceof ApiError ? error.fieldErrors.file?.[0] : undefined) ?? errorMessage(error)
+      (error instanceof ApiError ? error.fieldErrors.file?.[0] : undefined) ??
+      (onFields ? '' : errorMessage(error))
   } finally {
     isSubmitting.value = false
   }
@@ -177,6 +186,7 @@ watch(locale, () => {
         :pay-before="deadline"
         :submitting="isSubmitting"
         :error="submitError"
+        :field-errors="fieldErrors"
         @submit="upload"
       />
     </template>

@@ -83,7 +83,7 @@ export function toCartItem(item: ApiCartItem): CartItem {
     supplierPosition: supplierNumber(item.label),
     supplierId: item.label,
     brandName: item.part?.brand ?? '',
-    brandLogo: '',
+    brandLogo: item.part?.brand_logo ?? '',
     type: item.part?.type ?? 'original',
     countryId: '',
     countryName: item.part?.origin ?? null,

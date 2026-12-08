@@ -10,6 +10,23 @@ export const saudiBanks: Array<{ id: BankId; name: Exclude<LocalizedText, string
   Object.keys(bankNames) as BankId[]
 ).map((id) => ({ id, name: bankNames[id] }))
 
+/** Each bank's code in an IBAN, as the API's bank list gives it. */
+export const BANK_CODES: Readonly<Record<BankId, string>> = {
+  snb: '10',
+  alrajhi: '80',
+  riyad: '20',
+  sab: '45',
+  anb: '30',
+  alinma: '05',
+  albilad: '15',
+  aljazira: '60',
+}
+
+/** The bank code in a Saudi IBAN: its 5th and 6th characters. */
+export function ibanBankCode(iban: string): string {
+  return iban.replace(/\s/g, '').toUpperCase().slice(4, 6)
+}
+
 /** The bank whose name (in any language) is `name`. */
 export function findBank(name: string): (typeof saudiBanks)[number] | undefined {
   const wanted = name.trim()

@@ -130,6 +130,9 @@ describe('resubmission (spec 022)', () => {
       name: 'فهد العتيبي',
       email: 'fahad@example.test',
       organization_name: 'مؤسسة النور لقطع الغيار',
+      unified_number: '7001234567',
+      // Kept: a resubmission replaces the company details.
+      national_address: 'RRRD2929، حي النخيل، الرياض',
       commercial_register: '1010123457',
       vat_number: '300000000000003',
       'documents[commercial_register]': 'new-cr.pdf',
@@ -187,6 +190,7 @@ describe('registration of a rejected number (spec 022)', () => {
     await inputLabelled(wrapper, 'رقم الجوال').setValue('500000000')
     await inputLabelled(wrapper, 'البريد الالكتروني').setValue('fahad@example.test')
     await inputLabelled(wrapper, 'اسم المؤسسة').setValue('مؤسسة النور لقطع الغيار')
+    await inputLabelled(wrapper, 'الرقم الموحد').setValue('7001234567')
     await inputLabelled(wrapper, 'رقم السجل التجاري').setValue('1010123456')
     await inputLabelled(wrapper, 'الرقم الضريبي').setValue('300000000000003')
     for (const [index, input] of wrapper

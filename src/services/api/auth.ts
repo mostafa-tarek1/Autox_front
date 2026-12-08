@@ -55,7 +55,15 @@ export interface TraderAccount {
   status_reason: string | null
   can_use_platform: boolean
   can_resubmit: boolean
-  organization: { name: string; commercial_register: string; vat_number: string }
+  organization: {
+    name: string
+    commercial_register: string
+    vat_number: string
+    /** Spec 023 §11: `null` until given; absent on older servers. */
+    unified_number?: string | null
+    /** The national address as text (the proof document is a file in `documents`). */
+    national_address?: string | null
+  }
   default_address: TraderAddress | null
   address_complete: boolean
   /** On file; the API gives no link to open them. */
@@ -163,6 +171,13 @@ export interface TraderApplication {
   commercial_register: string
   /** 15 digits, starting and ending with 3. */
   vat_number: string
+  /** 10 digits starting with 7; optional, sent when given (spec 023 §11). */
+  unified_number?: string
+  /**
+   * The national address as text, up to 500 characters; optional. A resubmission replaces the
+   * company details, so it sends the stored one again to keep it.
+   */
+  national_address?: string
   /** By document type (`documents[<type>]`). */
   documents: Partial<Record<string, File>>
 }
@@ -203,7 +218,9 @@ function applicationForm({
 }: TraderApplication & { phone?: string }): FormData {
   const form = new FormData()
   for (const [key, value] of Object.entries(fields)) {
-    form.append(key, value)
+    if (value) {
+      form.append(key, value)
+    }
   }
   for (const [type, file] of Object.entries(documents)) {
     if (file) {

@@ -10,20 +10,15 @@ import type { ReturnRequest } from '@/components/orders/types'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { useDateTime } from '@/composables/useDateTime'
-import { collectOrders, fetchShipments, toReturnRequest } from '@/services/api/orders'
-import { mapWithLimit } from '@/services/api/types'
+import { fetchReturns, toReturnRequest } from '@/services/api/orders'
 
-/**
- * The trader's return requests, newest first. The API has no list of them (a gap): they are read
- * from the shipments of the orders that have paid items, a few orders at a time.
- */
-const ORDERS_PER_LOAD = 10
+/** The trader's return requests from all orders, newest first, 20 at a time (spec 023 §10). */
 
 const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
 const { formatDate } = useDateTime()
 
-const loaded = ref<Array<ReturnRequest & { createdAt: string }>>([])
+const loaded = ref<ReturnRequest[]>([])
 const nextPage = ref<number | null>(1)
 const isLoading = ref(true)
 const error = ref('')
@@ -48,27 +43,15 @@ async function loadMore(): Promise<void> {
   isLoading.value = true
   error.value = ''
   try {
-    const { entries, nextPage: next } = await collectOrders(
-      nextPage.value,
-      ORDERS_PER_LOAD,
-      (entry) => entry.paid_count > 0,
-    )
-    const perOrder = await mapWithLimit(entries, 5, (entry) => fetchShipments(entry.reference))
+    const { returns, meta } = await fetchReturns(nextPage.value)
     if (current !== generation) {
       return
     }
-    const found = perOrder.flatMap((shipments) =>
-      shipments.items.flatMap((item) =>
-        item.return_requests.map((request) => ({
-          ...toReturnRequest(request, item, shipments.order_reference, formatDate),
-          createdAt: request.created_at,
-        })),
-      ),
-    )
-    loaded.value = [...loaded.value, ...found].sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt),
-    )
-    nextPage.value = next
+    loaded.value = [
+      ...loaded.value,
+      ...returns.map((entry) => toReturnRequest(entry, entry, entry.order_reference, formatDate)),
+    ]
+    nextPage.value = meta.current_page < meta.last_page ? meta.current_page + 1 : null
   } catch (caught) {
     if (current === generation) {
       error.value = errorMessage(caught)

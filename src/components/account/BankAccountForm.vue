@@ -1,20 +1,22 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SelectField from '@/components/form/SelectField.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useLocalizedText } from '@/composables/useLocalizedText'
+import { fetchBanks, type PayoutScope, type SaudiBank } from '@/services/api/bankAccounts'
 
-import { findBank, saudiBanks } from './banks'
+import { BANK_CODES, findBank, ibanBankCode, saudiBanks } from './banks'
 import type { BankAccountValues } from './types'
 import { useFormValidation } from './useFormValidation'
 import { formatIban, minLength, normalizeIban, required, saudiIban } from './validators'
 
 /**
- * Bank name, beneficiary and IBAN (Figma "add new" 675:18374). Emits normalized values; the
- * parent decides what saving means (a code, then the API).
+ * Bank name, beneficiary and IBAN (Figma "add new" 675:18374). The banks come from the API, by
+ * their IBAN code (spec 023 §13; the app's own list until it answers). Emits normalized values;
+ * the parent decides what saving means (a code, then the API).
  */
 const props = withDefaults(
   defineProps<{
@@ -22,26 +24,51 @@ const props = withDefaults(
     submitLabel: string
     loading?: boolean
     serverErrors?: Partial<Record<keyof BankAccountValues, string>>
+    scope?: PayoutScope
   }>(),
-  { account: undefined, loading: false, serverErrors: () => ({}) },
+  { account: undefined, loading: false, serverErrors: () => ({}), scope: 'trader' },
 )
 const emit = defineEmits<{ save: [values: BankAccountValues] }>()
 const { t } = useI18n()
 const localized = useLocalizedText()
 
-/** A stored name that is not in the list stays selectable as it was typed. */
+const localBanks = computed<SaudiBank[]>(() =>
+  saudiBanks.map((bank) => ({ code: BANK_CODES[bank.id], name: localized(bank.name) })),
+)
+const apiBanks = ref<SaudiBank[] | null>(null)
+const banks = computed(() => apiBanks.value ?? localBanks.value)
+
+onMounted(async () => {
+  try {
+    apiBanks.value = await fetchBanks(props.scope)
+  } catch {
+    // The app's own list stays.
+  }
+})
+
+/**
+ * A stored account's bank: the one its IBAN belongs to, else the one its name is. A stored name
+ * that is neither stays selectable as it was typed.
+ */
 const storedName = props.account?.bankName ?? ''
-const storedBank = findBank(storedName)
+const known = findBank(storedName)
+const storedCode = props.account
+  ? Object.values(BANK_CODES).includes(ibanBankCode(props.account.iban))
+    ? ibanBankCode(props.account.iban)
+    : known
+      ? BANK_CODES[known.id]
+      : ''
+  : ''
 const OTHER = 'other'
 
 const bankOptions = computed(() => [
-  ...saudiBanks.map((bank) => ({ value: bank.id as string, label: localized(bank.name) })),
-  ...(storedName && !storedBank ? [{ value: OTHER, label: storedName }] : []),
+  ...banks.value.map((bank) => ({ value: bank.code, label: bank.name })),
+  ...(storedName && !storedCode ? [{ value: OTHER, label: storedName }] : []),
 ])
 
 const { values, errors, check } = useFormValidation(
   {
-    bankId: storedBank?.id ?? (storedName ? OTHER : ''),
+    bankId: storedCode || (storedName ? OTHER : ''),
     holder: props.account?.holder ?? '',
     iban: props.account ? formatIban(props.account.iban) : '',
   },
@@ -57,9 +84,11 @@ function submit(): void {
   if (!check()) {
     return
   }
-  const bank = saudiBanks.find((entry) => entry.id === values.bankId)
+  // Stored in Arabic when the app knows the bank, as before; else as the API names it.
+  const local = saudiBanks.find((entry) => BANK_CODES[entry.id] === values.bankId)
+  const bank = banks.value.find((entry) => entry.code === values.bankId)
   emit('save', {
-    bankName: bank ? bank.name.ar : storedName,
+    bankName: local?.name.ar ?? bank?.name ?? storedName,
     holder: values.holder.trim(),
     iban: normalizeIban(values.iban),
   })

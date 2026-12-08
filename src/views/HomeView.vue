@@ -19,6 +19,7 @@ import {
   loadResultCards,
   partToProduct,
   searchParts,
+  SORT_PARAM,
 } from '@/services/api/catalog'
 import { ApiError } from '@/services/api/client'
 import { readStoredToken } from '@/stores/auth'
@@ -36,7 +37,7 @@ const { t, locale } = useI18n()
 const suggestionsTitleId = useId()
 
 const { recent, remember, forget } = useRecentSearches()
-/** The API has no sort parameter yet: results come cheapest first. */
+/** The design's order, cheapest first, sent as the API's `sort`. */
 const sort = ref<SortOption>('priceAsc')
 const page = ref(1)
 const term = ref('')
@@ -99,6 +100,7 @@ async function load(): Promise<void> {
   try {
     const found = await searchParts({
       search: term.value || undefined,
+      sort: SORT_PARAM[sort.value],
       page: page.value,
       ...filterQuery(brandSelection.value),
     })
@@ -150,7 +152,8 @@ onMounted(() => {
 })
 
 watch(page, () => void load())
-watch(brandSelection, () => {
+/** A new filter or order starts again from the first page. */
+watch([brandSelection, sort], () => {
   if (page.value === 1) {
     void load()
   } else {

@@ -85,6 +85,8 @@ export interface SellerOrder {
   total: number
   /** `awaitingPayment`: time the confirmed stock is held until ("موعد الدفع ينتهي في"). */
   paymentDeadline?: string
+  /** A rejected or short transfer: the payment «اعادة الدفع» sends another receipt on. */
+  retryPayment?: string
   items: OrderItem[]
 }
 

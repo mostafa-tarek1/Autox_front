@@ -43,6 +43,17 @@ function base(scope: PayoutScope): string {
   return scope === 'supplier' ? 'supplier/bank-accounts' : 'bank-accounts'
 }
 
+/** A Saudi bank: `code` is its code in an IBAN (`SA03 80…` → `80`), `name` in the UI language. */
+export interface SaudiBank {
+  code: string
+  name: string
+}
+
+/** The banks the form offers (spec 023 §13); `bank_name` itself stays free text. */
+export async function fetchBanks(scope: PayoutScope): Promise<SaudiBank[]> {
+  return (await api<{ banks: SaudiBank[] }>(`${base(scope)}/banks`)).banks
+}
+
 export function fetchBankAccounts(scope: PayoutScope): Promise<BankAccountList> {
   return api<BankAccountList>(base(scope))
 }

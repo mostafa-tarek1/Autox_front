@@ -1,6 +1,6 @@
 import { api } from '@/services/api/client'
 import { amount, type Money, type PageMeta } from '@/services/api/types'
-import type { CarBrand, CatalogFilter, PartType, Product } from '@/types/catalog'
+import type { CarBrand, CatalogFilter, PartType, Product, SortOption } from '@/types/catalog'
 
 /**
  * Trader catalog (specs 006, 020, 021): search returns parts, a part's page returns its offers
@@ -10,7 +10,18 @@ import type { CarBrand, CatalogFilter, PartType, Product } from '@/types/catalog
 
 export interface CatalogFilters {
   part_types: Array<{ value: PartType; label: string }>
-  car_brands: Array<{ id: number; name: string }>
+  /**
+   * Since spec 023 §12: the brand's logo and, per type and per origin country, how many parts the
+   * trader finds (listing only those with parts; names come from the lists above).
+   */
+  car_brands: Array<{
+    id: number
+    name: string
+    logo?: string | null
+    parts_count?: number
+    part_types?: Array<{ value: PartType; count: number }>
+    origin_countries?: Array<{ id: number; count: number }>
+  }>
   origin_countries: Array<{ id: number; name: string }>
 }
 
@@ -21,6 +32,8 @@ export interface PartInfo {
   type: PartType
   type_label: string
   brand: string
+  /** A public URL, or `null` when the brand has no logo (spec 023 §12). */
+  brand_logo?: string | null
   origin: string
 }
 
@@ -65,7 +78,16 @@ export interface PartQuery {
   part_type?: PartType | null
   car_brand_id?: number | null
   origin_country_id?: number | null
+  /** Cheapest first, most ordered first, or originals first; by part number without it. */
+  sort?: 'price' | 'popular' | 'original'
   page?: number
+}
+
+/** The design's sort menu as the API's `sort`. */
+export const SORT_PARAM: Readonly<Record<SortOption, NonNullable<PartQuery['sort']>>> = {
+  priceAsc: 'price',
+  mostRequested: 'popular',
+  originalOnly: 'original',
 }
 
 export function fetchCatalogFilters(): Promise<CatalogFilters> {
@@ -88,21 +110,28 @@ export function fetchOffers(query: { search?: string; page?: number }): Promise<
 }
 
 /**
- * The sidebar filter's brands. Types and countries are the same for every brand: the API lists
- * them once, without counts.
+ * The sidebar filter's brands: each with the types and countries it has parts in, and how many
+ * (spec 023 §12). A server without them gets every type and country, without counts.
  */
 export function filtersToBrands(filters: CatalogFilters): CarBrand[] {
-  const partTypes = filters.part_types.map((type) => ({ type: type.value }))
-  const countries = filters.origin_countries.map((country) => ({
+  const countryNames = new Map(filters.origin_countries.map((country) => [country.id, country.name]))
+  const allTypes = filters.part_types.map((type) => ({ type: type.value }))
+  const allCountries = filters.origin_countries.map((country) => ({
     countryId: String(country.id),
     name: country.name,
   }))
   return filters.car_brands.map((brand) => ({
     id: String(brand.id),
     name: brand.name,
-    logo: '',
-    partTypes,
-    countries,
+    logo: brand.logo ?? '',
+    partTypes:
+      brand.part_types?.map((type) => ({ type: type.value, count: type.count })) ?? allTypes,
+    countries:
+      brand.origin_countries?.map((country) => ({
+        countryId: String(country.id),
+        name: countryNames.get(country.id),
+        count: country.count,
+      })) ?? allCountries,
   }))
 }
 
@@ -119,8 +148,8 @@ export function filterQuery(filter: CatalogFilter | null): PartQuery {
 }
 
 /**
- * One supplier's offer as the result cards show it. `id` is the offer id the cart adds. Brand
- * logos, model years and the origin country id are not in the API: the card shows the names.
+ * One supplier's offer as the result cards show it. `id` is the offer id the cart adds. Model
+ * years and the origin country id are not in the API: the card shows the country's name.
  */
 export function offerToProduct(
   part: PartInfo,
@@ -137,7 +166,7 @@ export function offerToProduct(
     partNumber: part.number,
     supplierId: `offer-${offer.id}`,
     supplierPosition: offer.position,
-    brandLogo: '',
+    brandLogo: part.brand_logo ?? '',
     brandName: part.brand,
     type: part.type,
     countryId: '',
@@ -166,7 +195,7 @@ export function partToProduct(part: PartSummary): Product {
     partNumber: part.number,
     supplierId: `part-${part.id}`,
     supplierPosition: 1,
-    brandLogo: '',
+    brandLogo: part.brand_logo ?? '',
     brandName: part.brand,
     type: part.type,
     countryId: '',
