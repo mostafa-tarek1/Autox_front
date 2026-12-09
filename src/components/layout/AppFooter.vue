@@ -22,8 +22,8 @@ const links = [
   { key: 'contact', to: '/contact' },
 ] as const
 
-/** The admin's social links (`GET structures/footer`), read once mounted. */
-const { socials } = usePublicContacts()
+/** The admin's social links and the VAT number (`GET structures/footer`), read once mounted. */
+const { socials, vatNumber } = usePublicContacts()
 </script>
 
 <template>
@@ -57,7 +57,7 @@ const { socials } = usePublicContacts()
           </li>
         </ul>
 
-        <div class="flex items-center gap-2">
+        <div v-if="vatNumber" class="flex items-center gap-2">
           <img
             :src="vatLogo"
             alt=""
@@ -65,9 +65,9 @@ const { socials } = usePublicContacts()
             height="43"
             class="h-[43px] w-[34px] object-contain"
           />
-          <div class="flex flex-col items-start gap-2 text-body-sm">
+          <div class="flex flex-col items-center gap-2 text-body-sm">
             <span class="text-white/60">{{ t('footer.taxNumber') }}</span>
-            <span class="tabular-nums">1234567890</span>
+            <span class="tabular-nums">{{ vatNumber }}</span>
           </div>
         </div>
       </div>

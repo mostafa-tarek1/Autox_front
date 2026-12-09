@@ -87,7 +87,8 @@
       },
       "errors": {
         "required": "This field is required",
-        "email": "Enter a valid email address"
+        "email": "Enter a valid email address",
+        "messageLength": "Your message must be at least {min} characters"
       },
       "submit": "Send",
       "sent": "Your message was sent. We'll get back to you soon."

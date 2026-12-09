@@ -5,45 +5,94 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { useFakeApi } from '@/__tests__/support/fakeApi'
 import { i18n } from '@/plugins/i18n'
-import { parseLegalText } from '@/services/api/legal'
+import { hasRichText, parseRichHtml } from '@/services/api/richHtml'
 import PrivacyView from '@/views/public/PrivacyView.vue'
 
 const mounted: VueWrapper[] = []
 afterEach(() => mounted.splice(0).forEach((wrapper) => wrapper.unmount()))
 
 describe('the legal pages', () => {
-  it("reads the admin's plain text as the design's blocks", () => {
-    const text = [
-      'تسري هذه السياسة على **جميع** المستخدمين:',
-      '- التجار.',
-      '- البيانات:',
-      '  - الاسم.',
-      '  - البريد.',
-      '',
-      '### أ. بين التجار',
-      '1. أولًا.',
-      '2. ثانيًا.',
-      'فقرة أخيرة.',
-    ].join('\n')
+  it("keeps the editor's tags and safe links, and nothing else of its HTML", () => {
+    const html = [
+      '<p style="color:red" onclick="steal()">على <strong>جميع</strong> <b>المستخدمين</b>:</p>',
+      '<script>steal()</script><style>p{}</style><img src="x" onerror="steal()">',
+      '<ul><li><em>التجار</em><ul><li><u>الاسم</u></li></ul></li></ul>',
+      '<h2>أ. بين التجار</h2><div><span>نص</span></div>',
+      '<a href="javascript:steal()">خطر</a> <a href="https://example.com/x" title="الموقع">رابط</a>',
+      '<a href="/privacy">الخصوصية</a><br>',
+    ].join('')
 
-    expect(parseLegalText(text)).toEqual([
-      { type: 'paragraph', text: 'تسري هذه السياسة على **جميع** المستخدمين:' },
-      { type: 'list', items: ['التجار.', { text: 'البيانات:', items: ['الاسم.', 'البريد.'] }] },
-      { type: 'subheading', text: 'أ. بين التجار' },
-      { type: 'list', ordered: true, items: ['أولًا.', 'ثانيًا.'] },
-      { type: 'paragraph', text: 'فقرة أخيرة.' },
+    expect(parseRichHtml(html)).toEqual([
+      {
+        type: 'element',
+        tag: 'p',
+        children: [
+          { type: 'text', text: 'على ' },
+          { type: 'element', tag: 'strong', children: [{ type: 'text', text: 'جميع' }] },
+          { type: 'text', text: ' ' },
+          { type: 'element', tag: 'strong', children: [{ type: 'text', text: 'المستخدمين' }] },
+          { type: 'text', text: ':' },
+        ],
+      },
+      {
+        type: 'element',
+        tag: 'ul',
+        children: [
+          {
+            type: 'element',
+            tag: 'li',
+            children: [
+              { type: 'element', tag: 'em', children: [{ type: 'text', text: 'التجار' }] },
+              {
+                type: 'element',
+                tag: 'ul',
+                children: [
+                  {
+                    type: 'element',
+                    tag: 'li',
+                    children: [
+                      { type: 'element', tag: 'u', children: [{ type: 'text', text: 'الاسم' }] },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      { type: 'element', tag: 'h3', children: [{ type: 'text', text: 'أ. بين التجار' }] },
+      { type: 'text', text: 'نص' },
+      { type: 'text', text: 'خطر' },
+      { type: 'text', text: ' ' },
+      {
+        type: 'element',
+        tag: 'a',
+        href: 'https://example.com/x',
+        external: true,
+        title: 'الموقع',
+        children: [{ type: 'text', text: 'رابط' }],
+      },
+      {
+        type: 'element',
+        tag: 'a',
+        href: '/privacy',
+        external: false,
+        children: [{ type: 'text', text: 'الخصوصية' }],
+      },
+      { type: 'element', tag: 'br', children: [] },
     ])
-    expect(parseLegalText(null)).toEqual([])
+    expect(parseRichHtml(null)).toEqual([])
+    expect(hasRichText(parseRichHtml('<p><br></p>'))).toBe(false)
   })
 
   it("shows the page as the admin published it, each block a numbered section", async () => {
     const { requests } = useFakeApi(() => ({
       data: {
         main_title: 'سياسة الخصوصية',
-        desc1: '',
+        desc1: '<p><br></p>',
         blocks: [
-          { title: 'مقدمة', description: 'مرحبًا بك في Parts X.' },
-          { title: 'نطاق التطبيق', description: '- التجار.\n- الموردون.' },
+          { title: 'مقدمة', description: '<p>مرحبًا بك في <strong>Parts X</strong>.</p>' },
+          { title: 'نطاق التطبيق', description: '<ul><li>التجار.</li><li>الموردون.</li></ul>' },
         ],
       },
     }))
@@ -62,5 +111,8 @@ describe('the legal pages', () => {
       '2. نطاق التطبيق',
     ])
     expect(wrapper.findAll('article li').map((item) => item.text())).toEqual(['التجار.', 'الموردون.'])
+    expect(wrapper.get('article strong').text()).toBe('Parts X')
+    // The emptied introduction adds nothing above the first section.
+    expect(wrapper.get('article').element.firstElementChild?.tagName).toBe('SECTION')
   })
 })

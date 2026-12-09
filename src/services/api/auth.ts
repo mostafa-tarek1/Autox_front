@@ -251,8 +251,10 @@ export interface FooterContact {
   email: string
   phone: string
   whatsapp: string
-  /** `icon` is the admin's free text («facebook»…), `null` when left empty. */
+  /** `icon` is a Tabler name (`brand-facebook`, `brand-x`…), `null` when left empty. */
   social_links?: Array<{ url: string; icon: string | null }>
+  /** AutoX's VAT number, from the invoicing settings; `""` until it is set (C-287). */
+  vat_number?: string
 }
 
 export function fetchFooterContact(): Promise<FooterContact> {

@@ -1,22 +1,35 @@
 <script setup lang="ts">
-import type { AppLocale } from '@/plugins/i18n'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ArrowLeftIcon from '@/assets/icons/arrow-left-01--stroke-standard.svg'
 import ArrowRightIcon from '@/assets/icons/arrow-right-01--stroke-standard.svg'
-import { testimonials } from '@/mocks/public'
+import { useLandingSection } from '@/composables/useLandingSection'
 
 import SectionBadge from '../SectionBadge.vue'
 import TestimonialCard from './TestimonialCard.vue'
 
-const { t, locale } = useI18n()
+/**
+ * «التقييمات» (`GET structures/testimonials`): the admin's badge, title and reviews. The reviews
+ * appear once read; the badge and title are the design's until then.
+ */
+const { t } = useI18n()
 const isDesktop = useMediaQuery('(min-width: 1024px)')
+const section = useLandingSection('testimonials')
+
+const badge = computed(() =>
+  section.value ? section.value.subtitle : t('public.landing.testimonials.badge'),
+)
+const title = computed(() =>
+  section.value ? section.value.title : t('public.landing.testimonials.title'),
+)
 
 const perPage = computed(() => (isDesktop.value ? 3 : 1))
 const page = ref(1)
-const items = computed(() => testimonials[locale.value as AppLocale] ?? testimonials.ar)
+const items = computed(() =>
+  (section.value?.items ?? []).filter((item) => item.quote?.trim() && item.name?.trim()),
+)
 const totalPages = computed(() => Math.max(1, Math.ceil(items.value.length / perPage.value)))
 const visible = computed(() =>
   items.value.slice((page.value - 1) * perPage.value, page.value * perPage.value),
@@ -39,15 +52,13 @@ function go(delta: number): void {
   >
     <div class="page-container flex flex-col items-center gap-[52px]">
       <header class="flex flex-col items-center gap-4 text-center">
-        <SectionBadge>{{ t('public.landing.testimonials.badge') }}</SectionBadge>
-        <h2 id="testimonials-title" class="text-h1 text-ink">
-          {{ t('public.landing.testimonials.title') }}
-        </h2>
+        <SectionBadge v-if="badge">{{ badge }}</SectionBadge>
+        <h2 id="testimonials-title" class="text-h1 text-ink">{{ title }}</h2>
       </header>
 
-      <div class="flex w-full flex-col items-center gap-8">
+      <div v-if="items.length" class="flex w-full flex-col items-center gap-8">
         <ul class="grid w-full grid-cols-1 gap-6 lg:grid-cols-3" aria-live="polite">
-          <li v-for="item in visible" :key="item.id">
+          <li v-for="(item, index) in visible" :key="`${page}-${index}`">
             <TestimonialCard :testimonial="item" />
           </li>
         </ul>

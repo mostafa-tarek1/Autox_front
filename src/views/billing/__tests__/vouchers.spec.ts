@@ -211,29 +211,41 @@ function listed(reference: string, status: VoucherListEntry['status']): VoucherL
 describe('«قسائم الشراء»', () => {
   const vouchers = [listed('V-PAID000001', 'settled'), listed('V-WAIT000002', 'awaiting_customer')]
 
-  async function mountTransactions() {
+  function customerOf(reference: string) {
+    return {
+      customer_name: `عميل ${reference.slice(-1)}`,
+      customer_phone: '+966500000000',
+      note: reference.endsWith('1') ? 'فاتورة 77' : null,
+    }
+  }
+
+  /** `withCustomers`: the list carries the customer (C-287); without it, only the details do. */
+  async function mountTransactions(withCustomers = true) {
     return mountView(VoucherTransactionsView, '/vouchers/transactions', (request) => {
       if (request.path.startsWith('vouchers?')) {
         const status = request.url.searchParams.get('status')
+        const kept = status ? vouchers.filter((entry) => entry.status === status) : vouchers
         return {
           data: {
-            vouchers: status ? vouchers.filter((entry) => entry.status === status) : vouchers,
-            meta: { current_page: Number(request.url.searchParams.get('page')), last_page: 2, total: 22 },
+            vouchers: kept.map((entry) =>
+              withCustomers ? { ...entry, ...customerOf(entry.reference) } : entry,
+            ),
+            ...(withCustomers ? { summary: { total_sales: '4150.00' } } : {}),
+            meta: {
+              current_page: Number(request.url.searchParams.get('page')),
+              last_page: 2,
+              total: kept.length,
+            },
           },
         }
+      }
+      if (request.path.startsWith('vouchers/export')) {
+        return { data: [] }
       }
       if (request.path.startsWith('vouchers/')) {
         const reference = request.path.slice('vouchers/'.length)
         const entry = vouchers.find((voucher) => voucher.reference === reference)
-        return {
-          data: {
-            ...created('settled'),
-            ...entry,
-            customer_name: `عميل ${reference.slice(-1)}`,
-            customer_phone: '+966500000000',
-            note: reference.endsWith('1') ? 'فاتورة 77' : null,
-          },
-        }
+        return { data: { ...created('settled'), ...entry, ...customerOf(reference) } }
       }
       if (request.path.startsWith('wallet?')) {
         return { data: { balance: '1250.50', reserved: '0.00', entries: [], meta: {} } }
@@ -242,12 +254,10 @@ describe('«قسائم الشراء»', () => {
     })
   }
 
-  it('lists each voucher with its customer, and the balance on top', async () => {
+  it('lists each voucher with its customer, and the balance and total sales on top', async () => {
     const { wrapper, requests } = await mountTransactions()
 
     expect(requests.map((request) => request.path).sort()).toEqual([
-      'vouchers/V-PAID000001',
-      'vouchers/V-WAIT000002',
       'vouchers?page=1',
       'wallet?page=1',
     ])
@@ -259,10 +269,25 @@ describe('«قسائم الشراء»', () => {
     expect(table).toContain('08/12/2026')
     expect(table).toContain('تم الدفع')
     expect(table).toContain('جاري المعالجة')
-    expect(wrapper.get('section[aria-label]').text()).toContain('1,250.5')
+    const cards = wrapper.get('section[aria-label]').text()
+    expect(cards).toContain('1,250.5')
+    expect(cards).toContain('4,150')
   })
 
-  it('asks the API for one state, from the first page', async () => {
+  it("reads each voucher's details for its customer when the list has none", async () => {
+    const { wrapper, requests } = await mountTransactions(false)
+
+    expect(requests.map((request) => request.path).sort()).toEqual([
+      'vouchers/V-PAID000001',
+      'vouchers/V-WAIT000002',
+      'vouchers?page=1',
+      'wallet?page=1',
+    ])
+    expect(wrapper.get('table').text()).toContain('عميل 2')
+    expect(wrapper.get('section[aria-label]').text()).toContain('—')
+  })
+
+  it('asks the API for the state, the search and the days, from the first page', async () => {
     const { wrapper, requests } = await mountTransactions()
     await wrapper.findAll('nav button').find((button) => button.text() === '2')?.trigger('click')
     await flushPromises()
@@ -272,11 +297,41 @@ describe('«قسائم الشراء»', () => {
     select.vm.$emit('update:modelValue', 'settled')
     await flushPromises()
 
-    expect(requests.map((request) => request.path)).toEqual([
-      'vouchers?status=settled&page=1',
-      'vouchers/V-PAID000001',
-    ])
+    expect(requests.map((request) => request.path)).toEqual(['vouchers?status=settled&page=1'])
     expect(wrapper.get('table').text()).not.toContain('V-WAIT000002')
+
+    vi.useFakeTimers()
+    await wrapper.get('input[type="search"]').setValue(' 0500 ')
+    await wrapper.get('input[type="search"]').setValue(' 05000 ')
+    vi.advanceTimersByTime(300)
+    const [from, to] = wrapper.findAll('input[type="date"]')
+    await from!.setValue('2026-12-01')
+    await to!.setValue('2026-12-08')
+    await flushPromises()
+
+    expect(requests.at(-1)?.path).toBe(
+      'vouchers?status=settled&search=05000&from=2026-12-01&to=2026-12-08&page=1',
+    )
+    expect(requests.filter((request) => request.path.includes('search=0500&'))).toEqual([])
+  })
+
+  it('downloads the CSV of the same filters', async () => {
+    const { wrapper, requests } = await mountTransactions()
+    const createObjectURL = vi.fn<() => string>(() => 'blob:vouchers')
+    Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn<() => void>() })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    const select = wrapper.findComponent({ name: 'SelectField' })
+    select.vm.$emit('update:modelValue', 'awaiting_customer')
+    await flushPromises()
+    const download = wrapper
+      .findAll('button')
+      .find((button) => button.text() === i18n.global.t('billing.downloadExcel'))
+    await download!.trigger('click')
+    await flushPromises()
+
+    expect(requests.at(-1)?.path).toBe('vouchers/export?status=awaiting_customer')
+    expect(click).toHaveBeenCalled()
   })
 })
 

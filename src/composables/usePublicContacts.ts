@@ -22,7 +22,7 @@ const NETWORKS: Array<{ name: string; icon: Component; match: RegExp }> = [
   { name: 'Facebook', icon: FacebookIcon, match: /facebook|fb\.com/i },
   { name: 'Instagram', icon: InstagramIcon, match: /instagram/i },
   { name: 'Snapchat', icon: SnapchatIcon, match: /snapchat/i },
-  { name: 'X', icon: XIcon, match: /twitter|(^|[/.])x(\.com)?($|\/)/i },
+  { name: 'X', icon: XIcon, match: /twitter|brand-x$|(^|[/.])x(\.com)?($|\/)/i },
 ]
 
 export function toSocialLinks(links: FooterContact['social_links']): SocialLink[] {
@@ -64,9 +64,9 @@ export function resetPublicContacts(): void {
 }
 
 /**
- * The admin's phone, email and social links, read once mounted: the contact section's
- * (`GET structures/contact`), the footer's (`GET structures/footer`) standing in for an empty one.
- * The server render has none, so a value waits for the browser.
+ * The admin's phone, email and social links, and the VAT number, read once mounted: the contact
+ * section's (`GET structures/contact`), the footer's (`GET structures/footer`) standing in for an
+ * empty one. The server render has none, so a value waits for the browser.
  */
 export function usePublicContacts() {
   const contacts = ref<Contacts>({ contact: null, footer: null })
@@ -84,6 +84,7 @@ export function usePublicContacts() {
   const email = computed(() => field('email'))
   const phoneHref = computed(() => `tel:${phone.value.replace(/[^\d+]/g, '')}`)
   const socials = computed(() => toSocialLinks(contacts.value.footer?.social_links))
+  const vatNumber = computed(() => contacts.value.footer?.vat_number?.trim() ?? '')
 
-  return { phone, phoneHref, email, socials }
+  return { phone, phoneHref, email, socials, vatNumber }
 }

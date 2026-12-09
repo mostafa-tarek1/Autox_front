@@ -1,13 +1,31 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ArrowLeftIcon from '@/assets/icons/arrow-left-01--stroke-standard.svg'
 import partsBanner from '@/assets/images/parts-banner.webp'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useLandingSection } from '@/composables/useLandingSection'
 
 import SectionBadge from '../SectionBadge.vue'
 
+/**
+ * The hero (`GET structures/hero`): the admin's badge, title and picture once read, the design's
+ * until then. The design has no subtitle or third button, so those fields are not drawn.
+ */
 const { t } = useI18n()
+const hero = useLandingSection('hero')
+
+const badge = computed(() => (hero.value ? hero.value.slogan : t('public.landing.hero.badge')))
+const title = computed(() =>
+  hero.value
+    ? [hero.value.title_primary, hero.value.title_highlight, hero.value.title_accent]
+        .map((part) => part?.trim())
+        .filter(Boolean)
+        .join(' ')
+    : t('public.landing.hero.title'),
+)
+const image = computed(() => hero.value?.hero_image || partsBanner)
 </script>
 
 <template>
@@ -17,9 +35,9 @@ const { t } = useI18n()
   >
     <div class="page-container flex flex-col items-center gap-14 text-center">
       <div class="flex flex-col items-center gap-4">
-        <SectionBadge tone="dark">{{ t('public.landing.hero.badge') }}</SectionBadge>
+        <SectionBadge v-if="badge" tone="dark">{{ badge }}</SectionBadge>
         <h1 class="max-w-[664px] text-[28px]/[44px] font-bold text-white sm:text-display">
-          {{ t('public.landing.hero.title') }}
+          {{ title }}
         </h1>
       </div>
       <div class="flex flex-wrap items-center justify-center gap-4 sm:gap-8">
@@ -43,7 +61,7 @@ const { t } = useI18n()
         aria-hidden="true"
       />
       <img
-        :src="partsBanner"
+        :src="image"
         alt=""
         width="623"
         height="234"

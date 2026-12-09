@@ -1,11 +1,9 @@
-import { riyadhDay } from '@/composables/useDateTime'
-import { api, apiEnvelope, type ApiEnvelope } from '@/services/api/client'
+import { api, apiBlob, apiEnvelope, type ApiEnvelope } from '@/services/api/client'
 import { amount, type PageMeta } from '@/services/api/types'
 
 /**
  * Installment vouchers (spec 013): the trader asks once to have installments enabled, then sends
- * a customer a Tabby or Tamara link for an invoice. Money is riyals as text («1040.00»). The
- * customer's name, phone and the note are in a voucher's details only, not in the list.
+ * a customer a Tabby or Tamara link for an invoice. Money is riyals as text («1040.00»).
  */
 
 export type InstallmentProvider = 'tabby' | 'tamara'
@@ -88,7 +86,7 @@ export interface VoucherListEntry {
   total: string
   link_expires_at: string
   created_at: string
-  /** Not in the list (spec 013): read from the details. Used when a server sends them. */
+  /** In the list since C-287; a server without it has them in the details only. */
   customer_name?: string
   customer_phone?: string
   note?: string | null
@@ -103,7 +101,7 @@ export interface Voucher extends VoucherListEntry {
   note: string | null
 }
 
-/** What the trader sold on installments. Not in spec 013 yet: read when a server sends it. */
+/** «اجمالي المبيعات»: what customers paid, less refunds, without the fees. Filters leave it as is. */
 export interface VoucherTotals {
   total_sales: string
 }
@@ -114,9 +112,38 @@ export interface VoucherPage {
   meta: PageMeta
 }
 
-/** 20 a page, newest first; `status` keeps one state only. */
-export function fetchVouchers(page = 1, status: VoucherStatus | null = null): Promise<VoucherPage> {
-  return api<VoucherPage>('vouchers', { query: { status, page } })
+/**
+ * The list's filters (spec 013 §2.4), each optional: one state; `search` (up to 100 characters) in
+ * the reference, the customer's name or mobile; `from`/`to` Riyadh days, `Y-m-d`, both included.
+ */
+export interface VoucherFilters {
+  status?: VoucherStatus | null
+  search?: string
+  from?: string
+  to?: string
+}
+
+function filterQuery(filters: VoucherFilters): Record<string, string> {
+  const search = filters.search?.trim().slice(0, 100)
+  return Object.fromEntries(
+    Object.entries({ ...filters, search }).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '',
+    ),
+  )
+}
+
+/** 20 a page, newest first. `422` on a bad filter (`to` before `from`), under `data.0.<field>`. */
+export function fetchVouchers(page = 1, filters: VoucherFilters = {}): Promise<VoucherPage> {
+  return api<VoucherPage>('vouchers', { query: { ...filterQuery(filters), page } })
+}
+
+/**
+ * Every voucher the filters keep, as a CSV file (UTF-8 with a BOM, for Excel), its columns in the
+ * request's language (spec 013 §2.4.1). Read with the token; 10 a minute (`429` after).
+ */
+export function fetchVoucherExport(filters: VoucherFilters = {}): Promise<Blob> {
+  const query = new URLSearchParams(filterQuery(filters)).toString()
+  return apiBlob(query ? `vouchers/export?${query}` : 'vouchers/export')
 }
 
 export function fetchVoucher(reference: string): Promise<Voucher> {
@@ -136,8 +163,6 @@ export interface VoucherRow {
   /** Local, as the design shows it: `0551234567`. */
   phone: string
   amount: number
-  /** The day it was created in Riyadh, `Y-m-d`, for the date filters. */
-  day: string
   date: string
   note: string | null
   status: VoucherStatus
@@ -154,7 +179,6 @@ export function toVoucherRow(
     customerName: entry.customer_name ?? '',
     phone: (entry.customer_phone ?? '').replace(/^\+966/, '0'),
     amount: amount(entry.amount),
-    day: riyadhDay(new Date(entry.created_at)),
     date: formatDate(entry.created_at),
     note: note || null,
     status: entry.status,

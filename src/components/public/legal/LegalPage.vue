@@ -8,11 +8,11 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import {
   fetchLegalPage,
-  parseLegalText,
   toLegalSections,
   type ApiLegalPage,
   type LegalPageKey,
 } from '@/services/api/legal'
+import { hasRichText, parseRichHtml } from '@/services/api/richHtml'
 
 import LegalDocument from './LegalDocument.vue'
 
@@ -53,7 +53,10 @@ onMounted(load)
 watch(locale, load)
 
 const sections = computed(() => (content.value ? toLegalSections(content.value) : []))
-const intro = computed(() => parseLegalText(content.value?.desc1))
+const intro = computed(() => {
+  const nodes = parseRichHtml(content.value?.desc1)
+  return hasRichText(nodes) ? nodes : []
+})
 </script>
 
 <template>

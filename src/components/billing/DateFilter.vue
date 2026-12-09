@@ -3,8 +3,11 @@ import { useId } from 'vue'
 
 import CalendarIcon from '@/assets/icons/calendar-02--stroke-rounded.svg'
 
-/** Date input styled like the Figma "input" with a calendar icon; the label stays visually hidden. */
-defineProps<{ label: string }>()
+/**
+ * Date input styled like the Figma "input" with a calendar icon; the label stays visually hidden.
+ * `min`/`max` (`Y-m-d`) bound the picker.
+ */
+defineProps<{ label: string; min?: string; max?: string }>()
 const value = defineModel<string>({ default: '' })
 const id = useId()
 </script>
@@ -20,6 +23,8 @@ const id = useId()
       :id="id"
       v-model="value"
       type="date"
+      :min="min"
+      :max="max"
       class="peer h-12 w-full rounded-xl border border-line bg-white ps-10 pe-4 text-body-md text-ink outline-none focus:border-accent [&::-webkit-calendar-picker-indicator]:opacity-0"
       :class="!value && 'text-transparent focus:text-ink'"
     />

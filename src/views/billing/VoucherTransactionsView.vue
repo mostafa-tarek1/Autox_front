@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AddIcon from '@/assets/icons/add-01--stroke-standard.svg'
@@ -18,38 +18,57 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
-import { useDateTime } from '@/composables/useDateTime'
+import { riyadhDay, useDateTime } from '@/composables/useDateTime'
 import { amount, mapWithLimit } from '@/services/api/types'
 import {
   VOUCHER_STATUSES,
+  fetchVoucherExport,
   fetchVouchers,
   toVoucherRow,
   withCustomer,
+  type VoucherFilters,
   type VoucherRow,
   type VoucherStatus,
 } from '@/services/api/vouchers'
 import { fetchWallet } from '@/services/api/wallet'
 
 /**
- * «قسائم الشراء» (spec 013 §2.4): the trader's vouchers, newest first, 20 a page; the state filter
- * asks the API. The list has no customer, so each row reads it from its voucher's details, five at
- * a time. The search and the dates narrow the page shown.
+ * «قسائم الشراء» (spec 013 §2.4): the trader's vouchers, newest first, 20 a page, with the
+ * customer on each row (a server without C-287 has it in the details only: read five at a time).
+ * The search, the state and the days ask the API; «تحميل اكسيل» downloads its CSV of the same
+ * filters.
  */
 const { t } = useI18n()
 const errorMessage = useApiErrorMessage()
 const { formatDate } = useDateTime()
+const SEARCH_DELAY = 300
 
 const query = ref('')
+/** The search sent: the box's text once typing stops. */
+const search = ref('')
 const status = ref<VoucherStatus | null>(null)
 const startDate = ref('')
 const endDate = ref('')
 const page = ref(1)
 const lastPage = ref(1)
+const total = ref(0)
 const rows = ref<VoucherRow[]>([])
 const balance = ref<number | null>(null)
 const totalSales = ref<number | null>(null)
 const isLoading = ref(true)
 const error = ref('')
+const isExporting = ref(false)
+const exportError = ref('')
+/** Set once mounted: a pre-rendered page would keep the build day as the limit. */
+const today = ref<string>()
+
+const filters = computed<VoucherFilters>(() => ({
+  status: status.value,
+  search: search.value,
+  from: startDate.value,
+  to: endDate.value,
+}))
+const isFiltered = computed(() => Object.values(filters.value).some(Boolean))
 
 let generation = 0
 
@@ -58,13 +77,14 @@ async function load(): Promise<void> {
   isLoading.value = true
   error.value = ''
   try {
-    const { vouchers, summary, meta } = await fetchVouchers(page.value, status.value)
+    const { vouchers, summary, meta } = await fetchVouchers(page.value, filters.value)
     const detailed = await mapWithLimit(vouchers, 5, withCustomer)
     if (current !== generation) {
       return
     }
     rows.value = detailed.map((entry) => toVoucherRow(entry, formatDate))
     lastPage.value = meta.last_page
+    total.value = meta.total
     totalSales.value = summary ? amount(summary.total_sales) : null
   } catch (caught) {
     if (current === generation) {
@@ -86,12 +106,13 @@ async function loadBalance(): Promise<void> {
 }
 
 onMounted(() => {
+  today.value = riyadhDay()
   void load()
   void loadBalance()
 })
 watch(page, load)
-/** Another state starts again from the first page; the page watcher loads it. */
-watch(status, () => {
+/** Other filters start again from the first page; the page watcher loads it. */
+watch([status, search, startDate, endDate], () => {
   if (page.value === 1) {
     void load()
   } else {
@@ -99,22 +120,40 @@ watch(status, () => {
   }
 })
 
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(query, (value) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    search.value = value.trim()
+  }, SEARCH_DELAY)
+})
+onBeforeUnmount(() => clearTimeout(searchTimer))
+
+/** The server's CSV of the filters (every voucher they keep, not this page only). */
+async function downloadExcel(): Promise<void> {
+  if (isExporting.value) {
+    return
+  }
+  isExporting.value = true
+  exportError.value = ''
+  try {
+    const url = URL.createObjectURL(await fetchVoucherExport(filters.value))
+    const link = Object.assign(document.createElement('a'), {
+      href: url,
+      download: `vouchers_${riyadhDay().replaceAll('-', '')}.csv`,
+    })
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1_000)
+  } catch (caught) {
+    exportError.value = errorMessage(caught)
+  } finally {
+    isExporting.value = false
+  }
+}
+
 const statusOptions = computed(() =>
   VOUCHER_STATUSES.map((value) => ({ value, label: t(`billing.installmentStatus.${value}`) })),
 )
-
-const filteredRequests = computed(() => {
-  const term = query.value.trim()
-  return rows.value.filter(
-    (request) =>
-      (!startDate.value || request.day >= startDate.value) &&
-      (!endDate.value || request.day <= endDate.value) &&
-      (!term ||
-        request.customerName.includes(term) ||
-        request.phone.includes(term) ||
-        request.reference.toLowerCase().includes(term.toLowerCase())),
-  )
-})
 </script>
 
 <template>
@@ -172,6 +211,7 @@ const filteredRequests = computed(() => {
             :placeholder="t('billing.filters.search')"
             sample-placeholder
             :icon="SearchIcon"
+            maxlength="100"
           />
           <SelectField
             v-model="status"
@@ -179,14 +219,37 @@ const filteredRequests = computed(() => {
             :placeholder="t('billing.filters.status')"
             sample-placeholder
           />
-          <DateFilter v-model="startDate" :label="t('billing.filters.startDate')" />
-          <DateFilter v-model="endDate" :label="t('billing.filters.endDate')" />
-          <BaseButton variant="soft" class="lg:ms-auto">
+          <DateFilter
+            v-model="startDate"
+            :label="t('billing.filters.startDate')"
+            :max="endDate || today"
+          />
+          <DateFilter
+            v-model="endDate"
+            :label="t('billing.filters.endDate')"
+            :min="startDate || undefined"
+            :max="today"
+          />
+          <BaseButton
+            variant="soft"
+            class="lg:ms-auto"
+            :disabled="!total"
+            :loading="isExporting"
+            @click="downloadExcel"
+          >
             <template #icon><FileDownloadIcon class="size-5" aria-hidden="true" /></template>
             {{ t('billing.downloadExcel') }}
           </BaseButton>
         </div>
 
+        <p
+          v-if="exportError"
+          class="flex items-center gap-2 rounded-xl bg-error/10 p-3 text-body-md text-ink"
+          role="alert"
+        >
+          <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+          {{ exportError }}
+        </p>
         <div
           v-if="error"
           class="flex flex-col items-center gap-4 rounded-3xl bg-white p-8 text-center"
@@ -205,13 +268,13 @@ const filteredRequests = computed(() => {
         >
           {{ t('billing.vouchersLoading') }}
         </p>
-        <InstallmentsTable v-else-if="filteredRequests.length" :requests="filteredRequests">
+        <InstallmentsTable v-else-if="rows.length" :requests="rows">
           <template v-if="lastPage > 1" #footer>
             <BasePagination v-model="page" :total="lastPage" />
           </template>
         </InstallmentsTable>
         <p v-else class="rounded-3xl bg-white p-8 text-center text-body-md text-secondary">
-          {{ rows.length || status ? t('billing.noResults') : t('billing.vouchersEmpty') }}
+          {{ isFiltered ? t('billing.noResults') : t('billing.vouchersEmpty') }}
         </p>
       </div>
 

@@ -20,12 +20,16 @@ describe('the public contacts', () => {
         { url: 'https://example.com/a', icon: 'facebook' },
         { url: 'https://www.snapchat.com/add/x', icon: '' },
         { url: 'https://tiktok.com/@partsx', icon: 'tiktok' },
+        { url: 'https://example.com/b', icon: 'brand-x' },
+        { url: 'https://example.com/c', icon: 'brand-snapchat' },
       ]).map((link) => [link.name, link.href]),
     ).toEqual([
       ['Instagram', 'https://instagram.com/partsx'],
       ['X', 'https://x.com/partsx'],
       ['Facebook', 'https://example.com/a'],
       ['Snapchat', 'https://www.snapchat.com/add/x'],
+      ['X', 'https://example.com/b'],
+      ['Snapchat', 'https://example.com/c'],
     ])
   })
 
@@ -38,7 +42,8 @@ describe('the public contacts', () => {
               phone: '+966 500000000',
               whatsapp: '',
               email: 'footer@example.com',
-              social_links: [{ url: 'https://instagram.com/partsx', icon: 'instagram' }],
+              social_links: [{ url: 'https://instagram.com/partsx', icon: 'brand-instagram' }],
+              vat_number: ' 300000000000003 ',
             },
           },
     )
@@ -62,5 +67,6 @@ describe('the public contacts', () => {
     expect(first.phone.value).toBe('+966 500000000')
     expect(first.phoneHref.value).toBe('tel:+966500000000')
     expect(second.socials.value.map((link) => link.name)).toEqual(['Instagram'])
+    expect(second.vatNumber.value).toBe('300000000000003')
   })
 })

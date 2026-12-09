@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import QuoteIcon from '@/assets/icons/quote-down--duotone-rounded.svg'
-import type { Testimonial } from '@/mocks/public'
+import type { LandingTestimonial } from '@/services/api/landing'
 
-defineProps<{ testimonial: Testimonial }>()
+defineProps<{ testimonial: LandingTestimonial }>()
 </script>
 
 <template>
@@ -14,7 +14,9 @@ defineProps<{ testimonial: Testimonial }>()
     <hr class="w-full border-line" />
     <figcaption class="flex flex-col items-start gap-1">
       <span class="text-body-md text-ink">{{ testimonial.name }}</span>
-      <span class="text-body-sm text-secondary">{{ testimonial.role }}</span>
+      <span v-if="testimonial.role" class="text-body-sm text-secondary">{{
+        testimonial.role
+      }}</span>
     </figcaption>
   </figure>
 </template>

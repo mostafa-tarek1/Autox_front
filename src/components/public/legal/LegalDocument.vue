@@ -2,15 +2,18 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import RichNodes from '@/components/ui/RichNodes.vue'
+import type { RichNode } from '@/services/api/richHtml'
+
 import LegalBlocks from './LegalBlocks.vue'
-import type { LegalBlock, LegalSection } from './types'
+import type { LegalSection } from './types'
 
 /**
  * `embedded`: inside the supplier dashboard, which already pads its content (Figma 1314:13662).
  * `intro`: text above the first section, when the page has one.
  */
 const props = withDefaults(
-  defineProps<{ sections: LegalSection[]; intro?: LegalBlock[]; embedded?: boolean }>(),
+  defineProps<{ sections: LegalSection[]; intro?: RichNode[]; embedded?: boolean }>(),
   { intro: () => [], embedded: false },
 )
 const { t } = useI18n()
@@ -83,7 +86,7 @@ onBeforeUnmount(() => observer?.disconnect())
     </nav>
 
     <article class="flex min-w-0 flex-1 flex-col gap-8">
-      <LegalBlocks v-if="intro.length" :blocks="intro" />
+      <div v-if="intro.length" class="text-body-sm text-ink"><RichNodes :nodes="intro" /></div>
       <section
         v-for="(section, index) in sections"
         :id="section.id"
@@ -94,7 +97,10 @@ onBeforeUnmount(() => observer?.disconnect())
         <h2 :id="`${section.id}-title`" class="text-h2 text-ink">
           {{ index + 1 }}. {{ section.title }}
         </h2>
-        <LegalBlocks :blocks="section.blocks" />
+        <div v-if="'nodes' in section" class="text-body-sm text-ink">
+          <RichNodes :nodes="section.nodes" />
+        </div>
+        <LegalBlocks v-else :blocks="section.blocks" />
       </section>
     </article>
   </div>

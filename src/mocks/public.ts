@@ -1,6 +1,6 @@
 /**
- * Mock content for the public pages during the UI phase. Legal texts and contact details move to
- * the backend (CMS/settings) once the API is wired.
+ * Copy the public pages show before the API answers (the landing's figures), and the supplier
+ * dashboard's terms until round four.
  */
 import type { LegalSection } from '@/components/public/legal/types'
 import type { LocalizedText } from '@/composables/useLocalizedText'
@@ -8,42 +8,17 @@ import type { AppLocale } from '@/plugins/i18n'
 
 /* ------------------------------------------------------------------ Landing */
 
-/** Arabic writes the figure as the design does (+50.000); English and Urdu as 50,000+. */
+/**
+ * The design's figures under «من نحن», shown until `GET structures/about` answers. Arabic writes
+ * the figure as the design does (+50.000), English as 50,000+; Urdu has the Arabic, as the API
+ * gives it (C-246).
+ */
 export const landingStats: readonly { key: string; value: LocalizedText }[] = [
-  { key: 'parts', value: { ar: '+50.000', en: '50,000+', ur: '50,000+' } },
+  { key: 'parts', value: { ar: '+50.000', en: '50,000+', ur: '+50.000' } },
   { key: 'categories', value: '14' },
   { key: 'brands', value: '22' },
   { key: 'carMakes', value: '24' },
 ]
-
-export interface Testimonial {
-  id: string
-  quote: string
-  name: string
-  role: string
-}
-
-function repeatTestimonials(quote: string, name: string, role: string): Testimonial[] {
-  return Array.from({ length: 15 }, (_, index) => ({ id: `t-${index + 1}`, quote, name, role }))
-}
-
-export const testimonials: Record<AppLocale, Testimonial[]> = {
-  ar: repeatTestimonials(
-    'البحث عن القطع ومتابعة الطلبات من مكان واحد بيساعدنا ننظم شغلنا بشكل أفضل.',
-    'أحمد محمد',
-    'تاجر قطع غيار سيارات',
-  ),
-  en: repeatTestimonials(
-    'Finding parts and tracking orders in one place helps us run our business better.',
-    'Ahmed Mohammed',
-    'Car parts trader',
-  ),
-  ur: repeatTestimonials(
-    'پرزوں کی تلاش اور آرڈرز کی نگرانی ایک ہی جگہ سے کرنے سے ہمیں اپنا کام بہتر طریقے سے منظم کرنے میں مدد ملتی ہے۔',
-    'احمد محمد',
-    'گاڑیوں کے اسپیئر پارٹس کے تاجر',
-  ),
-}
 
 /* ------------------------------------------------------------------ Contact */
 
