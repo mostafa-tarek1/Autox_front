@@ -26,22 +26,25 @@ import {
 
 /**
  * "اضافة قطع غيار" from the platform catalog (910:16426): the catalogue the API searches
- * (`GET supplier/catalog/parts`, 20 a page), pick parts and set a price for each, and an optional
- * available quantity as in the manual add. «اضافة» sends one `POST supplier/offers` per part (the
- * API has no bulk add), one after the other; those refused stay picked with the server's reason.
+ * (`GET supplier/catalog/parts`, 20 a page, by part number), pick parts and set a price for each,
+ * and an optional available quantity as in the manual add. «اضافة» sends one `POST supplier/offers`
+ * per part (the API has no bulk add), one after the other; those refused stay picked with the
+ * server's reason.
  *
  * With `?alternativeFor=<offer>` the picked parts become that offer's alternatives
  * (`PUT supplier/offers/{id}/alternatives`, added to the ones it has): the API keeps parts only,
  * so the price and quantity are not asked for there.
  *
- * The sort control has nothing to sort by: catalogue parts carry no price and the API takes no
- * order (by part number).
+ * The sort control offers «الأحدث» only (`sort=newest`, the parts added last, 025 §8): catalogue
+ * parts carry no price to sort by. The search stays a search (any spelling of part of the number,
+ * or the name): the exact-number lookup (`number`) would miss a partial number.
  */
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const errorMessage = useApiErrorMessage()
 const SEARCH_DELAY = 300
+const SORTS: ProductSort[] = ['newest']
 
 const query = ref('')
 const search = ref('')
@@ -82,7 +85,11 @@ async function load(): Promise<void> {
   isLoading.value = true
   loadError.value = ''
   try {
-    const answer = await fetchCatalogParts(page.value, search.value)
+    const answer = await fetchCatalogParts({
+      page: page.value,
+      search: search.value,
+      sort: sort.value === 'newest' ? 'newest' : null,
+    })
     if (current !== generation) {
       return
     }
@@ -104,7 +111,7 @@ async function load(): Promise<void> {
 
 onMounted(load)
 watch(page, load)
-watch(search, () => {
+watch([search, sort], () => {
   if (page.value === 1) {
     void load()
   } else {
@@ -249,7 +256,7 @@ async function submit(): Promise<void> {
               class="min-w-0 flex-1 bg-transparent text-body-sm text-ink outline-none placeholder:text-ink/60"
             />
           </label>
-          <ProductsSortSelect v-model="sort" />
+          <ProductsSortSelect v-model="sort" :options="SORTS" />
         </div>
       </div>
 

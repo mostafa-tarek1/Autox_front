@@ -4,21 +4,34 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { useFakeApi, type FakeReply, type RecordedRequest } from '@/__tests__/support/fakeApi'
 import { i18n } from '@/plugins/i18n'
-import type { SupplierTerms } from '@/services/api/supplier/terms'
-import { termsBody } from '@/services/api/supplier/terms'
+import { termsBlocks, type SupplierTerms } from '@/services/api/supplier/terms'
 import DashboardTermsView from '@/views/dashboard/DashboardTermsView.vue'
 
 const mounted: VueWrapper[] = []
 
-function terms(version: number, accepted = false): SupplierTerms {
+function terms(version: number, overrides: Partial<SupplierTerms> = {}): SupplierTerms {
+  const arabic = [
+    {
+      title: 'مقدمة',
+      description: `<p>مرحبًا بك في <strong>Parts X</strong>، الإصدار ${version}.</p>`,
+    },
+    {
+      title: 'التزامات المورد',
+      description:
+        '<ul><li>تحديث الأسعار.</li><li>الرد خلال المهلة.</li></ul><script>alert(1)</script>',
+    },
+  ]
   return {
     version,
     published_at: '2026-12-01T09:00:00.000000Z',
-    body: `البند الأول للإصدار ${version}\nالبند الثاني`,
-    body_ar: `البند الأول للإصدار ${version}\nالبند الثاني`,
-    body_en: `First clause of version ${version}`,
-    body_ur: null,
-    accepted,
+    blocks: arabic,
+    blocks_ar: arabic,
+    blocks_en: [{ title: 'Introduction', description: `<p>Version ${version}.</p>` }],
+    blocks_ur: null,
+    accepted: false,
+    accepted_version: 2,
+    accepted_at: '2026-10-03T11:20:00.000000Z',
+    ...overrides,
   }
 }
 
@@ -37,18 +50,56 @@ function acceptButton(wrapper: VueWrapper) {
 afterEach(() => mounted.splice(0).forEach((wrapper) => wrapper.unmount()))
 
 describe('supplier terms', () => {
-  it('shows the published version, its date and its text as written', async () => {
-    const { requests } = await mountTerms(() => ({ data: terms(3) }))
+  it('shows the published version, its date and its blocks as numbered sections', async () => {
+    const { requests, wrapper } = await mountTerms(() => ({ data: terms(3) }))
 
     expect(requests[0]!.path).toBe('supplier/terms')
     expect(requests[0]!.headers.get('Authorization')).toBe('Bearer supplier-token')
-    const text = mounted[0]!.text()
-    expect(text).toContain('شروط وأحكام المورد · الإصدار 3')
-    expect(text).toContain('تاريخ النشر 01/12/2026')
-    expect(text).toContain('صدر إصدار جديد من الشروط')
-    expect(mounted[0]!.get('article').element.textContent).toBe(
-      'البند الأول للإصدار 3\nالبند الثاني',
-    )
+    expect(wrapper.text()).toContain('شروط وأحكام المورد · الإصدار 3')
+    expect(wrapper.text()).toContain('تاريخ النشر 01/12/2026')
+    expect(wrapper.findAll('nav a').map((link) => link.text())).toEqual([
+      '1. مقدمة',
+      '2. التزامات المورد',
+    ])
+    expect(wrapper.findAll('article h2').map((title) => title.text())).toEqual([
+      '1. مقدمة',
+      '2. التزامات المورد',
+    ])
+    expect(wrapper.get('article strong').text()).toBe('Parts X')
+    expect(wrapper.findAll('article ul li').map((item) => item.text())).toEqual([
+      'تحديث الأسعار.',
+      'الرد خلال المهلة.',
+    ])
+    expect(wrapper.find('article script').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('alert(1)')
+  })
+
+  it('says a new version came out to a supplier who accepted an older one, and when', async () => {
+    const { wrapper } = await mountTerms(() => ({ data: terms(3) }))
+
+    expect(wrapper.text()).toContain('صدر إصدار جديد من الشروط')
+    expect(wrapper.text()).toContain('وافقت على الإصدار 2 بتاريخ 03/10/2026')
+    expect(acceptButton(wrapper)).toBeDefined()
+  })
+
+  it('asks a supplier who never accepted the terms without calling them new', async () => {
+    const { wrapper } = await mountTerms(() => ({
+      data: terms(1, { accepted_version: null, accepted_at: null }),
+    }))
+
+    expect(wrapper.text()).not.toContain('صدر إصدار جديد')
+    expect(acceptButton(wrapper)).toBeDefined()
+  })
+
+  it('says when the current version was accepted', async () => {
+    const { wrapper } = await mountTerms(() => ({
+      data: terms(3, { accepted: true, accepted_version: 3, accepted_at: '2026-12-02T08:00:00Z' }),
+    }))
+
+    expect(wrapper.text()).toContain('وافقت على هذا الإصدار')
+    expect(wrapper.text()).toContain('تاريخ الموافقة 02/12/2026')
+    expect(wrapper.text()).not.toContain('صدر إصدار جديد')
+    expect(acceptButton(wrapper)).toBeUndefined()
   })
 
   it('accepts the version shown', async () => {
@@ -62,6 +113,8 @@ describe('supplier terms', () => {
     expect(requests[1]!.path).toBe('supplier/terms/accept')
     expect(requests[1]!.body).toEqual({ version: 3 })
     expect(wrapper.text()).toContain('وافقت على هذا الإصدار')
+    expect(wrapper.text()).toContain('تاريخ الموافقة')
+    expect(wrapper.text()).not.toContain('صدر إصدار جديد')
     expect(acceptButton(wrapper)).toBeUndefined()
   })
 
@@ -80,6 +133,7 @@ describe('supplier terms', () => {
 
     expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET'])
     expect(wrapper.text()).toContain('شروط وأحكام المورد · الإصدار 4')
+    expect(wrapper.text()).toContain('الإصدار 4.')
     expect(acceptButton(wrapper)).toBeDefined()
   })
 
@@ -92,9 +146,11 @@ describe('supplier terms', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('لم تُنشر الشروط بعد.')
   })
 
-  it('shows the text in the UI language, Urdu falling back to the binding Arabic', () => {
-    expect(termsBody(terms(3), 'en')).toBe('First clause of version 3')
-    expect(termsBody(terms(3), 'ur')).toBe('البند الأول للإصدار 3\nالبند الثاني')
-    expect(termsBody({ ...terms(3), body_ur: 'پہلی شق' }, 'ur')).toBe('پہلی شق')
+  it('shows the blocks in the UI language, Urdu falling back to the binding Arabic', () => {
+    const urdu = [{ title: 'تعارف', description: '<p>پہلی شق</p>' }]
+
+    expect(termsBlocks(terms(3), 'en')[0]!.title).toBe('Introduction')
+    expect(termsBlocks(terms(3), 'ur')[0]!.title).toBe('مقدمة')
+    expect(termsBlocks(terms(3, { blocks_ur: urdu }), 'ur')).toEqual(urdu)
   })
 })

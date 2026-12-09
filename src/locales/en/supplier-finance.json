@@ -6,6 +6,9 @@
         "heldWithReason": "Withdrawals from your balance are on hold by the administration: {reason}",
         "needsAccount": "Add a bank account from your profile; you can withdraw once it is approved"
       },
+      "invoices": {
+        "failedHint": "The accounting system could not issue this invoice; the AutoX team is following it up"
+      },
       "withdraw": {
         "errors": {
           "amountBelowMinimum": "The smallest amount you can withdraw is {min} SAR"

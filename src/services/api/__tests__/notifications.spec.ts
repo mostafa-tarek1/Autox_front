@@ -5,7 +5,11 @@ import { defineComponent } from 'vue'
 import { useFakeApi } from '@/__tests__/support/fakeApi'
 import { useTraderNotifications } from '@/composables/useTraderNotifications'
 import { i18n } from '@/plugins/i18n'
-import { notificationKind, type ApiNotification } from '@/services/api/notifications'
+import {
+  notificationKind,
+  toNotificationItem,
+  type ApiNotification,
+} from '@/services/api/notifications'
 
 function notification(id: number, event: string, read = false): ApiNotification {
   return {
@@ -48,7 +52,7 @@ describe('notifications', () => {
     expect(notificationKind(undefined)).toBe('availabilityConfirmed')
   })
 
-  it("shows the latest ten as the server words them, then reads them so the badge empties", async () => {
+  it('shows the latest ten as the server words them, then reads them so the badge empties', async () => {
     const { requests } = useFakeApi((request) => {
       if (request.path === 'notifications/unread-count') {
         return { data: { unread_count: 67 } }
@@ -56,7 +60,10 @@ describe('notifications', () => {
       if (request.path.startsWith('notifications?')) {
         return {
           data: {
-            notifications: [notification(41, 'rfq_first_offer'), notification(40, 'order_closed', true)],
+            notifications: [
+              notification(41, 'rfq_first_offer'),
+              notification(40, 'order_closed', true),
+            ],
             meta: { current_page: 1, last_page: 7, total: 67 },
           },
         }
@@ -84,6 +91,44 @@ describe('notifications', () => {
       time: '01/12/2026 9:39 AM',
     })
     expect(bell.unread.value).toBe(0)
+  })
+
+  it("shows a withdrawal's amount and its reference or reason, from its data (spec 025 §2)", () => {
+    const at = (value: string) => value
+    const withData = (event: string, data: Record<string, string>): ApiNotification => ({
+      ...notification(50, event),
+      title: 'تم تنفيذ السحب',
+      body: 'تم تحويل 1500.50 ريال إلى حسابك البنكي (الآيبان)، رقم طلب السحب K7M2Q9XA4B.',
+      data: { event, ...data },
+    })
+
+    expect(
+      toNotificationItem(
+        withData('withdrawal_executed', { amount: '1500.50', reference: 'K7M2Q9XA4B' }),
+        at,
+        'supplier',
+      ),
+    ).toMatchObject({
+      kind: 'payout',
+      amount: 1500.5,
+      note: { kind: 'reference', text: 'K7M2Q9XA4B' },
+    })
+    expect(
+      toNotificationItem(
+        withData('withdrawal_rejected', { amount: '150.00', reason: 'اسم المستفيد لا يطابق' }),
+        at,
+      ),
+    ).toMatchObject({ amount: 150, note: { kind: 'reason', text: 'اسم المستفيد لا يطابق' } })
+    // Held: no amount, so its text (which holds the reason) stays.
+    const held = toNotificationItem(
+      withData('supplier_withdrawals_held', { reason: 'مرتجع قيد المراجعة' }),
+      at,
+      'supplier',
+    )
+    expect(held.amount).toBeUndefined()
+    expect(held.body).toContain('رقم طلب السحب')
+    // A message sent before the amount was in its data keeps its text.
+    expect(toNotificationItem(withData('withdrawal_executed', {}), at).amount).toBeUndefined()
   })
 
   it('reads nothing when every one is already read', async () => {

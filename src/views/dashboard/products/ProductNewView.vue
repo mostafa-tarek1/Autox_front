@@ -15,9 +15,11 @@ import {
   createOffer,
   createPart,
   fetchAlternatives,
+  fetchCatalogFilters,
   findCatalogPart,
   saveAlternatives,
   updateOffer,
+  type CatalogFilters,
   type SupplierOffer,
   type SupplierProduct,
 } from '@/services/api/supplier/products'
@@ -25,19 +27,20 @@ import {
 /**
  * "اضافة قطعة جديدة" (884:15299):
  * - a number the catalogue has gets the supplier's offer on that part (`POST supplier/offers`);
- * - any other number adds the part for the admin to review, with the offer (`POST supplier/parts`,
- *   "هذا المنتج غير موجود بالكتالوج", Figma 1292:13033); a number found meanwhile (`409`) gets the
- *   offer on the existing part instead.
- * Also edits an offer (`?id=&part=`, Figma "تعديل" 1262:14485: the price and the quantity only,
- * `PUT supplier/offers/{id}`) and adds an alternative (`?alternativeFor=`): the API keeps
- * catalogue parts as alternatives, so the number must be in the catalogue, and the price and
- * quantity typed have nowhere to go.
+ * - any other number adds the part for the admin to review, with the offer (`POST supplier/parts`
+ *   with the brand and country ids of `GET supplier/catalog/filters`, "هذا المنتج غير موجود
+ *   بالكتالوج", Figma 1292:13033); a number found meanwhile (`409`) gets the offer on the existing
+ *   part instead.
+ * Also edits an offer (`?id=`, read with `GET supplier/offers/{id}`, Figma "تعديل" 1262:14485: the
+ * price and the quantity only, `PUT supplier/offers/{id}`; `404` says it is not the supplier's)
+ * and adds an alternative (`?alternativeFor=`): the API keeps catalogue parts as alternatives, so
+ * the number must be in the catalogue, and the price and quantity typed have nowhere to go.
  *
  * The page is pre-rendered without its query: it reads it once mounted.
  */
 type Field = 'partNumber' | 'name' | 'type' | 'countryId' | 'brandId' | 'price' | 'quantity'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const errorMessage = useApiErrorMessage()
@@ -58,6 +61,33 @@ function positive(value: unknown): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null
 }
 
+const filters = ref<CatalogFilters | null>(null)
+const filtersFailed = ref(false)
+let filtersRun = 0
+
+/** The form's lists (`GET supplier/catalog/filters`), for a new part only: an edit shows names. */
+async function loadFilters(): Promise<void> {
+  const run = ++filtersRun
+  filtersFailed.value = false
+  try {
+    const loaded = await fetchCatalogFilters()
+    if (run === filtersRun) {
+      filters.value = loaded
+    }
+  } catch {
+    if (run === filtersRun) {
+      filtersFailed.value = true
+    }
+  }
+}
+
+/** Their names come in the UI language. */
+watch(locale, () => {
+  if (editId.value === null && (filters.value || filtersFailed.value)) {
+    void loadFilters()
+  }
+})
+
 let generation = 0
 
 async function readQuery(): Promise<void> {
@@ -69,12 +99,14 @@ async function readQuery(): Promise<void> {
   serverErrors.value = {}
   if (editId.value === null) {
     state.value = 'form'
+    if (!filters.value) {
+      void loadFilters()
+    }
     return
   }
   state.value = 'loading'
   try {
-    const part = typeof route.query.part === 'string' ? route.query.part : undefined
-    const offer = await findOffer(editId.value, part)
+    const offer = await findOffer(editId.value)
     if (current !== generation) {
       return
     }
@@ -113,7 +145,9 @@ const FIELDS: Record<string, Field> = {
   part_id: 'partNumber',
   name: 'name',
   type: 'type',
+  car_brand_id: 'brandId',
   brand: 'brandId',
+  origin_country_id: 'countryId',
   origin: 'countryId',
   price: 'price',
   quantity: 'quantity',
@@ -131,8 +165,8 @@ async function addOffer(draft: ProductDraft): Promise<SupplierOffer> {
         number: draft.partNumber,
         name: draft.name,
         type: draft.type,
-        brand: draft.brand,
-        origin: draft.origin,
+        car_brand_id: draft.brandId,
+        origin_country_id: draft.countryId,
         ...offer,
       })
     ).data
@@ -226,8 +260,11 @@ async function save(draft: ProductDraft): Promise<void> {
           :reserved="editing?.reservedQuantity ?? 0"
           :busy="isSaving"
           :server-errors="serverErrors"
+          :filters="filters"
+          :filters-failed="filtersFailed"
           :submit-label="editing ? t('dashboard.products.edit') : t('dashboard.products.add')"
           @submit="save"
+          @retry-filters="loadFilters"
         />
       </template>
     </div>

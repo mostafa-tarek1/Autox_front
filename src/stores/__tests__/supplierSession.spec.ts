@@ -15,12 +15,14 @@ import {
 } from '@/stores/supplierSession'
 import DashboardSuspendedView from '@/views/dashboard/DashboardSuspendedView.vue'
 
-/** An unsigned JWT with the given `exp` (seconds). */
-function jwt(exp: number): string {
+/** An unsigned JWT signed in at `iat` that expires at `exp` (seconds). */
+function jwt(iat: number, exp: number): string {
   const encode = (value: object) =>
     btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
-  return `${encode({ alg: 'HS256' })}.${encode({ sub: 4, exp })}.signature`
+  return `${encode({ alg: 'HS256' })}.${encode({ sub: 4, iat, exp })}.signature`
 }
+
+const DAY = 24 * 60 * 60
 
 describe('supplier session', () => {
   beforeEach(() => {
@@ -28,15 +30,17 @@ describe('supplier session', () => {
     setActivePinia(createPinia())
   })
 
-  it("keeps its token apart from the trader's, until it expires (no renewal)", () => {
+  it("keeps its token apart from the trader's, renewable for two weeks from the sign-in", () => {
     const now = Date.UTC(2026, 11, 9, 10)
-    const token = jwt(now / 1000 + 3600)
+    const token = jwt(now / 1000, now / 1000 + 3600)
     useAuthStore().startSession('trader-token')
     useSupplierSessionStore().startSession(token)
 
     expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBe('trader-token')
     expect(readStoredSupplierToken(now)).toBe(token)
-    expect(readStoredSupplierToken(now + 3601 * 1000)).toBeNull()
+    // Expired, but still a session: the API client renews it (spec 025 §1).
+    expect(readStoredSupplierToken(now + 3601 * 1000)).toBe(token)
+    expect(readStoredSupplierToken(now + 14 * DAY * 1000 + 1000)).toBeNull()
 
     useSupplierSessionStore().clear()
     expect(localStorage.getItem(SUPPLIER_TOKEN_STORAGE_KEY)).toBeNull()

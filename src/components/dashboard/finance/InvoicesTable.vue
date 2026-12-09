@@ -10,7 +10,8 @@ import type { SupplierInvoiceRow } from './financeRows'
 
 /**
  * Invoices table (Figma 879:14858): table on desktop, cards on phones. «تحميل» stays disabled until
- * the accounting system has issued the invoice (or while its document is being opened).
+ * the accounting system has issued the invoice (or while its document is being opened); its hint
+ * says why, a refused issue included (the invoice page shows that status).
  */
 defineProps<{ invoices: SupplierInvoiceRow[]; opening?: string | null }>()
 const emit = defineEmits<{
@@ -18,6 +19,15 @@ const emit = defineEmits<{
   download: [invoice: SupplierInvoiceRow]
 }>()
 const { t } = useI18n()
+
+function downloadHint(invoice: SupplierInvoiceRow): string | undefined {
+  if (invoice.document) {
+    return undefined
+  }
+  return invoice.status === 'failed'
+    ? t('dashboard.finance.invoices.failedHint')
+    : t('dashboard.finance.invoices.notIssued')
+}
 
 const columns = ['orderNumber', 'amount', 'customer', 'date', 'actions'] as const
 const grid =
@@ -59,7 +69,7 @@ const action =
             :class="action"
             :disabled="!invoice.document || opening === invoice.id"
             :aria-busy="opening === invoice.id || undefined"
-            :title="invoice.document ? undefined : t('dashboard.finance.invoices.notIssued')"
+            :title="downloadHint(invoice)"
             @click="emit('download', invoice)"
           >
             <DownloadIcon class="size-5" aria-hidden="true" />
@@ -114,7 +124,7 @@ const action =
                   :aria-label="`${t('dashboard.finance.invoices.download')} ${invoice.orderNumber}`"
                   :disabled="!invoice.document || opening === invoice.id"
                   :aria-busy="opening === invoice.id || undefined"
-                  :title="invoice.document ? undefined : t('dashboard.finance.invoices.notIssued')"
+                  :title="downloadHint(invoice)"
                   @click="emit('download', invoice)"
                 >
                   <DownloadIcon class="size-5" aria-hidden="true" />

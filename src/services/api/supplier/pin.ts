@@ -11,6 +11,11 @@ export interface SupplierPin {
   /** `null` until the supplier picks one. */
   pin: string | null
   pin_length: number
+  /**
+   * Wrong PIN tries locked every WhatsApp link (they answer `423 link_locked`) until the PIN is
+   * changed (spec 025 §3). `GET supplier/pin` only.
+   */
+  links_locked?: boolean
 }
 
 export function fetchSupplierPin(): Promise<SupplierPin> {

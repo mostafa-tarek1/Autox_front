@@ -9,7 +9,7 @@ function quote(overrides: Partial<SupplierQuote> = {}): SupplierQuote {
   return {
     reference: 'K7M2Q9XH4P',
     status: 'awaitingOffer',
-    quotedAt: null,
+    createdAt: '2026-11-20T09:00:00.000000Z',
     offeredPrice: null,
     hasOffer: false,
     canQuote: true,
@@ -26,7 +26,7 @@ describe('dashboard QuotesTable', () => {
       quote({
         reference: 'ABCDEFGH23',
         status: 'offerSent',
-        quotedAt: '2026-11-22T11:30:00.000000Z',
+        createdAt: '2026-11-22T11:30:00.000000Z',
         offeredPrice: 1584.16,
         hasOffer: true,
       }),
@@ -37,6 +37,8 @@ describe('dashboard QuotesTable', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0]!.text()).toContain('#K7M2Q9XH4P')
     expect(rows[0]!.text()).toContain('بانتظار عرضك')
+    // The invitation's date always; a dash for the price without an offer.
+    expect(rows[0]!.text()).toContain('20/11/2026')
     expect(rows[0]!.text()).toContain('—')
     expect(rows[1]!.text()).toContain('1584.16')
     expect(rows[1]!.text()).toContain('22/11/2026')

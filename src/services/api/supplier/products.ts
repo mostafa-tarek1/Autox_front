@@ -4,11 +4,12 @@ import { amount, type Money, type PageMeta } from '@/services/api/types'
 import type { PartType } from '@/types/catalog'
 
 /**
- * The supplier's catalogue (spec 005, with 017's price, 020's quantity and 021's discount): its
- * offers on main-catalogue parts, the catalogue to pick parts from, new parts for the admin to
- * review, alternatives, and the Excel import. Reads work before the current terms are accepted;
- * every write answers `403 {terms_version}` until they are (its message is what the supplier sees).
- * Money is riyals as text with two decimals («1000.00»); a price is sent as typed («1000», «950.5»).
+ * The supplier's catalogue (spec 005, with 017's price, 020's quantity, 021's discount and 025 §8's
+ * orders, lookups and lists): its offers on main-catalogue parts, the catalogue to pick parts from,
+ * new parts for the admin to review, alternatives, and the Excel import. Reads work before the
+ * current terms are accepted; every write answers `403 {terms_version}` until they are (its message
+ * is what the supplier sees). Money is riyals as text with two decimals («1000.00»); a price is sent
+ * as typed («1000», «950.5»).
  */
 
 export type SupplierPartStatus = 'active' | 'pending' | 'rejected' | 'disabled'
@@ -75,14 +76,57 @@ export interface CatalogPage {
   meta: PageMeta
 }
 
-/** 25 a page, the latest updated first; `search` in the part number (any spelling) or name. */
-export function fetchOffers(page = 1, search = ''): Promise<OfferPage> {
-  return supplierApi<OfferPage>('offers', { query: { search: search.trim(), page } })
+/**
+ * The order of `GET supplier/offers` (025 §8): `newest` by when the offer was added, `highest` and
+ * `lowest` by the supplier's price, ties newest first. Without one, the latest updated first.
+ */
+export type OfferSort = 'newest' | 'highest' | 'lowest'
+
+/** The longest `search` `GET supplier/offers` takes (a longer one is a `422`). */
+export const OFFER_SEARCH_MAX = 100
+
+export interface OfferQuery {
+  page?: number
+  /** In the part number (any spelling) or name. */
+  search?: string
+  sort?: OfferSort | null
 }
 
-/** Active parts and the supplier's own pending ones, 20 a page, by number. */
-export function fetchCatalogParts(page = 1, search = ''): Promise<CatalogPage> {
-  return supplierApi<CatalogPage>('catalog/parts', { query: { search: search.trim(), page } })
+/** 25 a page. */
+export function fetchOffers({
+  page = 1,
+  search = '',
+  sort = null,
+}: OfferQuery = {}): Promise<OfferPage> {
+  return supplierApi<OfferPage>('offers', {
+    query: { search: search.trim().slice(0, OFFER_SEARCH_MAX), sort, page },
+  })
+}
+
+/** One offer, as its row in the list (025 §8). Another supplier's or a missing one is a `404`. */
+export function fetchOffer(id: number): Promise<SupplierOffer> {
+  return supplierApi<SupplierOffer>(`offers/${id}`)
+}
+
+/** `newest`: the parts added to the catalogue last (025 §8). Without it, by number. No price. */
+export type CatalogSort = 'newest'
+
+export interface CatalogQuery {
+  page?: number
+  /** Any spelling of part of the number, or the name. */
+  search?: string
+  sort?: CatalogSort | null
+}
+
+/** Active parts and the supplier's own pending ones, 20 a page. */
+export function fetchCatalogParts({
+  page = 1,
+  search = '',
+  sort = null,
+}: CatalogQuery = {}): Promise<CatalogPage> {
+  return supplierApi<CatalogPage>('catalog/parts', {
+    query: { search: search.trim(), sort, page },
+  })
 }
 
 /** The part number as the API compares it: letters and digits only, upper case. */
@@ -91,16 +135,46 @@ export function normalizePartNumber(value: string): string {
 }
 
 /**
- * The catalogue part with exactly this number (any spelling), from the first page of the search:
- * the API has no lookup by number.
+ * The catalogue part with exactly this number in any spelling (`GET supplier/catalog/parts?number=`,
+ * 025 §8): the API answers that part alone, or nothing (also for a number it cannot read).
  */
 export async function findCatalogPart(number: string): Promise<CatalogPart | null> {
-  const wanted = normalizePartNumber(number)
-  if (!wanted) {
+  if (!normalizePartNumber(number)) {
     return null
   }
-  const { parts } = await fetchCatalogParts(1, number)
-  return parts.find((part) => normalizePartNumber(part.number) === wanted) ?? null
+  const { parts } = await supplierApi<CatalogPage>('catalog/parts', {
+    query: { number: number.trim() },
+  })
+  return parts[0] ?? null
+}
+
+/** A type the «قطعة جديدة» form offers, labelled in the request's language. */
+export interface PartTypeChoice {
+  value: PartType
+  label: string
+}
+
+export interface CarBrandChoice {
+  id: number
+  name: string
+  logo: string | null
+}
+
+export interface OriginCountryChoice {
+  id: number
+  name: string
+}
+
+/** The lists the «قطعة جديدة» form picks from: active brands and countries, in the admin's order. */
+export interface CatalogFilters {
+  part_types: PartTypeChoice[]
+  car_brands: CarBrandChoice[]
+  origin_countries: OriginCountryChoice[]
+}
+
+/** `GET supplier/catalog/filters` (025 §8): names in the request's language, before the terms too. */
+export function fetchCatalogFilters(): Promise<CatalogFilters> {
+  return supplierApi<CatalogFilters>('catalog/filters')
 }
 
 /** The price as typed, and the quantity: a number sets it, `null` clears it, absent keeps it. */
@@ -136,13 +210,16 @@ export function deleteOffer(id: number): Promise<ApiEnvelope<unknown>> {
   return supplierApiEnvelope<unknown>(`offers/${id}`, { method: 'DELETE' })
 }
 
-/** A part the catalogue lacks; `type` is `original`/`aftermarket`, brand and origin are names. */
+/**
+ * A part the catalogue lacks: the brand and the country are ids from `fetchCatalogFilters` (025 §8),
+ * so their names (`brand`, `origin`) are not sent. A missing or inactive one is a `422` on its field.
+ */
 export interface NewPartInput extends OfferInput {
   number: string
   name: string
-  type: PartType
-  brand: string
-  origin: string
+  type: PartType | null
+  car_brand_id: number | null
+  origin_country_id: number | null
 }
 
 /**

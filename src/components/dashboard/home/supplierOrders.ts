@@ -1,20 +1,26 @@
 import type {
   AvailabilityItemStatus,
   AvailabilityRequest,
+  AvailabilityRequestItem,
   AvailabilityRequestSummary,
+  SupplierOrderPart,
+  SupplierOrderSort,
 } from '@/services/api/supplier/availability'
-import {
-  shipmentStage,
-  type Shipment,
-  type ShipmentStage,
-  type ShipmentSummary,
+import type {
+  Labelled,
+  Shipment,
+  ShipmentStage,
+  ShipmentSummary,
 } from '@/services/api/supplier/shipments'
 import { amount, type PageMeta } from '@/services/api/types'
 import type { PartType } from '@/types/catalog'
 
+export type { SupplierOrderSort } from '@/services/api/supplier/availability'
+
 /**
  * The home's orders (Figma "الطلبات" 754:15572) from two lists of the API: availability requests
- * before payment (spec 008 §2) and shipments after it (011 §2). There is no single orders resource.
+ * before payment (spec 008 §2, 025 §6) and shipments after it (011 §2, 025 §7). There is no single
+ * orders resource.
  */
 
 /** Supplier-side order states, in the order they appear on the "الرئيسية" frame. */
@@ -30,7 +36,7 @@ export type SupplierOrderStatus =
   | 'returnRejected'
   | 'cancelled'
 
-/** The four tiles; `null` shows «—» (not sent by the API, or not read yet). */
+/** The four tiles; `null` shows «—» (not read yet, or the read failed). */
 export interface DashboardStatsData {
   ordersCount: number | null
   totalSales: number | null
@@ -52,9 +58,9 @@ export interface SupplierOrder {
   id: number
   /** The order's reference («3EHMP66ZQ7»). */
   number: string
-  /** ISO instant: the payment for a shipment; a request has no date in the API. */
+  /** ISO instant: the request's arrival, the shipment's payment. */
   date: string | null
-  /** No list or detail sends an order total yet. */
+  /** The supplier's price × quantity over its items, before VAT. */
   total: number | null
   /** The design's state, or `null` when it has none for the API's (`statusLabel` then). */
   status: SupplierOrderStatus | null
@@ -68,12 +74,14 @@ export interface SupplierOrderItem {
   id: number
   name: string
   partNumber: string
-  /** The supplier's endpoints send the part's number and name only. */
+  /** The part's attributes (025 أساسيات), each `null` when the part is not classified. */
   type: PartType | null
-  countryId: string | null
+  brand: string | null
+  brandLogo: string | null
+  origin: string | null
   quantity: number
-  /** The line's net amount (shipments); a request has no price. */
-  price: number | null
+  /** The line at the supplier's price before VAT (`line_total`). */
+  price: number
   /** Set for an item out of the order's way: cancelled, refunded, unavailable… */
   statusLabel: string | null
 }
@@ -124,20 +132,27 @@ const STAGE_STATUS: Partial<Record<ShipmentStage, SupplierOrderStatus>> = {
   cancelled: 'cancelled',
 }
 
+/** The shipment's stage as the API gives it (025 §7), as the design's state or its label. */
+function stageStatus(stage: Labelled<ShipmentStage> | null): StatusFields {
+  return {
+    status: stage ? (STAGE_STATUS[stage.value] ?? null) : null,
+    statusLabel: stage?.label ?? null,
+  }
+}
+
 export function fromRequest(request: AvailabilityRequestSummary, now: Date): SupplierOrder {
   return {
     key: `request-${request.id}`,
     source: 'request',
     id: request.id,
     number: request.number,
-    date: null,
-    total: null,
+    date: request.created_at,
+    total: amount(request.total),
     ...requestStatus(request, now),
     cancellable: false,
   }
 }
 
-/** The list says only whether an item is in transit; the other stages need the details. */
 export function fromShipment(shipment: ShipmentSummary): SupplierOrder {
   return {
     key: `shipment-${shipment.id}`,
@@ -145,10 +160,23 @@ export function fromShipment(shipment: ShipmentSummary): SupplierOrder {
     id: shipment.id,
     number: shipment.number,
     date: shipment.paid_at,
-    total: null,
-    status: shipment.has_in_transit_items ? 'inDeliveryPeriod' : null,
-    statusLabel: null,
+    total: amount(shipment.total),
+    ...stageStatus(shipment.stage),
     cancellable: false,
+  }
+}
+
+/** What an item row shows of its part. */
+function partFields(
+  part: SupplierOrderPart,
+): Pick<SupplierOrderItem, 'name' | 'partNumber' | 'type' | 'brand' | 'brandLogo' | 'origin'> {
+  return {
+    name: part.name,
+    partNumber: part.number,
+    type: part.type,
+    brand: part.brand,
+    brandLogo: part.brand_logo,
+    origin: part.origin,
   }
 }
 
@@ -159,19 +187,21 @@ const DROPPED_REQUEST_ITEMS: readonly AvailabilityItemStatus[] = [
   'cancelled',
 ]
 
+/** A part of an availability request, in the dashboard's drawer or on its WhatsApp link page. */
+export function requestItem(item: AvailabilityRequestItem): SupplierOrderItem {
+  return {
+    id: item.id,
+    ...partFields(item.part),
+    quantity: item.quantity,
+    price: amount(item.line_total),
+    statusLabel: DROPPED_REQUEST_ITEMS.includes(item.status) ? item.status_label : null,
+  }
+}
+
 export function requestDetails(request: AvailabilityRequest, now: Date): SupplierOrderDetails {
   return {
     ...fromRequest(request, now),
-    items: request.items.map((item) => ({
-      id: item.id,
-      name: item.part.name,
-      partNumber: item.part.number,
-      type: null,
-      countryId: null,
-      quantity: item.quantity,
-      price: null,
-      statusLabel: DROPPED_REQUEST_ITEMS.includes(item.status) ? item.status_label : null,
-    })),
+    items: request.items.map(requestItem),
     customer: null,
     canReply: request.can_reply,
     replyBy: request.can_reply ? request.response_deadline_at : null,
@@ -181,25 +211,15 @@ export function requestDetails(request: AvailabilityRequest, now: Date): Supplie
 /** Items not to ship (cancelled, on hold) or taken back (refunded) show their stage. */
 const FLAGGED_STAGES: readonly ShipmentStage[] = ['cancelled', 'on_hold', 'refunded']
 
-/**
- * The total stays unknown: the lines are net amounts at payment and a partial refund does not show
- * on them, so adding them up could overstate it.
- */
 export function shipmentDetails(shipment: Shipment): SupplierOrderDetails {
-  const stage = shipmentStage(shipment.items)
   const { shipping } = shipment
   return {
     ...fromShipment(shipment),
-    status: stage ? (STAGE_STATUS[stage.value] ?? null) : null,
-    statusLabel: stage?.label ?? null,
     items: shipment.items.map((item) => ({
       id: item.id,
-      name: item.part.name,
-      partNumber: item.part.number,
-      type: null,
-      countryId: null,
+      ...partFields(item.part),
       quantity: item.quantity,
-      price: amount(item.line_net),
+      price: amount(item.line_total),
       statusLabel: FLAGGED_STAGES.includes(item.stage.value) ? item.stage.label : null,
     })),
     customer: {
@@ -212,47 +232,16 @@ export function shipmentDetails(shipment: Shipment): SupplierOrderDetails {
   }
 }
 
-export type SupplierOrderSort = 'newest' | 'oldest' | 'highest'
-
 export const SUPPLIER_ORDER_SORTS: readonly SupplierOrderSort[] = ['newest', 'oldest', 'highest']
 
 /**
- * The page of one list in the table's order. Newest first is the API's own order. «الأقدم» reads
- * the list's pages from the last one back (each turned around in {@link pageRows}), which needs its
- * page count: `known`, or a first read of page 1. `null` past the list's end.
+ * Page N of one list, searched and sorted by the API. A page past the list's end, as its last
+ * reply (`known`) gave it, is not asked for: `null`.
  */
-export async function readPage<T extends { meta: PageMeta }>(
+export function readPage<T>(
   fetchPage: (page: number) => Promise<T>,
   page: number,
   known: PageMeta | null,
-  oldest: boolean,
 ): Promise<T | null> {
-  if (!oldest) {
-    return known && page > known.last_page ? null : fetchPage(page)
-  }
-  const meta = known ?? (await fetchPage(1)).meta
-  const target = meta.last_page - page + 1
-  return target >= 1 ? fetchPage(target) : null
-}
-
-/** A page's rows in the table's order: the API's newest first, or turned around for «الأقدم». */
-export function pageRows(rows: SupplierOrder[], oldest: boolean): SupplierOrder[] {
-  return oldest ? [...rows].reverse() : rows
-}
-
-/**
- * What the table shows of the page: the rows whose number holds the search (no supplier list takes
- * `search`), highest total first for «الأعلى قيمة» (no list sends a total yet, so the order stays).
- */
-export function visibleOrders(
-  rows: SupplierOrder[],
-  search: string,
-  sort: SupplierOrderSort | null,
-): SupplierOrder[] {
-  const term = search.trim().replace(/^#/, '').toUpperCase()
-  const kept = term ? rows.filter((row) => row.number.toUpperCase().includes(term)) : [...rows]
-  if (sort === 'highest') {
-    kept.sort((a, b) => (b.total ?? -Infinity) - (a.total ?? -Infinity) || 0)
-  }
-  return kept
+  return known && page > known.last_page ? Promise.resolve(null) : fetchPage(page)
 }

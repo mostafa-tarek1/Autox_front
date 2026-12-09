@@ -10,6 +10,10 @@ import type { PageMeta } from '@/services/api/types'
  * The supplier's inbox has the same routes and envelope under `supplier/notifications`, read with
  * the supplier's token (spec 018 §2). Its `action_url` points at pages this app does not have yet
  * (`/rfq/{token}`, `/shipments/{id}`), so it is not followed.
+ *
+ * A withdrawal's message carries its figures in `data` too (spec 025 §2, both inboxes):
+ * `withdrawal_executed` `amount` + `reference`, `withdrawal_rejected` `amount` + `reason`,
+ * `supplier_withdrawals_held` `reason`.
  */
 export interface ApiNotification {
   id: number
@@ -17,7 +21,13 @@ export interface ApiNotification {
   body: string
   type: string
   type_label: string
-  data: { event?: string } | null
+  data: {
+    event?: string
+    /** A withdrawal's amount, SAR with 2 decimals (`"150.00"`). */
+    amount?: string
+    reference?: string
+    reason?: string
+  } | null
   action_url: string | null
   is_read: boolean
   read_at: string | null
@@ -92,18 +102,36 @@ export function supplierNotificationKind(event: string | undefined): Notificatio
   return 'availabilityConfirmed'
 }
 
-/** A notification as the bell's menu shows it: the server's own title and text. */
+/** The withdrawal events whose amount the design shows under the title, and what goes under it. */
+const WITHDRAWAL_NOTES: Record<string, 'reference' | 'reason'> = {
+  withdrawal_executed: 'reference',
+  withdrawal_rejected: 'reason',
+}
+
+/**
+ * A notification as the bell's menu shows it: the server's own title and text. A withdrawal
+ * executed or refused shows its amount instead of the text (Figma 1008:10947), with its reference
+ * or the reason under it; without an amount, the text as usual.
+ */
 export function toNotificationItem(
   notification: ApiNotification,
   formatTime: (value: string) => string,
   inbox: NotificationsInbox = 'trader',
 ): NotificationItem {
   const event = notification.data?.event
-  return {
+  const item: NotificationItem = {
     id: String(notification.id),
     kind: inbox === 'supplier' ? supplierNotificationKind(event) : notificationKind(event),
     title: notification.title,
     body: notification.body,
     time: formatTime(notification.sent_at ?? notification.created_at),
   }
+  const noteKind = event ? WITHDRAWAL_NOTES[event] : undefined
+  const figure = notification.data?.amount
+  const amount = figure ? Number(figure) : Number.NaN
+  if (!noteKind || !Number.isFinite(amount)) {
+    return item
+  }
+  const note = notification.data?.[noteKind]?.trim()
+  return { ...item, amount, ...(note ? { note: { kind: noteKind, text: note } } : {}) }
 }

@@ -1,11 +1,16 @@
 import type { ApiEnvelope } from '@/services/api/client'
+import {
+  orderListQuery,
+  type SupplierOrderFilters,
+  type SupplierOrderPart,
+} from '@/services/api/supplier/availability'
 import { supplierApi, supplierApiEnvelope } from '@/services/api/supplier/client'
 import type { PageMeta } from '@/services/api/types'
 
 /**
- * The supplier's shipments (spec 011 §2, 015 §6): what a trader paid for from this supplier in one
- * payment, so two payments of one order are two shipments. `number` is the order's reference.
- * Newest first, 20 a page. An active account is enough (no `supplier.terms`).
+ * The supplier's shipments (spec 011 §2, 015 §6, 025 §7): what a trader paid for from this
+ * supplier in one payment, so two payments of one order are two shipments. `number` is the order's
+ * reference. Newest first, 20 a page. An active account is enough (no `supplier.terms`).
  */
 
 /** An item's stage after payment (011 §المراحل). */
@@ -25,13 +30,24 @@ export interface ShipmentSummary {
   receipt_due_at: string
   items_count: number
   has_in_transit_items: boolean
+  /** The supplier's price × quantity over the shipment's items, before VAT («450.00»). */
+  total: string
+  /**
+   * The shipment as a whole, as the trader's order reads it (023 §3): the earliest stage among its
+   * live items (on hold → in transit → received → settled); with none live, refunded if an item
+   * was, cancelled otherwise.
+   */
+  stage: Labelled<ShipmentStage> | null
 }
 
 export interface ShipmentItem {
   id: number
-  part: { number: string; name: string }
+  part: SupplierOrderPart
   quantity: number
-  /** The supplier's net price, never the trader's: riyals as text («950.00»). */
+  /** The supplier's price before VAT, for one piece and for the line (025 §7): «950.00». */
+  unit_price: string
+  line_total: string
+  /** The supplier's net (after the commission), never the trader's price. */
   unit_net: string
   line_net: string
   stage: Labelled<ShipmentStage>
@@ -57,9 +73,19 @@ export interface ShipmentPage {
   meta: PageMeta
 }
 
-/** `stage` keeps the shipments with at least one item in it; another value is a `422`. */
-export function fetchShipments(page = 1, stage?: ShipmentStage): Promise<ShipmentPage> {
-  return supplierApi<ShipmentPage>('shipments', { query: stage ? { page, stage } : { page } })
+export interface ShipmentFilters extends SupplierOrderFilters {
+  /** Keeps the shipments with at least one item in it; another value is a `422`. */
+  stage?: ShipmentStage
+}
+
+/** `newest` / `oldest` go by the payment, `highest` by the total. */
+export function fetchShipments(
+  page = 1,
+  { stage, ...filters }: ShipmentFilters = {},
+): Promise<ShipmentPage> {
+  return supplierApi<ShipmentPage>('shipments', {
+    query: { ...orderListQuery(page, filters), stage },
+  })
 }
 
 /** Another supplier's shipment, or none: `404` «الشحنة غير موجودة.». */
@@ -80,22 +106,4 @@ export function reportOutOfStock(
   return supplierApiEnvelope<Shipment>(`shipments/${shipmentId}/items/${itemId}/out-of-stock`, {
     method: 'POST',
   })
-}
-
-/** The stages of items still under way, earliest first. */
-const LIVE_STAGES: readonly ShipmentStage[] = ['on_hold', 'in_transit', 'received', 'settled']
-
-/**
- * The shipment's stage as a whole, as the trader's order reads it (spec 023 §3): the earliest stage
- * among its live items; with none live, refunded if an item was, cancelled otherwise. It carries
- * the API's label.
- */
-export function shipmentStage(items: ShipmentItem[]): Labelled<ShipmentStage> | null {
-  for (const value of [...LIVE_STAGES, 'refunded', 'cancelled'] as const) {
-    const item = items.find((entry) => entry.stage.value === value)
-    if (item) {
-      return item.stage
-    }
-  }
-  return null
 }

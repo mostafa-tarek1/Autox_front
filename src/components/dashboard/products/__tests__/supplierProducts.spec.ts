@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { useFakeApi } from '@/__tests__/support/fakeApi'
-import { findOffer, rememberOffers } from '@/components/dashboard/products/supplierProducts'
+import { findOffer } from '@/components/dashboard/products/supplierProducts'
+import { ApiError } from '@/services/api/client'
 import type { SupplierOffer } from '@/services/api/supplier/products'
+
+const SUPPLIER = { supplier: { getToken: () => 'supplier-token' } }
 
 function offer(id: number, number: string): SupplierOffer {
   return {
@@ -40,9 +43,11 @@ function offer(id: number, number: string): SupplierOffer {
   }
 }
 
-describe('the offers the products screens read', () => {
-  it('turns an API offer into the row the screens show', () => {
-    expect(rememberOffers([offer(501, 'OF-501')])[0]).toEqual({
+describe('the offer the edit page opens', () => {
+  it('reads it by its id and turns it into the row the screens show', async () => {
+    const { requests } = useFakeApi(() => ({ data: offer(501, 'OF-501') }), SUPPLIER)
+
+    expect(await findOffer(501)).toEqual({
       id: 501,
       partId: 601,
       partNumber: 'OF-501',
@@ -66,33 +71,20 @@ describe('the offers the products screens read', () => {
         stopReason: null,
       },
     })
-  })
-
-  it('finds an offer the list read without asking again', async () => {
-    const { requests } = useFakeApi(() => ({ status: 500 }), {
-      supplier: { getToken: () => 'supplier-token' },
-    })
-    rememberOffers([offer(502, 'OF-502')])
-
-    expect((await findOffer(502))?.partNumber).toBe('OF-502')
-    expect(requests).toEqual([])
-  })
-
-  it('searches its part number for an offer it has not read (a reload)', async () => {
-    const { requests } = useFakeApi(
-      () => ({
-        data: {
-          offers: [offer(504, 'OF-5030'), offer(503, 'OF-503')],
-          meta: { current_page: 1, last_page: 1, total: 2 },
-        },
-      }),
-      { supplier: { getToken: () => 'supplier-token' } },
+    expect(requests.map((request) => [request.path, request.headers.get('Authorization')])).toEqual(
+      [['supplier/offers/501', 'Bearer supplier-token']],
     )
+  })
 
-    expect((await findOffer(503, 'OF-503'))?.partNumber).toBe('OF-503')
+  it("is missing when the API does not find it (another supplier's, or deleted)", async () => {
+    useFakeApi(() => ({ status: 404, message: 'غير موجود.' }), SUPPLIER)
+
     expect(await findOffer(599)).toBeNull()
-    expect(requests.map((request) => request.path)).toEqual([
-      'supplier/offers?search=OF-503&page=1',
-    ])
+  })
+
+  it('lets any other failure through, for the page to offer a retry', async () => {
+    useFakeApi(() => ({ status: 500, message: 'خطأ في الخادم.' }), SUPPLIER)
+
+    await expect(findOffer(502)).rejects.toBeInstanceOf(ApiError)
   })
 })

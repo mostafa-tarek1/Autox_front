@@ -6,8 +6,8 @@ import { useRouter } from 'vue-router'
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import { downloadInvoice } from '@/components/dashboard/finance/downloadInvoice'
 import {
+  FINANCE_API_SORT,
   invoiceRow,
-  sortFinanceRows,
   type FinanceSort,
   type SupplierInvoiceRow,
 } from '@/components/dashboard/finance/financeRows'
@@ -18,9 +18,10 @@ import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { fetchSupplierInvoices, type SupplierInvoicePage } from '@/services/api/supplier/invoices'
 
 /**
- * Supplier invoices (Figma 879:14858; spec 010 §2): the self-billed invoices, 20 per page, newest
- * first. "عرض" opens the invoice page (1319:14277); «تحميل» opens the document once issued. The API
- * takes no order: the sort menu orders the page shown.
+ * Supplier invoices (Figma 879:14858; spec 010 §2, 025 §11): the self-billed invoices, 20 per
+ * page, newest first, with the trader's organization and the day each was made. "عرض" opens the
+ * invoice page (1319:14277); «تحميل» opens the document once issued. The sort menu asks the API
+ * for another order, from page 1.
  */
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -34,9 +35,7 @@ const error = ref('')
 const opening = ref<string | null>(null)
 
 const totalPages = computed(() => Math.max(1, result.value?.meta.last_page ?? 1))
-const rows = computed(() =>
-  sortFinanceRows((result.value?.invoices ?? []).map(invoiceRow), sort.value),
-)
+const rows = computed(() => (result.value?.invoices ?? []).map(invoiceRow))
 
 let generation = 0
 
@@ -45,7 +44,10 @@ async function load(): Promise<void> {
   isLoading.value = true
   error.value = ''
   try {
-    const next = await fetchSupplierInvoices(page.value)
+    const next = await fetchSupplierInvoices(
+      page.value,
+      sort.value ? FINANCE_API_SORT[sort.value] : undefined,
+    )
     if (current === generation) {
       result.value = next
     }
@@ -64,14 +66,17 @@ onMounted(load)
 watch(page, load)
 /** Status labels come back in the request's language only. */
 watch(locale, load)
+/** The API orders the whole list: another order starts again from page 1. */
+watch(sort, () => {
+  if (page.value === 1) {
+    void load()
+  } else {
+    page.value = 1
+  }
+})
 
 function view(invoice: SupplierInvoiceRow): void {
-  // The page it is on goes along: the invoice has no endpoint of its own.
-  void router.push({
-    name: 'dashboard-invoice',
-    params: { id: invoice.id },
-    query: page.value > 1 ? { page: String(page.value) } : {},
-  })
+  void router.push({ name: 'dashboard-invoice', params: { id: invoice.id } })
 }
 
 async function download(invoice: SupplierInvoiceRow): Promise<void> {

@@ -7,12 +7,10 @@ import InfoIcon from '@/assets/icons/information-circle--solid-rounded.svg'
 import SelectField from '@/components/form/SelectField.vue'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { useLocalizedText, type LocalizedText } from '@/composables/useLocalizedText'
-import { originCountries } from '@/mocks/catalog'
-import { productBrands } from '@/mocks/dashboard-products'
 import {
   findCatalogPart,
   priceInput,
+  type CatalogFilters,
   type CatalogPart,
   type SupplierProduct,
 } from '@/services/api/supplier/products'
@@ -23,17 +21,22 @@ import type { ProductDraft } from './supplierProducts'
 /**
  * Manual add / edit form (884:15299, edit 1262:14485): part number, name, type, country of origin,
  * car brand, the price before VAT and the optional available quantity.
- * - A part number the catalog already has (`GET supplier/catalog/parts`, matched once typing
+ * - The types, countries and car brands are the API's lists (`filters`: the page reads
+ *   `GET supplier/catalog/filters`); a new part is sent with the country's and the brand's ids,
+ *   which the supplier picks (no preset choice).
+ * - A part number the catalog already has (`GET supplier/catalog/parts?number=`, asked once typing
  *   stops) brings its type, country and brand, read-only; the offer is then added on that part.
  * - Editing (`edit`) changes the offer only: the price and the quantity.
  * - While direct purchases hold some of it (`reserved`), the quantity field is what is left to sell
  *   and a line under it reads «متاح N + محجوز M بانتظار الدفع» (C-266). Only the supplier sees
  *   quantities; traders only see whether a part is in stock (C-263).
  *
- * The API takes the brand and the country as names and has no list of them for suppliers: the
- * choices are the app's own, and a name the catalog sends that is not among them is added as is.
+ * A part's brand and country come as names: shown as the list's entry with that name, or as the
+ * name itself when the list has none (it is never sent then).
  */
 type Field = 'partNumber' | 'name' | 'type' | 'countryId' | 'brandId' | 'price' | 'quantity'
+/** A list entry's id, or `name:<name>` for a name the API sent that the list lacks. */
+type Choice = number | string
 
 const props = withDefaults(
   defineProps<{
@@ -44,45 +47,38 @@ const props = withDefaults(
     busy?: boolean
     /** The API's refusals (422), by field. */
     serverErrors?: Partial<Record<Field, string>>
+    /** `GET supplier/catalog/filters`, read by the page for a new part; `null` until then. */
+    filters?: CatalogFilters | null
+    /** The lists could not be read: the form offers to read them again (`retryFilters`). */
+    filtersFailed?: boolean
   }>(),
-  { initial: null, reserved: 0, busy: false, serverErrors: () => ({}) },
+  {
+    initial: null,
+    reserved: 0,
+    busy: false,
+    serverErrors: () => ({}),
+    filters: null,
+    filtersFailed: false,
+  },
 )
-const emit = defineEmits<{ submit: [draft: ProductDraft] }>()
+const emit = defineEmits<{ submit: [draft: ProductDraft]; retryFilters: [] }>()
 const { t } = useI18n()
-const localized = useLocalizedText()
 const LOOKUP_DELAY = 400
-/** Prefix of a select value that is a name sent by the API rather than one of the app's choices. */
 const API_NAME = 'name:'
 
-interface NamedChoice {
-  id: string
-  name: LocalizedText
+interface Named {
+  id: number
+  name: string
 }
 
-/** The choice whose name (in any language) is `name`, or the name itself as an extra choice. */
-function choiceFor(choices: NamedChoice[], name: string | null | undefined): string | null {
-  const wanted = name?.trim().toLowerCase()
+/** The entry of `list` named `name` (without case), else the name itself; `null` without one. */
+function choiceFor(list: Named[] | undefined, name: string | null | undefined): Choice | null {
+  const wanted = name?.trim()
   if (!wanted) {
     return null
   }
-  const found = choices.find(({ name: text }) =>
-    (typeof text === 'string' ? [text] : Object.values(text)).some(
-      (value) => value?.trim().toLowerCase() === wanted,
-    ),
-  )
-  return found ? found.id : `${API_NAME}${name!.trim()}`
-}
-
-/** The name sent for a choice: its English name (matched without case), else the Arabic one. */
-function nameOf(choices: NamedChoice[], value: string): string {
-  if (value.startsWith(API_NAME)) {
-    return value.slice(API_NAME.length)
-  }
-  const text = choices.find((choice) => choice.id === value)?.name
-  if (!text) {
-    return value
-  }
-  return typeof text === 'string' ? text : (text.en ?? text.ar)
+  const found = list?.find((entry) => entry.name.trim().toLowerCase() === wanted.toLowerCase())
+  return found ? found.id : `${API_NAME}${wanted}`
 }
 
 /** The page keys the form by the offer, so the initial values are read once. */
@@ -90,14 +86,28 @@ const form = reactive({
   partNumber: props.initial?.partNumber ?? '',
   name: props.initial?.name ?? '',
   type: (props.initial ? props.initial.type : 'original') as PartType | null,
-  countryId: (props.initial ? choiceFor(originCountries, props.initial.origin) : 'taiwan') as
-    string | null,
-  brandId: (props.initial ? choiceFor(productBrands, props.initial.brand) : 'toyota') as
-    string | null,
+  countryId: choiceFor(undefined, props.initial?.origin),
+  brandId: choiceFor(undefined, props.initial?.brand),
   price: props.initial ? props.initial.priceText : '0',
   quantity: props.initial?.quantity != null ? String(props.initial.quantity) : '',
 })
 const submitted = ref(false)
+
+/** A name shown before the lists came becomes their entry once they do. */
+function resolve(list: Named[], value: Choice | null): Choice | null {
+  return typeof value === 'string' ? choiceFor(list, value.slice(API_NAME.length)) : value
+}
+
+watch(
+  () => props.filters,
+  (loaded) => {
+    if (loaded) {
+      form.countryId = resolve(loaded.origin_countries, form.countryId)
+      form.brandId = resolve(loaded.car_brands, form.brandId)
+    }
+  },
+  { immediate: true },
+)
 
 /** The catalogue part with the typed number, looked up once typing stops (new parts only). */
 const catalogPart = ref<CatalogPart | null>(null)
@@ -130,47 +140,49 @@ onBeforeUnmount(() => clearTimeout(lookupTimer))
 /** Type, country and brand come from the catalog for a known part, and never change on edit. */
 const lockedFromCatalog = computed(() => props.edit || Boolean(catalogPart.value))
 
-watch(catalogPart, (part) => {
+watch(catalogPart, (part, previous) => {
   if (part) {
     form.type = part.type ?? form.type
-    form.countryId = choiceFor(originCountries, part.origin) ?? form.countryId
-    form.brandId = choiceFor(productBrands, part.brand) ?? form.brandId
+    form.countryId = choiceFor(props.filters?.origin_countries, part.origin) ?? form.countryId
+    form.brandId = choiceFor(props.filters?.car_brands, part.brand) ?? form.brandId
+  } else if (previous) {
+    // Another number: a name only the catalogue had is not a choice for a new part.
+    form.countryId = typeof form.countryId === 'number' ? form.countryId : null
+    form.brandId = typeof form.brandId === 'number' ? form.brandId : null
   }
 })
 
-function withApiName(choices: Array<{ value: string; label: string }>, value: string | null) {
-  return value?.startsWith(API_NAME)
-    ? [...choices, { value, label: value.slice(API_NAME.length) }]
-    : choices
+function choices(list: Named[] | undefined, value: Choice | null) {
+  const entries = (list ?? []).map((entry): { value: Choice; label: string } => ({
+    value: entry.id,
+    label: entry.name,
+  }))
+  return typeof value === 'string'
+    ? [...entries, { value, label: value.slice(API_NAME.length) }]
+    : entries
 }
 
 const typeOptions = computed(() =>
-  PART_TYPES.map((type) => ({ value: type, label: t(`catalog.partTypes.${type}`) })),
+  props.filters?.part_types.length
+    ? props.filters.part_types.map(({ value, label }) => ({ value, label }))
+    : PART_TYPES.map((type) => ({ value: type, label: t(`catalog.partTypes.${type}`) })),
 )
-const countryOptions = computed(() =>
-  withApiName(
-    originCountries.map((country) => ({ value: country.id, label: localized(country.name) })),
-    form.countryId,
-  ),
-)
-const brandOptions = computed(() =>
-  withApiName(
-    productBrands.map((brand) => ({ value: brand.id, label: localized(brand.name) })),
-    form.brandId,
-  ),
-)
+const countryOptions = computed(() => choices(props.filters?.origin_countries, form.countryId))
+const brandOptions = computed(() => choices(props.filters?.car_brands, form.brandId))
 
 const localErrors = computed<Partial<Record<Field, string>>>(() => {
   if (!submitted.value) {
     return {}
   }
   const quantity = Number(form.quantity)
+  const locked = lockedFromCatalog.value
   const local = {
     partNumber: form.partNumber.trim() ? '' : t('dashboard.products.errors.partNumber'),
     name: form.name.trim() ? '' : t('dashboard.products.errors.name'),
-    type: form.type ? '' : t('dashboard.products.errors.type'),
-    countryId: form.countryId ? '' : t('dashboard.products.errors.country'),
-    brandId: form.brandId ? '' : t('dashboard.products.errors.brand'),
+    type: locked || form.type ? '' : t('dashboard.products.errors.type'),
+    countryId:
+      locked || typeof form.countryId === 'number' ? '' : t('dashboard.products.errors.country'),
+    brandId: locked || typeof form.brandId === 'number' ? '' : t('dashboard.products.errors.brand'),
     price: priceInput(form.price) ? '' : t('dashboard.products.errors.price'),
     quantity:
       !form.quantity || (Number.isInteger(quantity) && quantity >= 0)
@@ -181,6 +193,11 @@ const localErrors = computed<Partial<Record<Field, string>>>(() => {
 })
 const errors = computed(() => ({ ...props.serverErrors, ...localErrors.value }))
 
+/** The list's id, sent for a part the catalogue lacks only. */
+function listId(value: Choice | null): number | null {
+  return !lockedFromCatalog.value && typeof value === 'number' ? value : null
+}
+
 function submit(): void {
   submitted.value = true
   if (Object.keys(localErrors.value).length || props.busy) {
@@ -189,9 +206,9 @@ function submit(): void {
   emit('submit', {
     partNumber: form.partNumber.trim(),
     name: form.name.trim(),
-    type: form.type!,
-    origin: nameOf(originCountries, form.countryId!),
-    brand: nameOf(productBrands, form.brandId!),
+    type: lockedFromCatalog.value ? null : form.type,
+    brandId: listId(form.brandId),
+    countryId: listId(form.countryId),
     price: priceInput(form.price),
     quantity: form.quantity ? Number(form.quantity) : null,
     partId: catalogPart.value?.id ?? null,
@@ -237,6 +254,16 @@ function sanitizeQuantity(value: string): string {
     >
       <InfoIcon class="size-4 shrink-0 text-primary" aria-hidden="true" />
       {{ edit ? t('dashboard.products.editHint') : t('dashboard.products.fromCatalogHint') }}
+    </p>
+    <p
+      v-if="filtersFailed && !lockedFromCatalog"
+      class="flex flex-wrap items-center gap-2 text-caption text-error"
+      role="alert"
+    >
+      {{ t('dashboard.products.filtersFailed') }}
+      <button type="button" class="text-primary underline" @click="emit('retryFilters')">
+        {{ t('dashboard.products.retry') }}
+      </button>
     </p>
     <SelectField
       v-model="form.type"

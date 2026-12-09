@@ -5,6 +5,16 @@
     },
     "suspended": {
       "reasonTitle": "Reason:"
+    },
+    "terms": {
+      "acceptedOn": "Accepted on {date}",
+      "acceptedEarlier": "You accepted version {version} on {date}"
+    }
+  },
+  "notifications": {
+    "withdrawal": {
+      "reference": "Withdrawal reference: {reference}",
+      "reason": "Reason: {reason}"
     }
   }
 }

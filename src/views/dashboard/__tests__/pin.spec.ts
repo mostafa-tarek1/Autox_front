@@ -43,18 +43,42 @@ function availability(overrides: Partial<AvailabilityRequest> = {}): Availabilit
     payment_deadline_at: null,
     can_reply: true,
     items_count: 2,
+    created_at: '2026-12-01T08:00:00.000000Z',
+    total: '530.00',
     items: [
       {
         id: 21,
-        part: { number: '81110-06A40', name: 'فانوس كامري' },
+        part: {
+          id: 12,
+          number: '81110-06A40',
+          name: 'فانوس كامري',
+          type: 'original',
+          type_label: 'أصلي',
+          brand: 'تويوتا',
+          brand_logo: null,
+          origin: 'اليابان',
+        },
         quantity: 2,
+        unit_price: '225.00',
+        line_total: '450.00',
         status: 'awaiting',
         status_label: 'بانتظار الرد',
       },
       {
         id: 22,
-        part: { number: '04465-33450', name: 'فحمات فرامل' },
+        part: {
+          id: 13,
+          number: '04465-33450',
+          name: 'فحمات فرامل',
+          type: null,
+          type_label: null,
+          brand: null,
+          brand_logo: null,
+          origin: null,
+        },
         quantity: 1,
+        unit_price: '80.00',
+        line_total: '80.00',
         status: 'awaiting',
         status_label: 'بانتظار الرد',
       },
@@ -75,7 +99,21 @@ function rfq(): SupplierRfq {
     quoted_at: null,
     can_quote: true,
     can_withdraw: false,
-    items: [{ rfq_item_id: 71, part_number: '81110-06A40', part_name: 'فانوس كامري', quantity: 3 }],
+    created_at: '2026-11-21T09:00:00.000000Z',
+    offered_total: null,
+    items: [
+      {
+        rfq_item_id: 71,
+        part_number: '81110-06A40',
+        part_name: 'فانوس كامري',
+        quantity: 3,
+        type: null,
+        type_label: null,
+        brand: null,
+        brand_logo: null,
+        origin: null,
+      },
+    ],
     offer: null,
   }
 }
@@ -263,6 +301,33 @@ describe('WhatsApp link pages', () => {
     // Answered: the switches give way to each part's state, and the button goes.
     expect(wrapper.findAll('[role="switch"]')).toHaveLength(0)
     expect(wrapper.find('button[type="submit"]').exists()).toBe(false)
+  })
+
+  it("shows each part's attributes and line, and the order's total, on the link page", async () => {
+    saveLinkAccess(
+      { kind: 'availability', token: TOKEN },
+      { access_token: 'access-4', expires_at: FAR },
+    )
+    const { wrapper } = await open(`/availability/${TOKEN}`, () => ({ data: availability() }))
+
+    const [lamp, pads] = wrapper
+      .get('form')
+      .findAll('li')
+      .map((row) => row.text())
+    expect(lamp).toContain('فانوس كامري')
+    expect(lamp).toContain('أصلي')
+    expect(lamp).toContain('اليابان')
+    expect(lamp).toContain('تويوتا')
+    expect(lamp).toContain('2 قطع')
+    expect(lamp).toContain('450.00')
+    // A part the catalogue does not classify: no tags, its price all the same.
+    expect(pads).not.toContain('أصلي')
+    expect(pads).toContain('80.00')
+    const total = wrapper
+      .get('form')
+      .findAll('p')
+      .find((line) => line.text().includes('الاجمالي:'))
+    expect(total?.text()).toContain('530')
   })
 
   it('asks for the PIN again once the link token lapses', async () => {

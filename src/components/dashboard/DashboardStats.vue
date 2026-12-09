@@ -10,8 +10,8 @@ import DashboardStatCard from './DashboardStatCard.vue'
 import type { DashboardStatsData } from './home/supplierOrders'
 
 /**
- * The home's tiles. The balances come from `GET supplier/wallet` (012 §2); no endpoint gives the
- * supplier its orders count or total sales yet, so those show «—» unless they are known to be 0.
+ * The home's tiles: the orders count and total sales from `GET supplier/stats` (025 §5), the
+ * balances from `GET supplier/wallet` (012 §2). A figure not read (yet) shows «—».
  */
 defineProps<{ stats: DashboardStatsData }>()
 const { t } = useI18n()

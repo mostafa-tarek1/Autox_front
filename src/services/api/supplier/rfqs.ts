@@ -4,16 +4,23 @@ import type {
   SupplierQuoteStatus,
 } from '@/components/dashboard/quotes/types'
 import { supplierApi } from '@/services/api/supplier/client'
-import type { PageMeta } from '@/services/api/types'
+import { amount, type PageMeta } from '@/services/api/types'
 import type { PartType } from '@/types/catalog'
 
 /**
  * The quotation requests a supplier was invited to price, from the supplier's account (spec 014
- * §2, ../Autox/specs/014-rfq/api.md): open even when newer terms are not accepted yet (C-113).
- * Nothing about the trader or the other suppliers. Amounts are halalas (integers).
+ * §2, ../Autox/specs/014-rfq/api.md, and spec 025 §9): open even when newer terms are not accepted
+ * yet (C-113). Nothing about the trader or the other suppliers. The offer's amounts are halalas
+ * (integers); `offered_total` is riyals as a string (`"1200.00"`).
  */
 
 export type SupplierRfqStatus = 'awaiting_reply' | 'replied' | 'won' | 'closed'
+
+/**
+ * The list's order (spec 025 §9): `newest` / `oldest` by when the supplier was invited, `highest` /
+ * `lowest` by `offered_total` (the requests without one last). Without it, newest first.
+ */
+export type SupplierRfqSort = 'newest' | 'oldest' | 'highest' | 'lowest'
 
 export interface SupplierRfqListEntry {
   reference: string
@@ -30,25 +37,41 @@ export interface SupplierRfqListEntry {
   can_quote: boolean
   /** A standing offer on an open or closed-for-replies request, before `valid_until`. */
   can_withdraw: boolean
-  /** When the request was sent: not in the supplier's contract yet, read when it is. */
-  created_at?: string | null
-  /** The offer: in the request only today; read from the list when it sends it. */
-  offer?: SupplierRfqOffer | null
+  /** When the supplier was invited (ISO). */
+  created_at: string
+  /**
+   * The offer before VAT (each piece's price × its quantity), SAR: standing, accepted, or standing
+   * when the request closed. `null` before the first offer and after a withdrawal (back once the
+   * offer is sent again).
+   */
+  offered_total: string | null
 }
 
 /**
- * A requested part. Type and origin are sent for the trader's items only (spec 023 §1); read here
- * when the supplier's items carry them too.
+ * A requested part, with the catalog's attributes in the shape of spec 023 §1 (spec 025 §9): each
+ * one `null` for a part that is not in the catalog.
  */
 export interface SupplierRfqItem {
   rfq_item_id: number
   part_number: string
   part_name: string
   quantity: number
-  type?: PartType | null
-  type_label?: string | null
-  brand?: string | null
-  origin?: string | null
+  type: PartType | null
+  /** The type's name in the request's language («أصلي»). */
+  type_label: string | null
+  brand: string | null
+  brand_logo: string | null
+  origin: string | null
+}
+
+/** The quote tiles (spec 025 §9). */
+export interface SupplierRfqStats {
+  /** Offers sent that stand or were decided (withdrawn ones left out). */
+  sent: number
+  /** Offers the trader accepted (`won`). */
+  accepted: number
+  /** Offers standing when the request closed without accepting them. */
+  rejected: number
 }
 
 export interface SupplierRfqOfferLine {
@@ -86,14 +109,25 @@ export interface SupplierOfferLine {
   unit_price_halalas: number
 }
 
-/** 20 per page, newest first; `status` narrows to one of the supplier's four states. */
+/**
+ * 20 per page, newest first unless `sort` says otherwise; `status` narrows to one of the
+ * supplier's four states.
+ */
 export function fetchSupplierRfqs(
   page = 1,
-  status: SupplierRfqStatus | null = null,
+  {
+    status = null,
+    sort = null,
+  }: { status?: SupplierRfqStatus | null; sort?: SupplierRfqSort | null } = {},
 ): Promise<{ rfqs: SupplierRfqListEntry[]; meta: PageMeta }> {
   return supplierApi<{ rfqs: SupplierRfqListEntry[]; meta: PageMeta }>('rfqs', {
-    query: { status, page },
+    query: { status, sort, page },
   })
+}
+
+/** `GET supplier/rfqs/stats`: the three tiles above the list. */
+export function fetchSupplierRfqStats(): Promise<SupplierRfqStats> {
+  return supplierApi<SupplierRfqStats>('rfqs/stats')
 }
 
 /** `404` when the supplier was not invited to it. */
@@ -148,20 +182,20 @@ function toItem(item: SupplierRfqItem): SupplierQuoteItem {
     id: item.rfq_item_id,
     name: item.part_name,
     partNumber: item.part_number,
-    type: item.type ?? undefined,
-    origin: item.origin ?? undefined,
+    type: item.type,
+    typeLabel: item.type_label,
+    origin: item.origin,
     quantity: item.quantity,
   }
 }
 
-/** A list entry, or a request read on its own (which adds its parts and the offer). */
+/** A list entry, or a request read on its own (which adds its parts). */
 export function toSupplierQuote(entry: SupplierRfqListEntry | SupplierRfq): SupplierQuote {
-  const offer = entry.offer && !entry.withdrawn ? entry.offer : null
   return {
     reference: entry.reference,
     status: supplierQuoteStatus(entry),
-    quotedAt: entry.quoted_at,
-    offeredPrice: offer ? offer.subtotal_halalas / 100 : null,
+    createdAt: entry.created_at,
+    offeredPrice: entry.offered_total === null ? null : amount(entry.offered_total),
     hasOffer: entry.status === 'replied' && !entry.withdrawn,
     canQuote: entry.can_quote,
     canWithdraw: entry.can_withdraw,

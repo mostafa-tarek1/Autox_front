@@ -1,19 +1,27 @@
 import type { OtpChallenge } from '@/services/api/auth'
 import type { ApiEnvelope } from '@/services/api/client'
-import { supplierApi, supplierApiEnvelope } from '@/services/api/supplier/client'
+import { supplierApi, supplierApiBlob, supplierApiEnvelope } from '@/services/api/supplier/client'
 import type { PageMeta } from '@/services/api/types'
 import type { Withdrawal } from '@/services/api/wallet'
 
 /**
- * The supplier's wallet and withdrawals (spec 012 §2, 022 §4). Money is SAR as 2-decimal strings,
- * signed with `-`. What the supplier earns waits in `restricted` until its items settle, then moves
- * to `available`, which fees and withdrawals come out of (and can go negative). A withdrawal goes
- * to one of its approved bank accounts only, never to an IBAN typed in.
+ * The supplier's wallet and withdrawals (spec 012 §2, 022 §4, 025 §10). Money is SAR as 2-decimal
+ * strings, signed with `-`. What the supplier earns waits in `restricted` until its items settle,
+ * then moves to `available`, which fees and withdrawals come out of (and can go negative). A
+ * withdrawal goes to one of its approved bank accounts only, never to an IBAN typed in.
  */
 
 type Sar = string
 
+/**
+ * The order every supplier list takes (spec 025 أساسيات): by date, or by amount (signed). Without
+ * one a list keeps its own order (newest first); ties go newest first.
+ */
+export type SupplierListSort = 'newest' | 'oldest' | 'highest' | 'lowest'
+
 export interface SupplierWallet {
+  /** `restricted` + `available`: may be negative when `available` is. */
+  total: Sar
   /** Dues of items not settled yet. */
   restricted: Sar
   /** Settled, less fees and withdrawals: may be negative (`"-75.50"`). */
@@ -40,6 +48,15 @@ export type SupplierEntryType =
 
 export type SupplierBucket = 'restricted' | 'available'
 
+/** Money into the restricted balance, into the available one, or out of either. */
+export type SupplierEntryStatus = 'pending' | 'accepted' | 'deducted'
+
+/** What narrows the ledger and its export (`422` on another value). */
+export interface SupplierEntryFilter {
+  bucket?: SupplierBucket
+  type?: SupplierEntryType
+}
+
 export interface SupplierWalletEntry {
   id: number
   type: { value: SupplierEntryType | string; label: string }
@@ -52,6 +69,9 @@ export interface SupplierWalletEntry {
   withdrawal_reference: string | null
   /** UTC (`2026-11-28T09:40:50.000000Z`). */
   created_at: string
+  /** The design's «ملاحظات». */
+  note: string | null
+  status: { value: SupplierEntryStatus; label: string }
 }
 
 export interface SupplierDue {
@@ -76,14 +96,31 @@ export function fetchSupplierWallet(): Promise<SupplierWallet> {
   return supplierApi<SupplierWallet>('wallet')
 }
 
-/** 20 per page, newest first; `bucket` and `type` narrow it (`422` on another value). */
+/** 20 per page, newest first unless `sort` says otherwise; `bucket` and `type` narrow it. */
 export function fetchSupplierWalletEntries(
   page = 1,
-  filter: { bucket?: SupplierBucket; type?: SupplierEntryType } = {},
+  options: SupplierEntryFilter & { sort?: SupplierListSort } = {},
 ): Promise<{ entries: SupplierWalletEntry[]; meta: PageMeta }> {
   return supplierApi<{ entries: SupplierWalletEntry[]; meta: PageMeta }>('wallet/entries', {
-    query: { page, ...filter },
+    query: { page, bucket: options.bucket, type: options.type, sort: options.sort },
   })
+}
+
+/**
+ * Every movement the filter keeps, newest first, as a CSV file (UTF-8 with a BOM, for Excel), its
+ * columns in the request's language. Read with the token; no `sort` nor `page` (both a `422`);
+ * 10 a minute (`429` after).
+ */
+export function fetchSupplierWalletExport(filter: SupplierEntryFilter = {}): Promise<Blob> {
+  const query = new URLSearchParams()
+  if (filter.bucket) {
+    query.set('bucket', filter.bucket)
+  }
+  if (filter.type) {
+    query.set('type', filter.type)
+  }
+  const search = query.toString()
+  return supplierApiBlob(search ? `wallet/export?${search}` : 'wallet/export')
 }
 
 /** One row per shipment item paid for, 20 per page, newest first (no screen shows them yet). */

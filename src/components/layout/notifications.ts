@@ -8,9 +8,11 @@ export interface NotificationItem {
   title: string
   body?: string
   /**
-   * Shown in place of `body`, under a payout message. The API words the amount in `body` and
-   * gives no figure of its own, so nothing sets it yet.
+   * Shown in place of `body`, under a payout message: a withdrawal's amount (`data.amount`,
+   * spec 025 §2).
    */
   amount?: number
+  /** Under the amount, what `body` said besides it: the withdrawal's reference, or why it was refused. */
+  note?: { kind: 'reference' | 'reason'; text: string }
   time: string
 }

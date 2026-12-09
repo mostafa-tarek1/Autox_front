@@ -6,10 +6,10 @@ export const PIN_LENGTH = 4
 const linksLocked = ref(false)
 
 /**
- * What the PIN screen of a WhatsApp link learnt and the profile's PIN card shows (spec 022 §5):
- * every link of the supplier is locked after too many wrong tries (`423 link_locked`), until it
- * changes its PIN from the profile. The profile itself has no call that says so, so the card knows
- * only what a link answered in this tab.
+ * Whether wrong PIN tries locked the supplier's WhatsApp links (spec 022 §5), which the profile's
+ * PIN card shows: every link is locked after too many (`423 link_locked`), until the supplier
+ * changes its PIN from the profile. `GET supplier/pin` says so (`links_locked`, spec 025 §3), and
+ * a link's PIN screen that got the `423` in this tab says so before the card reads it.
  */
 export function useSupplierPin() {
   return {
@@ -17,6 +17,10 @@ export function useSupplierPin() {
     /** A link answered `423 link_locked`. */
     markLocked(): void {
       linksLocked.value = true
+    },
+    /** What `GET supplier/pin` says (`links_locked`). */
+    setLocked(locked: boolean): void {
+      linksLocked.value = locked
     },
     /** The PIN was changed: that unlocks the links. */
     markUnlocked(): void {

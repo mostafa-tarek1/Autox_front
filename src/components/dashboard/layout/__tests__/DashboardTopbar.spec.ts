@@ -130,6 +130,42 @@ describe('DashboardTopbar', () => {
     wrapper.unmount()
   })
 
+  it("shows a payout's amount under its title, with the reference or the reason", async () => {
+    useSupplierServer((request) => {
+      if (request.path.startsWith('supplier/notifications?')) {
+        return {
+          data: {
+            notifications: [
+              {
+                ...notification(43, 'withdrawal_executed', 'تم تنفيذ السحب'),
+                data: { event: 'withdrawal_executed', amount: '1500.00', reference: 'K7M2Q9XA4B' },
+              },
+              {
+                ...notification(42, 'withdrawal_rejected', 'رُفض طلب السحب'),
+                data: { event: 'withdrawal_rejected', amount: '150.00', reason: 'الاسم لا يطابق' },
+              },
+            ],
+            meta: { current_page: 1, last_page: 1, total: 2 },
+          },
+        }
+      }
+      return request.path === 'supplier/notifications/mark-all-read' ? { data: {} } : undefined
+    })
+    const { wrapper } = await mountTopbar()
+
+    await wrapper.get('button[aria-haspopup="dialog"]').trigger('click')
+    await flushPromises()
+
+    const lines = wrapper.findAll('[role="dialog"] li').map((line) => line.text())
+    expect(lines[0]).toContain('تم تنفيذ السحب')
+    expect(lines[0]).toContain('1,500')
+    expect(lines[0]).toContain('رقم طلب السحب: K7M2Q9XA4B')
+    expect(lines[0]).not.toContain('راجع الطلب من لوحة التحكم.')
+    expect(lines[1]).toContain('150')
+    expect(lines[1]).toContain('السبب: الاسم لا يطابق')
+    wrapper.unmount()
+  })
+
   it('signs the supplier out and goes to the supplier sign-in', async () => {
     const { requests } = useSupplierServer((request) =>
       request.path === 'supplier/auth/sign-out' ? { data: [] } : undefined,

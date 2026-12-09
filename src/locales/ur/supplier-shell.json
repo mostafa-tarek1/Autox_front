@@ -5,6 +5,16 @@
     },
     "suspended": {
       "reasonTitle": "معطلی کی وجہ:"
+    },
+    "terms": {
+      "acceptedOn": "منظوری کی تاریخ {date}",
+      "acceptedEarlier": "آپ نے ورژن {version} کو {date} کو منظور کیا"
+    }
+  },
+  "notifications": {
+    "withdrawal": {
+      "reference": "رقم نکلوانے کی درخواست کا نمبر: {reference}",
+      "reason": "وجہ: {reason}"
     }
   }
 }

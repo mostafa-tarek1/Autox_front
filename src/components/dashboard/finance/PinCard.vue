@@ -27,13 +27,14 @@ import { PIN_LENGTH, useSupplierPin } from './useSupplierPin'
  * "رمز PIN" card of the supplier profile (Figma 800:9646; spec 022 §5): the PIN, hidden until asked
  * for. Editing asks for the SMS code first (1301:13592), then the new PIN (1301:13617); both go to
  * the API together (`PUT supplier/pin`), so a wrong code brings the code dialog back with the new PIN
- * kept. Before the supplier picks one (on its first WhatsApp link, or here) the card says so; when a
- * link of this tab answered that wrong tries locked them, it says that changing the PIN unlocks them.
+ * kept. Before the supplier picks one (on its first WhatsApp link, or here) the card says so; when
+ * wrong tries locked the links (`links_locked`, or a link of this tab answered `423`), it says that
+ * changing the PIN unlocks them.
  */
 const { t } = useI18n()
 const headingId = useId()
 const errorMessage = useApiErrorMessage()
-const { linksLocked, markUnlocked } = useSupplierPin()
+const { linksLocked, setLocked, markUnlocked } = useSupplierPin()
 
 const pin = ref<string | null>(null)
 const pinLength = ref(PIN_LENGTH)
@@ -61,6 +62,9 @@ onMounted(async () => {
     const current = await fetchSupplierPin()
     pin.value = current.pin
     pinLength.value = current.pin_length
+    if (current.links_locked !== undefined) {
+      setLocked(current.links_locked)
+    }
   } catch (caught) {
     cardError.value = errorMessage(caught)
     loadFailed.value = true

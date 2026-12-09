@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { useFakeApi } from '@/__tests__/support/fakeApi'
 import {
+  fetchSupplierRfqStats,
   fetchSupplierRfqs,
   halalasToRiyals,
   riyalsToHalalas,
@@ -26,7 +27,21 @@ function rfq(overrides: Partial<SupplierRfq> = {}): SupplierRfq {
     quoted_at: '2026-11-22T11:30:00.000000Z',
     can_quote: true,
     can_withdraw: true,
-    items: [{ rfq_item_id: 71, part_number: '81110-06A40', part_name: 'فانوس كامري', quantity: 3 }],
+    created_at: '2026-11-21T09:00:00.000000Z',
+    offered_total: '1296.51',
+    items: [
+      {
+        rfq_item_id: 71,
+        part_number: '81110-06A40',
+        part_name: 'فانوس كامري',
+        quantity: 3,
+        type: 'original',
+        type_label: 'أصلي',
+        brand: 'تويوتا',
+        brand_logo: null,
+        origin: 'اليابان',
+      },
+    ],
     offer: {
       version: 2,
       quoted_at: '2026-11-22T11:30:00.000000Z',
@@ -53,18 +68,33 @@ function rfq(overrides: Partial<SupplierRfq> = {}): SupplierRfq {
 }
 
 describe("the supplier's quotation requests API", () => {
-  it("lists with the supplier's token, sending the state only when one is asked for", async () => {
+  it("lists with the supplier's token, sending the state and the order only when asked for", async () => {
     const { requests } = useFakeApi(
       () => ({ data: { rfqs: [], meta: { current_page: 1, last_page: 1, total: 0 } } }),
       supplierSession,
     )
 
     await fetchSupplierRfqs(2)
-    await fetchSupplierRfqs(1, 'won')
+    await fetchSupplierRfqs(1, { status: 'won' })
+    await fetchSupplierRfqs(3, { sort: 'lowest' })
 
     expect(requests.map((request) => request.path)).toEqual([
       'supplier/rfqs?page=2',
       'supplier/rfqs?status=won&page=1',
+      'supplier/rfqs?sort=lowest&page=3',
+    ])
+    expect(requests[0]!.headers.get('Authorization')).toBe('Bearer supplier-token')
+  })
+
+  it('reads the three tiles from the stats endpoint', async () => {
+    const { requests } = useFakeApi(
+      () => ({ data: { sent: 12, accepted: 4, rejected: 5 } }),
+      supplierSession,
+    )
+
+    expect(await fetchSupplierRfqStats()).toEqual({ sent: 12, accepted: 4, rejected: 5 })
+    expect(requests.map((request) => [request.method, request.path])).toEqual([
+      ['GET', 'supplier/rfqs/stats'],
     ])
     expect(requests[0]!.headers.get('Authorization')).toBe('Bearer supplier-token')
   })
@@ -95,25 +125,66 @@ describe("the supplier's quotation requests API", () => {
     expect(supplierQuoteStatus({ status: 'closed', withdrawn: false })).toBe('closed')
   })
 
-  it('reads the offer before VAT in riyals, and the parts once the request is read', () => {
+  it('reads the invitation date, the offer before VAT and the parts with their attributes', () => {
     const { items: _items, offer: _offer, ...entry } = rfq()
 
     expect(toSupplierQuote(rfq())).toEqual({
       reference: 'K7M2Q9XH4P',
       status: 'offerSent',
-      quotedAt: '2026-11-22T11:30:00.000000Z',
+      createdAt: '2026-11-21T09:00:00.000000Z',
       offeredPrice: 1296.51,
       hasOffer: true,
       canQuote: true,
       canWithdraw: true,
-      items: [{ id: 71, name: 'فانوس كامري', partNumber: '81110-06A40', quantity: 3 }],
+      items: [
+        {
+          id: 71,
+          name: 'فانوس كامري',
+          partNumber: '81110-06A40',
+          type: 'original',
+          typeLabel: 'أصلي',
+          origin: 'اليابان',
+          quantity: 3,
+        },
+      ],
     })
-    expect(toSupplierQuote(entry)).toMatchObject({ offeredPrice: null, items: null })
-    expect(toSupplierQuote(rfq({ withdrawn: true }))).toMatchObject({
+    // The list carries the price itself; the parts come with the request.
+    expect(toSupplierQuote(entry)).toMatchObject({ offeredPrice: 1296.51, items: null })
+    expect(toSupplierQuote(rfq({ withdrawn: true, offered_total: null }))).toMatchObject({
       status: 'awaitingOffer',
       offeredPrice: null,
       hasOffer: false,
     })
+  })
+
+  it('reads a part that is not in the catalog without attributes', () => {
+    const outside = rfq({
+      items: [
+        {
+          rfq_item_id: 72,
+          part_number: 'X-1',
+          part_name: 'قطعة',
+          quantity: 1,
+          type: null,
+          type_label: null,
+          brand: null,
+          brand_logo: null,
+          origin: null,
+        },
+      ],
+    })
+
+    expect(toSupplierQuote(outside).items).toEqual([
+      {
+        id: 72,
+        name: 'قطعة',
+        partNumber: 'X-1',
+        type: null,
+        typeLabel: null,
+        origin: null,
+        quantity: 1,
+      },
+    ])
   })
 
   it('converts the typed price to halalas and back without rounding', () => {

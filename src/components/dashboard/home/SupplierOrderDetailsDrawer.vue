@@ -8,7 +8,6 @@ import CalendarIcon from '@/assets/icons/calendar-02--stroke-rounded.svg'
 import ClockIcon from '@/assets/icons/clock-01--duotone-rounded.svg'
 import PaymentIcon from '@/assets/icons/payment-02--stroke-rounded.svg'
 import SentIcon from '@/assets/icons/sent--solid-rounded.svg'
-import PartTags from '@/components/catalog/PartTags.vue'
 import AvailabilityToggle from '@/components/dashboard/availability/AvailabilityToggle.vue'
 import DashboardDrawer from '@/components/dashboard/shared/DashboardDrawer.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -16,13 +15,15 @@ import PriceTag from '@/components/ui/PriceTag.vue'
 import { formatDate, formatDeadline } from '@/composables/useDateTime'
 import type { AvailabilityReplyItem } from '@/services/api/supplier/availability'
 
+import SupplierOrderItemRow from './SupplierOrderItemRow.vue'
 import SupplierOrderStatus from './SupplierOrderStatus.vue'
 import type { SupplierOrder, SupplierOrderDetails } from './supplierOrders'
 
 /**
  * "Order details" side panel (Figma 780:945 paid, 879:14555 customer hidden until payment). The
  * header shows the row at once; the items and the trader's shipping details (`details`, sent for
- * a paid order only, C-179) once read.
+ * a paid order only, C-179) once read. Prices are the supplier's own before VAT (spec 025 §6–7):
+ * each line's, and the order's `total` as «الاجمالي:».
  *
  * An availability request still waiting for the supplier's answer (`canReply`) gets a «متوفر» /
  * «غير متوفر» switch on each part, every part available to start with, its reply deadline, and
@@ -125,44 +126,21 @@ function reply(): void {
             {{ t('dashboard.home.details.items') }}
           </h3>
           <ul class="flex flex-col gap-4">
-            <li
-              v-for="item in details.items"
-              :key="item.id"
-              class="flex items-start justify-between gap-8 rounded-xl border border-line p-3"
-            >
-              <div class="flex min-w-0 flex-col items-start gap-2">
-                <p class="text-body-md text-ink">{{ item.name }}</p>
-                <p dir="ltr" class="text-body-md text-primary">{{ item.partNumber }}</p>
-                <PartTags v-if="item.type" :type="item.type" :country-id="item.countryId" />
-              </div>
-              <div class="flex shrink-0 items-center gap-6 text-body-sm">
-                <!-- Not in the design: an item not to ship (cancelled, on hold) or refunded. -->
-                <span
-                  v-if="item.statusLabel && !canReply"
-                  class="rounded-full bg-surface px-2 py-1 whitespace-nowrap text-secondary"
-                  >{{ item.statusLabel }}</span
-                >
-                <AvailabilityToggle
-                  v-if="canReply"
-                  :model-value="choices[item.id] ?? true"
-                  :part="item.partNumber"
-                  :disabled="replying"
-                  @update:model-value="(value) => (choices[item.id] = value)"
-                />
-                <span class="text-secondary">{{
-                  t('dashboard.home.details.pieces', { count: item.quantity })
-                }}</span>
-                <PriceTag
-                  v-if="item.price !== null"
-                  :amount="item.price"
-                  decimals
-                  :grouping="false"
-                  small-symbol
-                  class="text-body-sm text-ink"
-                />
-                <span v-else class="text-placeholder" aria-hidden="true">—</span>
-              </div>
-            </li>
+            <SupplierOrderItemRow v-for="item in details.items" :key="item.id" :item="item">
+              <!-- Not in the design: an item not to ship (cancelled, on hold) or refunded. -->
+              <span
+                v-if="item.statusLabel && !canReply"
+                class="rounded-full bg-surface px-2 py-1 whitespace-nowrap text-secondary"
+                >{{ item.statusLabel }}</span
+              >
+              <AvailabilityToggle
+                v-if="canReply"
+                :model-value="choices[item.id] ?? true"
+                :part="item.partNumber"
+                :disabled="replying"
+                @update:model-value="(value) => (choices[item.id] = value)"
+              />
+            </SupplierOrderItemRow>
           </ul>
           <!-- The total sits at the end of the row (left in RTL), as in Figma "Order details". -->
           <p class="flex items-center justify-end gap-1 text-body-sm text-secondary">

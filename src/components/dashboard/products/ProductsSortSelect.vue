@@ -7,11 +7,16 @@ import FilterIcon from '@/assets/icons/filter-vertical--stroke-standard.svg'
 
 export type ProductSort = 'newest' | 'priceAsc' | 'priceDesc'
 
-/** "ترتيب حسب | اختر" control (236×41, white, 0.5px line border). */
+/**
+ * "ترتيب حسب | اختر" control (236×41, white, 0.5px line border). `options` are the orders the list
+ * can take (the catalogue has no price to sort by); «اختر» is the API's own order.
+ */
+withDefaults(defineProps<{ options?: ProductSort[] }>(), {
+  options: () => ['newest', 'priceAsc', 'priceDesc'],
+})
 const sort = defineModel<ProductSort | ''>({ default: '' })
 const { t } = useI18n()
 const id = useId()
-const options: ProductSort[] = ['newest', 'priceAsc', 'priceDesc']
 </script>
 
 <template>

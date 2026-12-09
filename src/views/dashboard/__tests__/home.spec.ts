@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -7,7 +7,10 @@ import { useFakeApi, type FakeReply, type RecordedRequest } from '@/__tests__/su
 import DashboardStats from '@/components/dashboard/DashboardStats.vue'
 import SupplierOrdersTable from '@/components/dashboard/home/SupplierOrdersTable.vue'
 import { i18n } from '@/plugins/i18n'
-import type { AvailabilityRequestSummary } from '@/services/api/supplier/availability'
+import type {
+  AvailabilityRequestItem,
+  AvailabilityRequestSummary,
+} from '@/services/api/supplier/availability'
 import type { Shipment, ShipmentSummary } from '@/services/api/supplier/shipments'
 import { SUPPLIER_TOKEN_STORAGE_KEY } from '@/stores/supplierSession'
 import DashboardHomeView from '@/views/dashboard/DashboardHomeView.vue'
@@ -19,6 +22,7 @@ const mounted: VueWrapper[] = []
 afterEach(() => {
   mounted.splice(0).forEach((wrapper) => wrapper.unmount())
   localStorage.removeItem(SUPPLIER_TOKEN_STORAGE_KEY)
+  vi.useRealTimers()
 })
 
 function meta(total: number, page = 1) {
@@ -35,6 +39,8 @@ const awaitingRequest: AvailabilityRequestSummary = {
   payment_deadline_at: null,
   can_reply: true,
   items_count: 2,
+  created_at: '2026-12-02T08:00:00.000000Z',
+  total: '530.00',
 }
 
 const receivedShipment: ShipmentSummary = {
@@ -44,6 +50,19 @@ const receivedShipment: ShipmentSummary = {
   receipt_due_at: '2026-12-04T06:30:00.000000Z',
   items_count: 1,
   has_in_transit_items: false,
+  total: '2000.00',
+  stage: { value: 'received', label: 'مستلم' },
+}
+
+const lamp = {
+  id: 12,
+  number: '81110-06A40',
+  name: 'فانوس كامري',
+  type: 'original' as const,
+  type_label: 'أصلي',
+  brand: 'تويوتا',
+  brand_logo: null,
+  origin: 'اليابان',
 }
 
 const receivedShipmentDetails: Shipment = {
@@ -58,8 +77,10 @@ const receivedShipmentDetails: Shipment = {
   items: [
     {
       id: 1,
-      part: { number: '81110-06A40', name: 'فانوس كامري' },
+      part: lamp,
       quantity: 2,
+      unit_price: '1000.00',
+      line_total: '2000.00',
       unit_net: '950.00',
       line_net: '1900.00',
       stage: { value: 'received', label: 'مستلم' },
@@ -78,6 +99,8 @@ function activeSupplier(request: RecordedRequest): FakeReply {
       return { data: { shipments: [receivedShipment], meta: meta(1) } }
     case 'supplier/shipments/1':
       return { data: receivedShipmentDetails }
+    case 'supplier/stats':
+      return { data: { orders_count: 14, total_sales: '12500.00' } }
     case 'supplier/wallet':
       return { data: { restricted: '50.00', withdrawable: '250.00' } }
     case 'supplier/offers?page=1':
@@ -86,6 +109,23 @@ function activeSupplier(request: RecordedRequest): FakeReply {
       return { status: 404, message: 'غير موجود.' }
   }
 }
+
+/** Both lists answer whatever they are asked, with the rows above. */
+function anyListPage(request: RecordedRequest): FakeReply {
+  if (request.path.startsWith('supplier/availability-requests?')) {
+    return { data: { requests: [awaitingRequest], meta: meta(45) } }
+  }
+  if (request.path.startsWith('supplier/shipments?')) {
+    return { data: { shipments: [receivedShipment], meta: meta(1) } }
+  }
+  return activeSupplier(request)
+}
+
+const listCalls = (requests: RecordedRequest[]) =>
+  requests
+    .map((sent) => sent.path)
+    .filter((path) => /^supplier\/(availability-requests|shipments)\?/.test(path))
+    .sort()
 
 async function mountView(
   component: typeof DashboardHomeView | typeof DashboardWelcomeView,
@@ -147,17 +187,43 @@ describe('«الطلبات» (supplier home)', () => {
     const table = wrapper.getComponent(SupplierOrdersTable)
     expect(table.props('orders').map((row) => [row.number, row.status])).toEqual([
       ['7KQ2M9XH4P', 'awaitingResponse'],
-      ['3EHMP66ZQ7', null],
+      // The shipment's stage as the list sends it (025 §7).
+      ['3EHMP66ZQ7', 'inReturnPeriod'],
     ])
     const text = table.text()
     expect(text).toContain('بانتظار ردك')
+    expect(text).toContain('في مدة الارجاع')
+    // Dates: the request's arrival, the shipment's payment; totals at the supplier's price.
+    expect(text).toContain('02/12/2026')
     expect(text).toContain('01/12/2026')
+    expect(text).toContain('530.00')
+    expect(text).toContain('2000.00')
+    expect(text).not.toContain('—')
     // No supplier endpoint cancels an order.
     expect(text).not.toContain('الغاء')
   })
 
-  it('shows the balances from the wallet and «—» for what no endpoint gives', async () => {
-    const { wrapper } = await mountView(DashboardHomeView, '/dashboard', activeSupplier)
+  it('fills the tiles from the stats and the wallet (025 §5)', async () => {
+    const { wrapper, requests } = await mountView(DashboardHomeView, '/dashboard', activeSupplier)
+
+    expect(requests.map((sent) => sent.path)).toContain('supplier/stats')
+    const tiles = wrapper.getComponent(DashboardStats)
+    expect(tiles.props('stats')).toEqual({
+      ordersCount: 14,
+      totalSales: 12500,
+      pendingBalance: 50,
+      withdrawableBalance: 250,
+    })
+    expect(tiles.text()).toContain('14')
+    expect(tiles.text()).not.toContain('—')
+  })
+
+  it('keeps «—» on the figures when the stats fail, and still shows the balances', async () => {
+    const { wrapper } = await mountView(DashboardHomeView, '/dashboard', (request) =>
+      request.path === 'supplier/stats'
+        ? { status: 500, message: 'خطأ في الخادم.' }
+        : activeSupplier(request),
+    )
 
     expect(wrapper.getComponent(DashboardStats).props('stats')).toEqual({
       ordersCount: null,
@@ -165,10 +231,9 @@ describe('«الطلبات» (supplier home)', () => {
       pendingBalance: 50,
       withdrawableBalance: 250,
     })
-    expect(wrapper.getComponent(DashboardStats).text()).toContain('—')
   })
 
-  it("opens a shipment with the trader's shipping details, and its row takes its stage", async () => {
+  it("opens a shipment with the trader's shipping details and its parts", async () => {
     const { wrapper, requests } = await mountView(DashboardHomeView, '/dashboard', activeSupplier)
 
     const rows = wrapper.getComponent(SupplierOrdersTable).findAll('tbody tr')
@@ -180,25 +245,31 @@ describe('«الطلبات» (supplier home)', () => {
     expect(drawer).toContain('تاجر تجريبي')
     expect(drawer).toContain('+966500000000')
     expect(drawer).toContain('حي تجريبي، الرياض')
+    expect(drawer).toContain('تويوتا')
+    expect(drawer).toContain('اليابان')
     expect(wrapper.getComponent(SupplierOrdersTable).props('orders')[1]?.status).toBe(
       'inReturnPeriod',
     )
   })
 
   it('answers an availability request from the drawer, every part at once', async () => {
-    const parts = [
+    const parts: AvailabilityRequestItem[] = [
       {
         id: 21,
-        part: { number: '81110-06A40', name: 'فانوس كامري' },
+        part: lamp,
         quantity: 2,
-        status: 'awaiting' as const,
+        unit_price: '225.00',
+        line_total: '450.00',
+        status: 'awaiting',
         status_label: 'بانتظار الرد',
       },
       {
         id: 22,
-        part: { number: '04465-33450', name: 'فحمات فرامل' },
+        part: { ...lamp, id: 13, number: '04465-33450', name: 'فحمات فرامل' },
         quantity: 1,
-        status: 'awaiting' as const,
+        unit_price: '80.00',
+        line_total: '80.00',
+        status: 'awaiting',
         status_label: 'بانتظار الرد',
       },
     ]
@@ -226,6 +297,7 @@ describe('«الطلبات» (supplier home)', () => {
     await rows[0]?.get('button').trigger('click')
     await flushPromises()
 
+    expect(document.body.textContent).toContain('450.00')
     const switches = Array.from(document.body.querySelectorAll<HTMLElement>('[role="switch"]'))
     expect(switches).toHaveLength(2)
     switches[1]!.click()
@@ -254,28 +326,47 @@ describe('«الطلبات» (supplier home)', () => {
     )
   })
 
-  it('reads «الأقدم» from the last pages back', async () => {
-    const { wrapper, requests } = await mountView(DashboardHomeView, '/dashboard', (request) => {
-      if (request.path.startsWith('supplier/availability-requests?page=')) {
-        const page = Number(request.url.searchParams.get('page'))
-        return { data: { requests: [{ ...awaitingRequest, id: page }], meta: meta(45, page) } }
-      }
-      if (request.path === 'supplier/shipments?page=1') {
-        return { data: { shipments: [receivedShipment], meta: meta(1) } }
-      }
-      return activeSupplier(request)
-    })
+  it('sends the sort to both lists, from the first page', async () => {
+    const { wrapper, requests } = await mountView(DashboardHomeView, '/dashboard', anyListPage)
     const table = wrapper.getComponent(SupplierOrdersTable)
     expect(table.props('lastPage')).toBe(3)
+    requests.splice(0)
+    table.vm.$emit('update:page', 3)
+    await flushPromises()
+    // The shipments have one page: their third is not asked for.
+    expect(listCalls(requests)).toEqual(['supplier/availability-requests?page=3'])
 
     requests.splice(0)
-    table.vm.$emit('update:sort', 'oldest')
+    table.vm.$emit('update:sort', 'highest')
     await flushPromises()
 
-    expect(requests.map((sent) => sent.path).sort()).toEqual([
-      'supplier/availability-requests?page=3',
-      'supplier/shipments?page=1',
+    expect(listCalls(requests)).toEqual([
+      'supplier/availability-requests?page=1&sort=highest',
+      'supplier/shipments?page=1&sort=highest',
     ])
+    expect(table.props('page')).toBe(1)
+  })
+
+  it('sends the search to both lists once typing stops, without «#»', async () => {
+    const { wrapper, requests } = await mountView(DashboardHomeView, '/dashboard', anyListPage)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    requests.splice(0)
+
+    const box = wrapper.get('input[type="search"]')
+    await box.setValue('#3e')
+    vi.advanceTimersByTime(100)
+    await box.setValue('#3ehm ')
+    vi.advanceTimersByTime(299)
+    await flushPromises()
+    expect(listCalls(requests)).toEqual([])
+
+    vi.advanceTimersByTime(1)
+    await flushPromises()
+    expect(listCalls(requests)).toEqual([
+      'supplier/availability-requests?page=1&search=3ehm',
+      'supplier/shipments?page=1&search=3ehm',
+    ])
+    expect(box.attributes('maxlength')).toBe('50')
   })
 
   it("says what failed, with the server's message, and reads again", async () => {
@@ -317,11 +408,14 @@ describe('«الطلبات» (supplier home)', () => {
 })
 
 describe('«ترحيب» (supplier welcome)', () => {
-  it('shows no orders and no sales for a new supplier, and its balances', async () => {
+  it('shows the figures and balances of a new supplier', async () => {
     const { wrapper, router } = await mountView(
       DashboardWelcomeView,
       '/dashboard/welcome',
       (request) => {
+        if (request.path === 'supplier/stats') {
+          return { data: { orders_count: 0, total_sales: '0.00' } }
+        }
         if (request.path === 'supplier/wallet') {
           return { data: { restricted: '0.00', withdrawable: '0.00' } }
         }

@@ -1,7 +1,7 @@
 import type { PartType } from '@/types/catalog'
 
 /**
- * A quotation request as the supplier dashboard shows it (spec 014 §2). The design's chips:
+ * A quotation request as the supplier dashboard shows it (spec 014 §2, 025 §9). The design's chips:
  * - awaitingOffer: no standing offer yet (never priced, or withdrawn while replies are open)
  * - offerSent: the supplier's offer stands
  * - accepted: the trader accepted it (`won`)
@@ -17,18 +17,20 @@ export interface SupplierQuoteItem {
   id: number
   name: string
   partNumber: string
-  /** «أصلي · اليابان», when the API classifies the part (not sent to suppliers yet). */
-  type?: PartType
-  origin?: string
+  /** The catalog's «أصلي · اليابان»; `null` for a part that is not in the catalog. */
+  type: PartType | null
+  /** The API's name for `type`, in the UI language; shown instead of ours when sent. */
+  typeLabel: string | null
+  origin: string | null
   quantity: number
 }
 
 export interface SupplierQuote {
   reference: string
   status: SupplierQuoteStatus
-  /** When the offer was last priced (ISO); `null` before the first offer. */
-  quotedAt: string | null
-  /** The offer before VAT, SAR; `null` without an offer or when the list does not send it. */
+  /** When the supplier was invited (ISO): the list's date, and its order. */
+  createdAt: string
+  /** The offer before VAT, SAR (`offered_total`); `null` before the first offer or withdrawn. */
   offeredPrice: number | null
   /** The offer stands (sent, not withdrawn). */
   hasOffer: boolean

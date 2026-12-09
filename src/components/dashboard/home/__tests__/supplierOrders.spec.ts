@@ -4,20 +4,37 @@ import {
   fromRequest,
   fromShipment,
   readPage,
+  requestDetails,
   shipmentDetails,
-  visibleOrders,
-  type SupplierOrder,
 } from '@/components/dashboard/home/supplierOrders'
-import type { AvailabilityRequestSummary } from '@/services/api/supplier/availability'
-import {
-  shipmentStage,
-  type Shipment,
-  type ShipmentItem,
-  type ShipmentStage,
+import type {
+  AvailabilityRequest,
+  AvailabilityRequestSummary,
+  SupplierOrderPart,
+} from '@/services/api/supplier/availability'
+import type {
+  Labelled,
+  Shipment,
+  ShipmentItem,
+  ShipmentStage,
 } from '@/services/api/supplier/shipments'
 import type { PageMeta } from '@/services/api/types'
 
 const NOW = new Date('2026-12-09T12:00:00Z')
+
+function part(id: number, overrides: Partial<SupplierOrderPart> = {}): SupplierOrderPart {
+  return {
+    id,
+    number: `P-${id}`,
+    name: `قطعة ${id}`,
+    type: 'original',
+    type_label: 'أصلي',
+    brand: 'تويوتا',
+    brand_logo: null,
+    origin: 'اليابان',
+    ...overrides,
+  }
+}
 
 function request(overrides: Partial<AvailabilityRequestSummary>): AvailabilityRequestSummary {
   return {
@@ -30,6 +47,8 @@ function request(overrides: Partial<AvailabilityRequestSummary>): AvailabilityRe
     payment_deadline_at: null,
     can_reply: true,
     items_count: 1,
+    created_at: '2026-12-09T08:00:00.000000Z',
+    total: '450.00',
     ...overrides,
   }
 }
@@ -43,20 +62,25 @@ const LABELS: Record<ShipmentStage, string> = {
   refunded: 'مسترد',
 }
 
-function item(id: number, stage: ShipmentStage): ShipmentItem {
+const stage = (value: ShipmentStage): Labelled<ShipmentStage> => ({ value, label: LABELS[value] })
+
+function item(id: number, value: ShipmentStage): ShipmentItem {
   return {
     id,
-    part: { number: `P-${id}`, name: `قطعة ${id}` },
-    quantity: 1,
+    part: part(id),
+    quantity: 2,
+    unit_price: '120.00',
+    line_total: '240.00',
     unit_net: '100.00',
-    line_net: '100.00',
-    stage: { value: stage, label: LABELS[stage] },
+    line_net: '200.00',
+    stage: stage(value),
     cancel_cause: null,
-    can_report_out_of_stock: stage === 'in_transit',
+    can_report_out_of_stock: value === 'in_transit',
   }
 }
 
-function shipment(stages: ShipmentStage[]): Shipment {
+/** A shipment whose overall stage is the API's (`overall`), whatever its items' are. */
+function shipment(stages: ShipmentStage[], overall: ShipmentStage | null): Shipment {
   return {
     id: 1,
     number: '3EHMP66ZQ7',
@@ -64,6 +88,8 @@ function shipment(stages: ShipmentStage[]): Shipment {
     receipt_due_at: '2026-12-11T06:30:00.000000Z',
     items_count: stages.length,
     has_in_transit_items: stages.includes('in_transit'),
+    total: '1200.50',
+    stage: overall ? stage(overall) : null,
     shipping: {
       organization_name: 'مؤسسة تجريبية',
       trader_name: 'تاجر تجريبي',
@@ -71,7 +97,7 @@ function shipment(stages: ShipmentStage[]): Shipment {
       city: 'الرياض',
       address: 'حي تجريبي',
     },
-    items: stages.map((stage, index) => item(index + 1, stage)),
+    items: stages.map((value, index) => item(index + 1, value)),
   }
 }
 
@@ -99,53 +125,114 @@ describe('the home orders', () => {
       'cancelled',
     ])
     expect(states[2]?.statusLabel).toBe('ردّ المورد')
-    expect(states.every((row) => row.date === null && row.total === null && !row.cancellable)).toBe(
-      true,
-    )
+    expect(states.every((row) => !row.cancellable)).toBe(true)
   })
 
-  it('reads a listed shipment as in its receipt period only when an item is in transit', () => {
-    expect(fromShipment(shipment(['in_transit', 'received'])).status).toBe('inDeliveryPeriod')
-    expect(fromShipment(shipment(['received'])).status).toBeNull()
-    expect(fromShipment(shipment(['received'])).date).toBe('2026-12-08T06:30:00.000000Z')
+  it("dates a request by its arrival and totals it at the supplier's price (025 §6)", () => {
+    expect(fromRequest(request({}), NOW)).toMatchObject({
+      date: '2026-12-09T08:00:00.000000Z',
+      total: 450,
+    })
+    expect(fromRequest(request({ created_at: null }), NOW).date).toBeNull()
   })
 
-  it("takes the earliest live item's stage for the whole shipment (spec 023 §3)", () => {
-    const stageOf = (stages: ShipmentStage[]) => shipmentStage(shipment(stages).items)?.value
+  it("reads a listed shipment's state from the stage the API sends (025 §7)", () => {
+    const row = (overall: ShipmentStage | null) => fromShipment(shipment(['in_transit'], overall))
 
-    expect(stageOf(['settled', 'received', 'cancelled'])).toBe('received')
-    expect(stageOf(['in_transit', 'on_hold'])).toBe('on_hold')
-    expect(stageOf(['cancelled', 'refunded'])).toBe('refunded')
-    expect(stageOf(['cancelled'])).toBe('cancelled')
-
-    expect(shipmentDetails(shipment(['received', 'settled'])).status).toBe('inReturnPeriod')
-    expect(shipmentDetails(shipment(['refunded'])).status).toBe('returned')
-    const settled = shipmentDetails(shipment(['settled']))
-    expect([settled.status, settled.statusLabel]).toEqual([null, 'مسوّى'])
+    expect(row('in_transit')).toMatchObject({
+      status: 'inDeliveryPeriod',
+      statusLabel: 'في الطريق',
+      date: '2026-12-08T06:30:00.000000Z',
+      total: 1200.5,
+    })
+    // Not derived from the items any more: the list's own stage wins.
+    expect(row('received').status).toBe('inReturnPeriod')
+    expect(row('refunded').status).toBe('returned')
+    expect(row('cancelled').status).toBe('cancelled')
+    expect([row('settled').status, row('settled').statusLabel]).toEqual([null, 'مسوّى'])
+    expect([row('on_hold').status, row('on_hold').statusLabel]).toEqual([null, 'موقوف'])
+    expect([row(null).status, row(null).statusLabel]).toEqual([null, null])
   })
 
-  it('reads «الأقدم» from the last page back, and nothing past the end', async () => {
-    const fetchPage = vi.fn<(page: number) => Promise<{ page: number; meta: PageMeta }>>(
-      async (page) => ({ page, meta: { current_page: page, last_page: 3, total: 45 } }),
-    )
+  it("details a shipment's items with their part, the supplier's line price and their stage", () => {
+    const details = shipmentDetails(shipment(['received', 'cancelled'], 'received'))
 
-    expect((await readPage(fetchPage, 1, null, true))?.page).toBe(3)
+    expect(details.status).toBe('inReturnPeriod')
+    expect(details.total).toBe(1200.5)
+    expect(details.items).toEqual([
+      {
+        id: 1,
+        name: 'قطعة 1',
+        partNumber: 'P-1',
+        type: 'original',
+        brand: 'تويوتا',
+        brandLogo: null,
+        origin: 'اليابان',
+        quantity: 2,
+        // `line_total` (before VAT), not the net after the commission.
+        price: 240,
+        statusLabel: null,
+      },
+      expect.objectContaining({ id: 2, statusLabel: 'ملغى' }),
+    ])
+    expect(details.customer?.address).toBe('حي تجريبي، الرياض')
+  })
+
+  it("details a request's items with their part and the supplier's line price", () => {
+    const read: AvailabilityRequest = {
+      ...request({}),
+      items: [
+        {
+          id: 21,
+          part: part(12, { type: null, type_label: null, brand: null, origin: null }),
+          quantity: 2,
+          unit_price: '225.00',
+          line_total: '450.00',
+          status: 'awaiting',
+          status_label: 'بانتظار الرد',
+        },
+        {
+          id: 22,
+          part: part(13, { brand_logo: 'https://cdn.test/toyota.png' }),
+          quantity: 1,
+          unit_price: '80.00',
+          line_total: '80.00',
+          status: 'unavailable',
+          status_label: 'غير متوفرة',
+        },
+      ],
+    }
+    const details = requestDetails(read, NOW)
+
+    expect(details).toMatchObject({ total: 450, canReply: true, customer: null })
+    expect(details.items).toEqual([
+      {
+        id: 21,
+        name: 'قطعة 12',
+        partNumber: 'P-12',
+        type: null,
+        brand: null,
+        brandLogo: null,
+        origin: null,
+        quantity: 2,
+        price: 450,
+        statusLabel: null,
+      },
+      expect.objectContaining({
+        brandLogo: 'https://cdn.test/toyota.png',
+        price: 80,
+        statusLabel: 'غير متوفرة',
+      }),
+    ])
+  })
+
+  it('reads page N of a list, and not past its end once known', async () => {
+    const fetchPage = vi.fn<(page: number) => Promise<{ page: number }>>(async (page) => ({ page }))
+    const meta: PageMeta = { current_page: 1, last_page: 3, total: 45 }
+
+    expect(await readPage(fetchPage, 1, null)).toEqual({ page: 1 })
+    expect(await readPage(fetchPage, 3, meta)).toEqual({ page: 3 })
+    expect(await readPage(fetchPage, 4, meta)).toBeNull()
     expect(fetchPage.mock.calls.map(([page]) => page)).toEqual([1, 3])
-
-    const meta = { current_page: 1, last_page: 3, total: 45 }
-    expect((await readPage(fetchPage, 3, meta, true))?.page).toBe(1)
-    expect(await readPage(fetchPage, 4, meta, true)).toBeNull()
-    expect(await readPage(fetchPage, 4, meta, false)).toBeNull()
-    expect((await readPage(fetchPage, 2, meta, false))?.page).toBe(2)
-  })
-
-  it('searches the page by order number, with or without «#»', () => {
-    const rows: SupplierOrder[] = [
-      fromRequest(request({ number: '7KQ2M9XH4P' }), NOW),
-      fromShipment(shipment(['in_transit'])),
-    ]
-
-    expect(visibleOrders(rows, '#3ehm', null).map((row) => row.number)).toEqual(['3EHMP66ZQ7'])
-    expect(visibleOrders(rows, '', 'highest')).toEqual(rows)
   })
 })

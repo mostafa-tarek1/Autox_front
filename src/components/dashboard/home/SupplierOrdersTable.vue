@@ -19,8 +19,8 @@ import SupplierOrderStatus from './SupplierOrderStatus.vue'
 import { SUPPLIER_ORDER_SORTS, type SupplierOrder, type SupplierOrderSort } from './supplierOrders'
 
 /**
- * The page's orders as the view gives them (searched and sorted); the search, the sort and the
- * page are the view's. «—» stands for what the API does not send (a request's date, any total).
+ * The page's orders as the API gives them (searched and sorted there); the search, the sort and
+ * the page are the view's. «—» stands for what is not known (a request's date the API lacks).
  */
 defineProps<{ orders: SupplierOrder[]; lastPage: number; loading?: boolean; error?: string }>()
 const emit = defineEmits<{
@@ -59,6 +59,7 @@ const grid =
           <input
             v-model="query"
             type="search"
+            maxlength="50"
             :placeholder="t('dashboard.home.search')"
             class="min-w-0 flex-1 bg-transparent text-body-sm text-ink outline-none placeholder:text-muted/50"
           />

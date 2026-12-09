@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { useFakeApi, type FakeReply, type RecordedRequest } from '@/__tests__/support/fakeApi'
 import { i18n } from '@/plugins/i18n'
+import { saveLinkAccess } from '@/services/api/supplier/links'
 import type {
   SupplierRfq,
   SupplierRfqItem,
@@ -19,6 +20,7 @@ const mounted: VueWrapper[] = []
 
 afterEach(() => {
   mounted.splice(0).forEach((wrapper) => wrapper.unmount())
+  sessionStorage.clear()
   document.body.innerHTML = ''
 })
 
@@ -26,6 +28,7 @@ async function mountView(
   component: typeof QuotesView | typeof QuoteOfferView,
   path: string,
   handler: (request: RecordedRequest) => FakeReply,
+  props: { linkToken?: string } = {},
 ) {
   const server = useFakeApi(handler, { supplier: { getToken: () => 'supplier-token' } })
   const router = createRouter({
@@ -34,10 +37,12 @@ async function mountView(
       { path: '/dashboard', name: 'dashboard', component: Page },
       { path: '/dashboard/quotes', name: 'dashboard-quotes', component: Page },
       { path: '/dashboard/quotes/:id/offer', name: 'dashboard-quote-offer', component: Page },
+      { path: '/rfq/:token', name: 'supplier-rfq-link', component: Page },
     ],
   })
   await router.replace(path)
   const wrapper = mount(component, {
+    props,
     attachTo: document.body,
     global: { plugins: [router, i18n, createPinia()] },
   })
@@ -46,17 +51,29 @@ async function mountView(
   return { ...server, wrapper, router }
 }
 
+/** A catalog part: its attributes as the API sends them (spec 025 §9). */
 const lamp: SupplierRfqItem = {
   rfq_item_id: 71,
   part_number: '81110-06A40',
   part_name: 'فانوس كامري',
   quantity: 3,
+  type: 'original',
+  type_label: 'أصلي',
+  brand: 'تويوتا',
+  brand_logo: null,
+  origin: 'اليابان',
 }
+/** A part that is not in the catalog: no attributes. */
 const pads: SupplierRfqItem = {
   rfq_item_id: 72,
   part_number: '04465-06080',
   part_name: 'فحمات أمامية',
   quantity: 1,
+  type: null,
+  type_label: null,
+  brand: null,
+  brand_logo: null,
+  origin: null,
 }
 
 function entry(overrides: Partial<SupplierRfqListEntry> = {}): SupplierRfqListEntry {
@@ -71,6 +88,8 @@ function entry(overrides: Partial<SupplierRfqListEntry> = {}): SupplierRfqListEn
     quoted_at: null,
     can_quote: true,
     can_withdraw: false,
+    created_at: '2026-11-21T09:00:00.000000Z',
+    offered_total: null,
     ...overrides,
   }
 }
@@ -86,6 +105,7 @@ function quoted(overrides: Partial<SupplierRfq> = {}): SupplierRfq {
     status_label: 'تم الرد',
     quoted_at: '2026-11-22T11:30:00.000000Z',
     can_withdraw: true,
+    offered_total: '1296.51',
     offer: {
       version: 1,
       quoted_at: '2026-11-22T11:30:00.000000Z',
@@ -122,26 +142,53 @@ const posts = (requests: RecordedRequest[]) =>
   requests.filter((request) => request.method === 'POST')
 
 describe('«العروض» (supplier quotes list)', () => {
-  it('lists the requests and counts the accepted offers from the API', async () => {
-    const { wrapper, requests } = await mountView(QuotesView, '/dashboard/quotes', (request) => {
-      if (request.path === 'supplier/rfqs?status=won&page=1') {
-        return page([], 1, 1, 7)
-      }
-      return page([entry(), entry({ reference: 'ABCDEFGH23', status: 'closed' })])
-    })
+  /** The figures of the three tiles: sent, accepted, not accepted. */
+  function tileValues(wrapper: VueWrapper): string[] {
+    const figures = wrapper.get('section').findAll('.text-h2')
+    return figures.map((figure) => figure.text())
+  }
 
+  it('lists the requests with their date and offered price, and the tiles from the API', async () => {
+    const { wrapper, requests } = await mountView(QuotesView, '/dashboard/quotes', (request) =>
+      request.path === 'supplier/rfqs/stats'
+        ? { data: { sent: 12, accepted: 4, rejected: 5 } }
+        : page([
+            entry(),
+            entry({
+              reference: 'ABCDEFGH23',
+              status: 'closed',
+              created_at: '2026-11-18T09:00:00.000000Z',
+              offered_total: '1200.00',
+            }),
+          ]),
+    )
+
+    // The tiles' counts from their own endpoint, and no count read from the list.
     expect(requests.map((request) => request.path).sort()).toEqual([
+      'supplier/rfqs/stats',
       'supplier/rfqs?page=1',
-      'supplier/rfqs?status=won&page=1',
     ])
-    const tiles = wrapper.findAll('section')[0]!.text()
-    expect(tiles).toContain('7')
-    expect(tiles).toContain('—')
+    expect(tileValues(wrapper)).toEqual(['12', '4', '5'])
     const rows = wrapper.findAll('tbody tr')
     expect(rows).toHaveLength(2)
     expect(rows[0]!.text()).toContain('#K7M2Q9XH4P')
+    expect(rows[0]!.text()).toContain('21/11/2026')
+    expect(rows[0]!.text()).toContain('—')
     expect(rows[1]!.text()).toContain('مغلق')
+    expect(rows[1]!.text()).toContain('18/11/2026')
+    expect(rows[1]!.text()).toContain('1200.00')
     expect(wrapper.find('nav').exists()).toBe(false)
+  })
+
+  it('keeps the tiles at a dash when their counts fail', async () => {
+    const { wrapper } = await mountView(QuotesView, '/dashboard/quotes', (request) =>
+      request.path === 'supplier/rfqs/stats'
+        ? { status: 500, message: 'خطأ في الخادم' }
+        : page([entry()]),
+    )
+
+    expect(tileValues(wrapper)).toEqual(['—', '—', '—'])
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1)
   })
 
   it('opens a request with its parts and the way to price it', async () => {
@@ -158,18 +205,24 @@ describe('«العروض» (supplier quotes list)', () => {
     expect(drawer.textContent).toContain('طلب عرض سعر')
     expect(drawer.textContent).toContain('فانوس كامري')
     expect(drawer.textContent).toContain('04465-06080')
+    // The catalog part's type and origin; nothing for the part outside the catalog.
+    const cards = [...drawer.querySelectorAll('article')]
+    expect(cards[0]!.textContent).toContain('أصلي')
+    expect(cards[0]!.textContent).toContain('اليابان')
+    expect(cards[1]!.querySelectorAll('.rounded-full')).toHaveLength(0)
     expect(drawer.querySelector('a')?.getAttribute('href')).toBe(
       '/dashboard/quotes/K7M2Q9XH4P/offer',
     )
   })
 
-  it('shows the offered price once the request is read, in the drawer and the row', async () => {
+  it('shows the offered price from the list, in the row and the drawer', async () => {
     const { wrapper } = await mountView(QuotesView, '/dashboard/quotes', (request) =>
       request.path === 'supplier/rfqs/K7M2Q9XH4P'
         ? { data: quoted({ status: 'won', can_quote: false, can_withdraw: false }) }
-        : page([entry({ status: 'won', quoted_at: '2026-11-22T11:30:00.000000Z' })]),
+        : page([entry({ status: 'won', offered_total: '1296.51' })]),
     )
-    expect(wrapper.get('tbody tr').text()).toContain('22/11/2026')
+    expect(wrapper.get('tbody tr').text()).toContain('21/11/2026')
+    expect(wrapper.get('tbody tr').text()).toContain('1296.51')
 
     await wrapper.get('tbody button').trigger('click')
     await flushPromises()
@@ -179,32 +232,60 @@ describe('«العروض» (supplier quotes list)', () => {
     expect(drawer.textContent).toContain('تم قبول عرضك')
     expect(drawer.textContent).toContain('1296.51')
     expect(drawer.querySelector('a')).toBeNull()
-    expect(wrapper.get('tbody tr').text()).toContain('1296.51')
   })
 
-  it('reads the pages from the last one for «الاقدم»', async () => {
+  it('sends the chosen order to the API from the first page, and keeps it on the next', async () => {
     const { wrapper, requests } = await mountView(QuotesView, '/dashboard/quotes', (request) => {
-      if (request.path.includes('status=won')) {
-        return page([], 1, 1, 0)
+      if (request.path === 'supplier/rfqs/stats') {
+        return { data: { sent: 0, accepted: 0, rejected: 0 } }
       }
-      if (request.path === 'supplier/rfqs?page=3') {
-        return page([entry({ reference: 'OLDER23456' }), entry({ reference: 'OLDEST2345' })], 3, 3)
+      if (request.path === 'supplier/rfqs?sort=highest&page=1') {
+        // The API's order is shown as it is: no sorting here.
+        return page(
+          [
+            entry({ reference: 'CHEAPER234', offered_total: '90.00' }),
+            entry({ reference: 'DEARER2345', offered_total: '900.00' }),
+          ],
+          1,
+          3,
+          41,
+        )
       }
       return page([entry()], 1, 3, 41)
     })
-    expect(wrapper.find('nav').exists()).toBe(true)
+    const list = () =>
+      requests.map((request) => request.path).filter((path) => !path.endsWith('/stats'))
 
-    await wrapper.findAll('[aria-haspopup="menu"]')[0]!.trigger('click')
-    const oldest = [...document.body.querySelectorAll('[role="menuitem"]')].find((item) =>
-      item.textContent?.includes('الاقدم'),
-    ) as HTMLElement
-    oldest.click()
+    // On another page, a new order starts again from the first.
+    await wrapper.get('nav').findAll('button')[2]!.trigger('click')
     await flushPromises()
+    expect(list().at(-1)).toBe('supplier/rfqs?page=2')
 
-    expect(requests.at(-1)!.path).toBe('supplier/rfqs?page=3')
+    const choose = async (label: string) => {
+      await wrapper.findAll('[aria-haspopup="menu"]')[0]!.trigger('click')
+      const option = [...document.body.querySelectorAll('[role="menuitem"]')].find((item) =>
+        item.textContent?.includes(label),
+      ) as HTMLElement
+      option.click()
+      await flushPromises()
+    }
+    await choose('الاعلى سعرا')
+
+    expect(list().at(-1)).toBe('supplier/rfqs?sort=highest&page=1')
     const rows = wrapper.findAll('tbody tr')
-    expect(rows[0]!.text()).toContain('OLDEST2345')
-    expect(rows[1]!.text()).toContain('OLDER23456')
+    expect(rows[0]!.text()).toContain('CHEAPER234')
+    expect(rows[1]!.text()).toContain('DEARER2345')
+
+    await wrapper.get('nav').findAll('button')[2]!.trigger('click')
+    await flushPromises()
+    expect(list().at(-1)).toBe('supplier/rfqs?sort=highest&page=2')
+
+    await choose('الاقل سعرا')
+    expect(list().at(-1)).toBe('supplier/rfqs?sort=lowest&page=1')
+    await choose('الاقدم')
+    expect(list().at(-1)).toBe('supplier/rfqs?sort=oldest&page=1')
+    await choose('الاحدث')
+    expect(list().at(-1)).toBe('supplier/rfqs?sort=newest&page=1')
   })
 
   it('says what failed and reads the list again on «إعادة المحاولة»', async () => {
@@ -350,5 +431,63 @@ describe('pricing a request (QuoteOfferView)', () => {
 
     expect(wrapper.text()).toContain('طلب عرض السعر غير موجود')
     expect(wrapper.find('form').exists()).toBe(false)
+  })
+})
+
+describe('the request on the pricing page', () => {
+  const path = '/dashboard/quotes/K7M2Q9XH4P/offer'
+  /** The line under each part's name: its number, then its type and origin. */
+  const details = (wrapper: VueWrapper) =>
+    wrapper.findAll('form li .text-muted').map((line) => line.text())
+  const requestDate = (wrapper: VueWrapper) => wrapper.get('form p').text()
+
+  it('shows the request date and each part with its type and origin from the API', async () => {
+    const { wrapper } = await mountView(QuoteOfferView, path, () => ({
+      data: detail({ items: [lamp, pads], items_count: 2 }),
+    }))
+
+    expect(requestDate(wrapper)).toContain('تاريخ الطلب')
+    expect(requestDate(wrapper)).toContain('21/11/2026')
+    // A part that is not in the catalog has its number only.
+    expect(details(wrapper)).toEqual(['81110-06A40 · أصلي · اليابان', '04465-06080'])
+  })
+
+  it("names the type in the API's words, and in ours when it sends none", async () => {
+    const { wrapper } = await mountView(QuoteOfferView, path, () => ({
+      data: detail({
+        items: [
+          { ...lamp, type_label: 'أصلي وكالة' },
+          { ...pads, type: 'aftermarket', origin: 'الصين' },
+        ],
+        items_count: 2,
+      }),
+    }))
+
+    expect(details(wrapper)).toEqual([
+      '81110-06A40 · أصلي وكالة · اليابان',
+      '04465-06080 · تجاري · الصين',
+    ])
+  })
+
+  it('reads the same request from the WhatsApp link, priced a piece at a time', async () => {
+    const token = 'b'.repeat(64)
+    saveLinkAccess(
+      { kind: 'rfq', token },
+      { access_token: 'access-1', expires_at: '2099-01-01T00:00:00.000000Z' },
+    )
+    const { wrapper, requests } = await mountView(
+      QuoteOfferView,
+      `/rfq/${token}`,
+      () => ({ data: quoted({ items: [lamp, pads], items_count: 2 }) }),
+      { linkToken: token },
+    )
+
+    expect(requests.map((request) => [request.path, request.headers.get('X-Rfq-Token')])).toEqual([
+      [`rfq-links/${token}`, 'access-1'],
+    ])
+    expect(requestDate(wrapper)).toContain('21/11/2026')
+    expect(details(wrapper)).toEqual(['81110-06A40 · أصلي · اليابان', '04465-06080'])
+    expect(priceInputs(wrapper)).toHaveLength(2)
+    expect((offerInput(wrapper).element as HTMLInputElement).value).toBe('432.17')
   })
 })

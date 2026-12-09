@@ -14,6 +14,28 @@ afterEach(() => {
 const LOCKED_NOTE = 'روابط واتساب مقفولة بسبب محاولات خاطئة كثيرة'
 
 describe('useSupplierPin', () => {
+  it('shows the links locked as GET supplier/pin says (spec 025 §3)', async () => {
+    let locked = true
+    useFakeApi(() => ({ data: { pin: '7391', pin_length: 4, links_locked: locked } }), {
+      supplier: { getToken: () => 'supplier-token' },
+    })
+    const wrapper = mount(PinCard, { global: { plugins: [i18n] }, attachTo: document.body })
+    await flushPromises()
+
+    expect(useSupplierPin().linksLocked.value).toBe(true)
+    expect(wrapper.text()).toContain(LOCKED_NOTE)
+    wrapper.unmount()
+
+    // Unlocked since (the PIN was changed elsewhere): the note goes.
+    locked = false
+    const again = mount(PinCard, { global: { plugins: [i18n] }, attachTo: document.body })
+    await flushPromises()
+
+    expect(useSupplierPin().linksLocked.value).toBe(false)
+    expect(again.text()).not.toContain(LOCKED_NOTE)
+    again.unmount()
+  })
+
   it('shows on the profile that a link answered locked, until the PIN is changed', async () => {
     const { requests } = useFakeApi(
       (request) => {

@@ -18,6 +18,17 @@ afterEach(() => {
   mounted.splice(0).forEach((wrapper) => wrapper.unmount())
 })
 
+const lamp = {
+  id: 12,
+  number: '81110-06A40',
+  name: 'فانوس كامري',
+  type: 'original' as const,
+  type_label: 'أصلي',
+  brand: 'تويوتا',
+  brand_logo: 'https://cdn.test/brands/toyota.png',
+  origin: 'اليابان',
+}
+
 function request(): AvailabilityRequest {
   return {
     id: 9,
@@ -29,11 +40,15 @@ function request(): AvailabilityRequest {
     payment_deadline_at: '2026-12-10T10:00:00.000000Z',
     can_reply: false,
     items_count: 1,
+    created_at: '2026-12-07T08:00:00.000000Z',
+    total: '450.00',
     items: [
       {
         id: 21,
-        part: { number: '81110-06A40', name: 'فانوس كامري' },
+        part: lamp,
         quantity: 2,
+        unit_price: '225.00',
+        line_total: '450.00',
         status: 'available',
         status_label: 'متوفرة',
       },
@@ -49,6 +64,8 @@ function shipment(): Shipment {
     receipt_due_at: '2026-12-11T06:30:00.000000Z',
     items_count: 2,
     has_in_transit_items: true,
+    total: '2040.00',
+    stage: { value: 'in_transit', label: 'في الطريق' },
     shipping: {
       organization_name: 'مؤسسة تجريبية',
       trader_name: 'تاجر تجريبي',
@@ -59,8 +76,10 @@ function shipment(): Shipment {
     items: [
       {
         id: 1,
-        part: { number: '81110-06A40', name: 'فانوس كامري' },
+        part: lamp,
         quantity: 2,
+        unit_price: '1000.00',
+        line_total: '2000.00',
         unit_net: '950.00',
         line_net: '1900.00',
         stage: { value: 'cancelled', label: 'ملغى' },
@@ -69,10 +88,21 @@ function shipment(): Shipment {
       },
       {
         id: 2,
-        part: { number: '04152-YZZA1', name: 'فلتر زيت' },
+        part: {
+          id: 13,
+          number: '04152-YZZA1',
+          name: 'فلتر زيت',
+          type: null,
+          type_label: null,
+          brand: null,
+          brand_logo: null,
+          origin: null,
+        },
         quantity: 1,
-        unit_net: '40.00',
-        line_net: '40.00',
+        unit_price: '40.00',
+        line_total: '40.00',
+        unit_net: '38.00',
+        line_net: '38.00',
         stage: { value: 'in_transit', label: 'في الطريق' },
         cancel_cause: null,
         can_report_out_of_stock: true,
@@ -92,14 +122,40 @@ async function openWith(details: SupplierOrderDetails) {
   return document.body.textContent ?? ''
 }
 
+/** The drawer's item rows, as text. */
+function itemRows(): string[] {
+  return [...document.body.querySelectorAll('[aria-labelledby="order-items-title"] li')].map(
+    (row) => row.textContent ?? '',
+  )
+}
+
 describe('SupplierOrderDetailsDrawer', () => {
   it('hides the trader before payment: a request has no shipping details', async () => {
     const text = await openWith(requestDetails(request(), new Date('2026-12-09T12:00:00Z')))
 
     expect(text).toContain('#7KQ2M9XH4P')
+    expect(text).toContain('07/12/2026')
     expect(text).toContain('بانتظار الدفع')
     expect(text).toContain('فانوس كامري')
     expect(text).toContain('سيتم اظهار البيانات بعد اتمام الدفع')
+  })
+
+  it("shows each part's type, origin and brand, its line and the order's total", async () => {
+    await openWith(requestDetails(request(), new Date('2026-12-09T12:00:00Z')))
+
+    const [row] = itemRows()
+    expect(row).toContain('أصلي')
+    expect(row).toContain('اليابان')
+    expect(row).toContain('تويوتا')
+    expect(row).toContain('2 قطع')
+    expect(row).toContain('450.00')
+    const logo = document.body.querySelector<HTMLImageElement>('li img')
+    expect(logo?.getAttribute('src')).toBe('https://cdn.test/brands/toyota.png')
+    const total = [...document.body.querySelectorAll('p')].find((line) =>
+      line.textContent?.includes('الاجمالي:'),
+    )
+    expect(total?.textContent).toContain('450')
+    expect(total?.textContent).not.toContain('—')
   })
 
   it("shows the trader's shipping details once paid, and which items not to ship", async () => {
@@ -109,11 +165,18 @@ describe('SupplierOrderDetailsDrawer', () => {
     expect(text).toContain('+966500000000')
     expect(text).toContain('حي تجريبي، شارع 1، الرياض')
     expect(text).not.toContain('سيتم اظهار البيانات بعد اتمام الدفع')
-    // The shipment is in its receipt period; its cancelled item says so.
+    // The shipment is in its receipt period (its stage); its cancelled item says so.
     expect(text).toContain('في مدة الاستلام')
     expect(text).toContain('ملغى')
-    expect(text).toContain('1900.00')
     expect(text).toContain('08/12/2026')
+    // The supplier's price before VAT, not its net after the commission.
+    const [first, second] = itemRows()
+    expect(first).toContain('2000.00')
+    expect(text).not.toContain('1900.00')
+    // A part the catalogue does not classify shows no tags.
+    expect(second).not.toContain('أصلي')
+    expect(second).toContain('40.00')
+    expect(text).toContain('2040')
   })
 
   it('says the details are loading, and the error with a retry', async () => {

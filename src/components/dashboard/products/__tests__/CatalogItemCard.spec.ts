@@ -64,7 +64,7 @@ describe('CatalogItemCard', () => {
 
     expect(card.get('input[type="checkbox"]').attributes('disabled')).toBeDefined()
     expect(card.text()).toContain('لديك عرض على هذه القطعة.')
-    expect(card.get('a').attributes('href')).toBe('/dashboard/products/new?id=31&part=81110-06A40')
+    expect(card.get('a').attributes('href')).toBe('/dashboard/products/new?id=31')
   })
 
   it('takes no price for a part picked as an alternative', () => {

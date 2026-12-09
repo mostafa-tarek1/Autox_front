@@ -6,6 +6,9 @@
         "heldWithReason": "السحب من رصيدك معلّق من الإدارة: {reason}",
         "needsAccount": "أضف حسابًا بنكيًا من ملفك الشخصي، ويمكنك السحب بعد اعتماده"
       },
+      "invoices": {
+        "failedHint": "تعذر إصدار الفاتورة من النظام المحاسبي، وفريق AutoX يتابعها"
+      },
       "withdraw": {
         "errors": {
           "amountBelowMinimum": "أقل مبلغ للسحب {min} ريال"

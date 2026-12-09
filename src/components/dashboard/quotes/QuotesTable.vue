@@ -10,8 +10,8 @@ import type { SupplierQuote } from './types'
 
 /**
  * Quotes table (Figma "Frame 763" + "Frame 762" rows): table on desktop, cards on phones. The
- * number is the request's reference (the API has no sequential one), the date the offer's; a dash
- * where the API sends nothing (no offer yet, or a price the list does not carry).
+ * number is the request's reference (the API has no sequential one), the date the invitation's
+ * (`created_at`), the price the offer before VAT (`offered_total`); a dash without a standing offer.
  */
 defineProps<{ quotes: SupplierQuote[] }>()
 const emit = defineEmits<{ view: [quote: SupplierQuote] }>()
@@ -58,7 +58,7 @@ const widths = ['w-[98px]', 'w-[199px]', 'w-[174px]', 'w-[112px]', 'w-[373px]']
           </dd>
           <dt class="text-secondary">{{ t('dashboard.quotes.columns.date') }}</dt>
           <dd class="text-ink tabular-nums">
-            {{ quote.quotedAt ? formatDate(quote.quotedAt) : '—' }}
+            {{ formatDate(quote.createdAt) }}
           </dd>
         </dl>
         <button
@@ -117,7 +117,7 @@ const widths = ['w-[98px]', 'w-[199px]', 'w-[174px]', 'w-[112px]', 'w-[373px]']
             <span v-else class="text-body-md text-placeholder" aria-hidden="true">—</span>
           </td>
           <td class="text-body-md text-secondary tabular-nums">
-            {{ quote.quotedAt ? formatDate(quote.quotedAt) : '—' }}
+            {{ formatDate(quote.createdAt) }}
           </td>
           <td><QuoteStatusChip :status="quote.status" /></td>
           <td class="pe-4">

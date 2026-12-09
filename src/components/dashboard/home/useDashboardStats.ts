@@ -1,17 +1,31 @@
 import { ref } from 'vue'
 
-import { fetchWalletBalances } from '@/services/api/supplier/home'
+import { fetchSupplierStats, fetchWalletBalances } from '@/services/api/supplier/home'
 import { amount } from '@/services/api/types'
 
 import { unknownStats, type DashboardStatsData } from './supplierOrders'
 
 /**
- * The home's four tiles. The balances come from `GET supplier/wallet` (spec 012 §2: «رصيد معلق»
- * = `restricted`, «رصيد قابل للسحب» = `withdrawable`). No endpoint gives the supplier its orders
- * count or total sales: they show «—» unless the supplier has had no order at all, when both are 0.
+ * The home's four tiles. «عدد الطلبات» and «اجمالي المبيعات» come from `GET supplier/stats`
+ * (spec 025 §5: paid orders, sales at the supplier's price before VAT), the balances from
+ * `GET supplier/wallet` (012 §2: «رصيد معلق» = `restricted`, «رصيد قابل للسحب» = `withdrawable`).
+ * Each read on its own: a tile whose read fails keeps its «—».
  */
 export function useDashboardStats() {
   const stats = ref<DashboardStatsData>({ ...unknownStats })
+
+  async function loadFigures(): Promise<void> {
+    try {
+      const figures = await fetchSupplierStats()
+      stats.value = {
+        ...stats.value,
+        ordersCount: figures.orders_count,
+        totalSales: amount(figures.total_sales),
+      }
+    } catch {
+      // The tiles keep their dash; the page says what failed elsewhere.
+    }
+  }
 
   async function loadBalances(): Promise<void> {
     try {
@@ -22,14 +36,13 @@ export function useDashboardStats() {
         withdrawableBalance: amount(wallet.withdrawable),
       }
     } catch {
-      // The tiles keep their dash; the page says what failed elsewhere.
+      // As above.
     }
   }
 
-  /** Nothing was ever asked of or paid to this supplier. */
-  function noOrdersYet(): void {
-    stats.value = { ...stats.value, ordersCount: 0, totalSales: 0 }
+  async function loadStats(): Promise<void> {
+    await Promise.all([loadFigures(), loadBalances()])
   }
 
-  return { stats, loadBalances, noOrdersYet }
+  return { stats, loadStats }
 }

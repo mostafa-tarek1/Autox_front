@@ -150,17 +150,46 @@ describe('«قطع الغيار»', () => {
     expect(requests.at(-1)?.path).toBe('supplier/offers?search=06a1&page=1')
   })
 
-  it('orders the page shown by price, the API taking no order', async () => {
+  it('asks the API for each order from page 1, and shows the rows in its order', async () => {
     const { wrapper, requests } = await mountView(
       ProductsView,
       '/dashboard/products',
-      offersHandler(),
+      offersHandler((request) =>
+        request.url.searchParams.get('sort') === 'lowest'
+          ? { data: { offers: [offer(2, { price: '80.00' }), offer(1)], meta: page(2, 3) } }
+          : null,
+      ),
     )
-    await wrapper.get('select').setValue('priceAsc')
+    await buttonWith(wrapper, '2').trigger('click')
+    await flushPromises()
 
+    const select = wrapper.get('select')
+    expect(
+      [...(select.element as HTMLSelectElement).options].map((option) => option.value),
+    ).toEqual(['', 'newest', 'priceAsc', 'priceDesc'])
+    for (const sort of ['priceAsc', 'priceDesc', 'newest', '']) {
+      await select.setValue(sort)
+      await flushPromises()
+    }
+
+    expect(requests.map((request) => request.path)).toEqual([
+      'supplier/offers?page=1',
+      'supplier/offers?page=2',
+      'supplier/offers?sort=lowest&page=1',
+      'supplier/offers?sort=highest&page=1',
+      'supplier/offers?sort=newest&page=1',
+      'supplier/offers?page=1',
+    ])
+    await select.setValue('priceAsc')
+    await flushPromises()
     const numbers = wrapper.findAll('li span[dir="ltr"]').map((cell) => cell.text())
     expect(numbers).toEqual(['81110-06A12', '81110-06A11'])
-    expect(requests).toHaveLength(1)
+  })
+
+  it('keeps the search within the 100 characters the API takes', async () => {
+    const { wrapper } = await mountView(ProductsView, '/dashboard/products', offersHandler())
+
+    expect(wrapper.get('input[type="search"]').attributes('maxlength')).toBe('100')
   })
 
   it("pauses an offer with the switch and shows the API's answer", async () => {
@@ -462,6 +491,40 @@ describe('«اضافة قطع غيار» from the catalogue', () => {
     expect(wrapper.getComponent(ProductsSuccessModal).props('open')).toBe(false)
   })
 
+  it('offers «الأحدث» only, asked of the API from page 1, and searches without it', async () => {
+    const { wrapper, requests } = await mountView(
+      CatalogView,
+      '/dashboard/products/catalog',
+      (request) =>
+        request.path.startsWith('supplier/catalog/parts')
+          ? { data: { parts, meta: page(3, 2) } }
+          : { status: 404 },
+    )
+    await buttonWith(wrapper, '2').trigger('click')
+    await flushPromises()
+
+    const select = wrapper.get('select')
+    expect([...(select.element as HTMLSelectElement).options].map((option) => option.text)).toEqual(
+      ['اختر', 'الأحدث'],
+    )
+    await select.setValue('newest')
+    await flushPromises()
+    vi.useFakeTimers()
+    await wrapper.get('input[type="search"]').setValue('06a4')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+    await select.setValue('')
+    await flushPromises()
+
+    expect(requests.map((request) => request.path)).toEqual([
+      'supplier/catalog/parts?page=1',
+      'supplier/catalog/parts?page=2',
+      'supplier/catalog/parts?sort=newest&page=1',
+      'supplier/catalog/parts?search=06a4&sort=newest&page=1',
+      'supplier/catalog/parts?search=06a4&page=1',
+    ])
+  })
+
   it("adds the picked parts to the offer's alternatives, without prices", async () => {
     const { wrapper, requests } = await mountView(
       CatalogView,
@@ -489,6 +552,35 @@ describe('«اضافة قطع غيار» from the catalogue', () => {
 })
 
 describe('«اضافة قطعة جديدة»', () => {
+  const filters = {
+    part_types: [
+      { value: 'original', label: 'أصلي' },
+      { value: 'aftermarket', label: 'تجاري' },
+    ],
+    car_brands: [
+      { id: 1, name: 'تويوتا', logo: null },
+      { id: 2, name: 'كيا', logo: null },
+    ],
+    origin_countries: [
+      { id: 3, name: 'اليابان' },
+      { id: 4, name: 'تايوان' },
+    ],
+  }
+  const noParts = { data: { parts: [], meta: page(0) } }
+
+  /** The lists and the number lookups (nothing found), then `extra` for the rest. */
+  function newPartHandler(extra: (request: RecordedRequest) => FakeReply) {
+    return (request: RecordedRequest): FakeReply => {
+      if (request.path === 'supplier/catalog/filters') {
+        return { data: filters }
+      }
+      if (request.path.startsWith('supplier/catalog/parts')) {
+        return noParts
+      }
+      return extra(request)
+    }
+  }
+
   async function fill(wrapper: VueWrapper, number: string) {
     vi.useFakeTimers()
     const inputs = wrapper.findAll('input')
@@ -496,38 +588,39 @@ describe('«اضافة قطعة جديدة»', () => {
     vi.advanceTimersByTime(400)
     await flushPromises()
     await inputs[1]!.setValue('رفرف أمامي')
+    const selects = wrapper.findAll('select')
+    if (!(selects[1]!.element as HTMLSelectElement).disabled) {
+      await selects[1]!.setValue(4)
+      await selects[2]!.setValue(1)
+    }
     await wrapper.get('input[inputmode="decimal"]').setValue('120')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
   }
 
-  const noParts = { data: { parts: [], meta: page(0) } }
-
-  it('adds a part the catalogue lacks, for the admin to review', async () => {
+  it('adds a part the catalogue lacks, for the admin to review, with the ids picked', async () => {
     const { wrapper, requests } = await mountView(
       ProductNewView,
       '/dashboard/products/new',
-      (request) =>
-        request.path.startsWith('supplier/catalog/parts')
-          ? noParts
-          : {
-              status: 201,
-              data: offer(51, { part: part(70, { number: 'NEW-1', status: 'pending' }) }),
-            },
+      newPartHandler(() => ({
+        status: 201,
+        data: offer(51, { part: part(70, { number: 'NEW-1', status: 'pending' }) }),
+      })),
     )
 
     await fill(wrapper, 'NEW-1')
 
     expect(requests.map((request) => [request.method, request.path])).toEqual([
-      ['GET', 'supplier/catalog/parts?search=NEW-1&page=1'],
+      ['GET', 'supplier/catalog/filters'],
+      ['GET', 'supplier/catalog/parts?number=NEW-1'],
       ['POST', 'supplier/parts'],
     ])
-    expect(requests[1]!.body).toEqual({
+    expect(requests[2]!.body).toEqual({
       number: 'NEW-1',
       name: 'رفرف أمامي',
       type: 'original',
-      brand: 'Toyota',
-      origin: 'Taiwan',
+      car_brand_id: 1,
+      origin_country_id: 4,
       price: '120',
       quantity: null,
     })
@@ -536,22 +629,70 @@ describe('«اضافة قطعة جديدة»', () => {
     expect(modal.props('tone')).toBe('review')
   })
 
-  it('offers on the existing part when the number turns out to be in the catalogue', async () => {
+  it('reads the lists again when they could not be read', async () => {
+    let fail = true
+    const { wrapper, requests } = await mountView(
+      ProductNewView,
+      '/dashboard/products/new',
+      (request) =>
+        request.path === 'supplier/catalog/filters' && fail
+          ? { status: 500, message: 'خطأ في الخادم.' }
+          : newPartHandler(() => ({ status: 404 }))(request),
+    )
+    const alert = wrapper.get('[role="alert"]')
+    expect(alert.text()).toContain('تعذر تحميل قوائم النوع وبلد الصنع وماركة السيارة')
+    fail = false
+    await alert.get('button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    const countries = wrapper.findAll('select')[1]!.findAll('option')
+    expect(countries.map((option) => option.text())).toEqual(['اختر', 'اليابان', 'تايوان'])
+    expect(requests.map((request) => request.path)).toEqual([
+      'supplier/catalog/filters',
+      'supplier/catalog/filters',
+    ])
+  })
+
+  it('offers on the catalogue part with the typed number, without its brand or country', async () => {
     const { wrapper, requests } = await mountView(
       ProductNewView,
       '/dashboard/products/new',
       (request) => {
-        if (request.path.startsWith('supplier/catalog/parts')) {
-          return noParts
+        if (request.path === 'supplier/catalog/filters') {
+          return { data: filters }
         }
-        return request.path === 'supplier/parts'
+        if (request.path.startsWith('supplier/catalog/parts')) {
+          return { data: { parts: [catalogPart(12)], meta: page(1) } }
+        }
+        return { status: 201, data: offer(52, { part: part(12) }) }
+      },
+    )
+
+    await fill(wrapper, '8111006a12')
+
+    expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      'GET supplier/catalog/filters',
+      'GET supplier/catalog/parts?number=8111006a12',
+      'POST supplier/offers',
+    ])
+    expect(requests.at(-1)!.body).toEqual({ part_id: 12, price: '120', quantity: null })
+    expect(wrapper.getComponent(ProductsSuccessModal).props('tone')).toBe('success')
+  })
+
+  it('offers on the existing part when the number turns out to be in the catalogue', async () => {
+    const { wrapper, requests } = await mountView(
+      ProductNewView,
+      '/dashboard/products/new',
+      newPartHandler((request) =>
+        request.path === 'supplier/parts'
           ? {
               status: 409,
               message: 'القطعة موجودة في الكتالوج.',
               data: { part_id: 12, status: 'active' },
             }
-          : { status: 201, data: offer(52, { part: part(12) }) }
-      },
+          : { status: 201, data: offer(52, { part: part(12) }) },
+      ),
     )
 
     await fill(wrapper, 'NEW-2')
@@ -567,14 +708,14 @@ describe('«اضافة قطعة جديدة»', () => {
   })
 
   it("puts the API's refusal under the field it is about", async () => {
-    const { wrapper } = await mountView(ProductNewView, '/dashboard/products/new', (request) =>
-      request.path.startsWith('supplier/catalog/parts')
-        ? noParts
-        : {
-            status: 422,
-            message: 'تحقق من البيانات.',
-            data: [{ quantity: ['الكمية كبيرة جدًا.'] }],
-          },
+    const { wrapper } = await mountView(
+      ProductNewView,
+      '/dashboard/products/new',
+      newPartHandler(() => ({
+        status: 422,
+        message: 'تحقق من البيانات.',
+        data: [{ quantity: ['الكمية كبيرة جدًا.'] }],
+      })),
     )
 
     await fill(wrapper, 'NEW-3')
@@ -583,17 +724,46 @@ describe('«اضافة قطعة جديدة»', () => {
     expect(wrapper.getComponent(ProductsSuccessModal).props('open')).toBe(false)
   })
 
+  it('puts a refused brand or country id under the brand or the country', async () => {
+    const { wrapper } = await mountView(
+      ProductNewView,
+      '/dashboard/products/new',
+      newPartHandler(() => ({
+        status: 422,
+        message: 'تحقق من البيانات.',
+        data: [
+          {
+            car_brand_id: ['الماركة المختارة غير متاحة.'],
+            origin_country_id: ['بلد الصنع المختار غير متاح.'],
+          },
+        ],
+      })),
+    )
+
+    await fill(wrapper, 'NEW-4')
+
+    /** The error line of the n-th select's field. */
+    const errorOf = (index: number) =>
+      wrapper
+        .findAll('select')
+        [index]!.element.parentElement!.parentElement!.querySelector('[role="alert"]')
+        ?.textContent?.trim()
+    expect(errorOf(1)).toBe('بلد الصنع المختار غير متاح.')
+    expect(errorOf(2)).toBe('الماركة المختارة غير متاحة.')
+    expect(wrapper.text()).not.toContain('تحقق من البيانات.')
+  })
+
   it('edits the price of an offer opened from its link and clears its quantity', async () => {
     const { wrapper, requests } = await mountView(
       ProductNewView,
-      '/dashboard/products/new?id=77&part=81110-06A87',
+      '/dashboard/products/new?id=77',
       (request) =>
         request.method === 'GET'
-          ? { data: { offers: [offer(77, { reserved_quantity: 2 })], meta: page(1) } }
+          ? { data: offer(77, { reserved_quantity: 2 }) }
           : { data: offer(77, { price: '900.00', quantity: null }) },
     )
 
-    expect(requests[0]!.path).toBe('supplier/offers?search=81110-06A87&page=1')
+    expect(requests.map((request) => request.path)).toEqual(['supplier/offers/77'])
     expect(wrapper.get('h1').text()).toBe('تعديل بيانات القطعة')
     expect(wrapper.text()).toContain('متاح 3 + محجوز 2 بانتظار الدفع')
     await wrapper.get('input[inputmode="decimal"]').setValue('900')
@@ -609,13 +779,26 @@ describe('«اضافة قطعة جديدة»', () => {
     expect(wrapper.getComponent(ProductsSuccessModal).props('open')).toBe(true)
   })
 
+  it("says so when the offer to edit is not the supplier's", async () => {
+    const { wrapper } = await mountView(ProductNewView, '/dashboard/products/new?id=78', () => ({
+      status: 404,
+      message: 'غير موجود.',
+    }))
+
+    expect(wrapper.text()).toContain('لم نجد هذه القطعة ضمن قطع الغيار الخاصة بك')
+    expect(wrapper.find('form').exists()).toBe(false)
+  })
+
   it('links a catalogue part as an alternative, and refuses a number the catalogue lacks', async () => {
     const { wrapper, requests } = await mountView(
       ProductNewView,
       '/dashboard/products/new?alternativeFor=5',
       (request) => {
+        if (request.path === 'supplier/catalog/filters') {
+          return { data: filters }
+        }
         if (request.path.startsWith('supplier/catalog/parts')) {
-          return request.url.searchParams.get('search') === '81110-06A12'
+          return request.url.searchParams.get('number') === '81110-06A12'
             ? { data: { parts: [catalogPart(12)], meta: page(1) } }
             : noParts
         }

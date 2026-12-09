@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import InfoIcon from '@/assets/icons/information-circle--solid-rounded.svg'
 import TickIcon from '@/assets/icons/tick-02--solid-standard.svg'
+import LegalDocument from '@/components/public/legal/LegalDocument.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { useDateTime } from '@/composables/useDateTime'
@@ -12,17 +13,21 @@ import { ApiError } from '@/services/api/client'
 import {
   acceptSupplierTerms,
   fetchSupplierTerms,
-  termsBody,
+  isNewerThanAccepted,
+  termsBlocks,
+  termsSections,
   type SupplierTerms,
 } from '@/services/api/supplier/terms'
 import { useSupplierSessionStore } from '@/stores/supplierSession'
 
 /**
  * Supplier terms inside the dashboard (Figma 1314:13662), from `GET supplier/terms`: the published
- * version, its date and text, and whether the supplier accepted it. Accepting sends the version
+ * version, its date and its blocks as numbered sections with their contents list (as on the public
+ * terms page), and whether the supplier accepted it. «صدر إصدار جديد» shows only to a supplier who
+ * accepted an older version (`accepted_version`), with when it did. Accepting sends the version
  * shown; a newer one published meanwhile (`409`) is read and shown instead. Read once mounted, as
- * the page is pre-rendered without a session. The text is plain (the admin's textarea): its lines
- * are kept as written, in the UI language (Urdu falls back to the binding Arabic).
+ * the page is pre-rendered without a session. The blocks follow the UI language (Urdu falls back
+ * to the binding Arabic).
  */
 const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
@@ -34,7 +39,10 @@ const loadError = ref('')
 const isAccepting = ref(false)
 const acceptError = ref('')
 
-const body = computed(() => (terms.value ? termsBody(terms.value, locale.value) : ''))
+const sections = computed(() =>
+  terms.value ? termsSections(termsBlocks(terms.value, locale.value)) : [],
+)
+const isNewVersion = computed(() => (terms.value ? isNewerThanAccepted(terms.value) : false))
 
 async function load(): Promise<void> {
   loadError.value = ''
@@ -56,7 +64,12 @@ async function accept(): Promise<void> {
   acceptError.value = ''
   try {
     await acceptSupplierTerms(version)
-    terms.value = { ...terms.value, accepted: true }
+    terms.value = {
+      ...terms.value,
+      accepted: true,
+      accepted_version: version,
+      accepted_at: new Date().toISOString(),
+    }
     session.markTermsAccepted(version)
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) {
@@ -99,26 +112,37 @@ async function accept(): Promise<void> {
             {{ t('dashboard.terms.publishedOn', { date: formatDate(terms.published_at) }) }}
           </p>
         </div>
-        <p
-          v-if="terms.accepted"
-          class="flex items-center gap-2 text-body-md text-success"
-          role="status"
-        >
-          <TickIcon class="size-5 shrink-0" aria-hidden="true" />
-          {{ t('dashboard.terms.accepted') }}
-        </p>
-        <div v-else class="flex flex-col gap-3 sm:items-end">
-          <p class="flex items-center gap-2 text-body-sm text-orange">
-            <InfoIcon class="size-4 shrink-0" aria-hidden="true" />
-            {{ t('dashboard.terms.newVersion') }}
+        <div v-if="terms.accepted" class="flex flex-col gap-1 sm:items-end">
+          <p class="flex items-center gap-2 text-body-md text-success" role="status">
+            <TickIcon class="size-5 shrink-0" aria-hidden="true" />
+            {{ t('dashboard.terms.accepted') }}
           </p>
+          <p v-if="terms.accepted_at" class="text-body-sm text-secondary">
+            {{ t('dashboard.terms.acceptedOn', { date: formatDate(terms.accepted_at) }) }}
+          </p>
+        </div>
+        <div v-else class="flex flex-col gap-3 sm:items-end">
+          <div v-if="isNewVersion" class="flex flex-col gap-1 sm:items-end">
+            <p class="flex items-center gap-2 text-body-sm text-orange">
+              <InfoIcon class="size-4 shrink-0" aria-hidden="true" />
+              {{ t('dashboard.terms.newVersion') }}
+            </p>
+            <p v-if="terms.accepted_at" class="text-body-sm text-secondary">
+              {{
+                t('dashboard.terms.acceptedEarlier', {
+                  version: terms.accepted_version,
+                  date: formatDate(terms.accepted_at),
+                })
+              }}
+            </p>
+          </div>
           <BaseButton :loading="isAccepting" @click="accept">
             {{ t('dashboard.terms.accept') }}
           </BaseButton>
           <p v-if="acceptError" class="text-body-sm text-error" role="alert">{{ acceptError }}</p>
         </div>
       </section>
-      <article class="text-body-sm whitespace-pre-line text-ink">{{ body }}</article>
+      <LegalDocument :sections="sections" embedded />
     </template>
   </div>
 </template>

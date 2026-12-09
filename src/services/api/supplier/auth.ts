@@ -4,10 +4,11 @@ import { supplierApi } from '@/services/api/supplier/client'
 
 /**
  * Supplier sign-in by SMS code (spec 004 §الدخول): the same steps as the trader's (`sign-in` sends
- * a code, `verify` trades it for a JWT), under `supplier/auth/`. The JWT lasts 60 minutes and
- * cannot be renewed (there is no `supplier/auth/refresh`): a `401` means signing in again.
+ * a code, `verify` trades it for a JWT), under `supplier/auth/`. The JWT lasts 60 minutes and is
+ * renewed by `refresh` (spec 025 §1) for two weeks from the code sign-in, as the trader's is; past
+ * that, a `401` means signing in again.
  *
- * These calls send no token: a supplier who signs in has none, or an old one.
+ * These calls send no token but the one given: a supplier who signs in has none, or an old one.
  */
 
 /** The account as `auth/verify` returns it: `me` without its terms, readiness and profile. */
@@ -43,6 +44,15 @@ export function supplierResendCode(otpToken: string): Promise<OtpChallenge> {
     body: { otp_token: otpToken },
     token: null,
   })
+}
+
+/**
+ * Trades `token`, even expired, for a new one (`POST supplier/auth/refresh`, 10 a minute); `token`
+ * stops working at once. `401` = revoked (sign-out, new phone, suspension), renewed already, or two
+ * weeks past the code sign-in; `403` `{status, status_reason}` = suspended without being revoked.
+ */
+export function refreshSupplierSession(token: string): Promise<SupplierSession> {
+  return supplierApi<SupplierSession>('auth/refresh', { method: 'POST', token })
 }
 
 /** Revokes `token`. The server answers `200` for any valid token, `403` for a suspended one. */

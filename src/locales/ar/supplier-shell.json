@@ -5,6 +5,16 @@
     },
     "suspended": {
       "reasonTitle": "سبب الايقاف:"
+    },
+    "terms": {
+      "acceptedOn": "تاريخ الموافقة {date}",
+      "acceptedEarlier": "وافقت على الإصدار {version} بتاريخ {date}"
+    }
+  },
+  "notifications": {
+    "withdrawal": {
+      "reference": "رقم طلب السحب: {reference}",
+      "reason": "السبب: {reason}"
     }
   }
 }

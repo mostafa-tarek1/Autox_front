@@ -126,6 +126,26 @@ describe('supplier sign-in', () => {
     expect(router.options.history.state.reason).toBe('مستندات منتهية')
   })
 
+  it('shows the suspended screen when the code step says the supplier is suspended', async () => {
+    // A suspension revokes the tokens: the renewal's 401 led here, and the sign-in says why.
+    useServer(() => ({
+      status: 403,
+      message: 'حسابك موقوف.',
+      data: { status: 'suspended', status_reason: 'مستندات منتهية' },
+    }))
+    const { wrapper, router } = await mountView(VerifyOtpView, {
+      name: 'supplier-verify',
+      state: { otpToken: 'otp-supplier-1', codeLength: 4, redirect: '/dashboard/quotes' },
+    })
+
+    await wrapper.get('input').setValue('1234')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('dashboard-suspended')
+    expect(router.options.history.state.reason).toBe('مستندات منتهية')
+    expect(localStorage.getItem(SUPPLIER_TOKEN_STORAGE_KEY)).toBeNull()
+  })
+
   it("keeps the supplier's token apart from the trader's and opens the page asked for", async () => {
     const { requests } = useServer(() => ({
       data: { token: 'jwt-supplier', supplier: signedInSupplier },

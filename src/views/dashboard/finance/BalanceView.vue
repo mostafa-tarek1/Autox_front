@@ -10,10 +10,9 @@ import WalletRemoveIcon from '@/assets/icons/wallet-remove-01--duotone-rounded.s
 import InfoHint from '@/components/account/InfoHint.vue'
 import BalanceCard from '@/components/dashboard/finance/BalanceCard.vue'
 import {
-  sortFinanceRows,
+  FINANCE_API_SORT,
   transactionRow,
   type FinanceSort,
-  type SupplierTransaction,
 } from '@/components/dashboard/finance/financeRows'
 import FinanceSortMenu from '@/components/dashboard/finance/FinanceSortMenu.vue'
 import TransactionsTable from '@/components/dashboard/finance/TransactionsTable.vue'
@@ -22,21 +21,23 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
-import { formatDate, riyadhDay } from '@/composables/useDateTime'
+import { riyadhDay } from '@/composables/useDateTime'
 import {
   fetchSupplierWallet,
   fetchSupplierWalletEntries,
+  fetchSupplierWalletExport,
   type SupplierWallet,
   type SupplierWalletEntry,
 } from '@/services/api/supplier/wallet'
 import { amount, type PageMeta } from '@/services/api/types'
 
 /**
- * Supplier balance & transactions (Figma 799:8040; spec 012 §2). The total is what the supplier is
- * owed: the restricted dues (the «رصيد معلق», items still in their delivery and return window) and
- * the available balance. The movements are its ledger, 20 per page, newest first; the API takes no
- * order nor export, so the sort menu and «تحميل Excel» work on the page shown. A held wallet
- * (C-190) or one without an approved bank account cannot withdraw, and says why.
+ * Supplier balance & transactions (Figma 799:8040; spec 012 §2, 025 §10). The total is what the
+ * supplier is owed: the restricted dues (the «رصيد معلق», items still in their delivery and return
+ * window) and the available balance, as the API adds them up. The movements are its ledger, 20 per
+ * page, newest first; the sort menu asks the API for another order from page 1, and «تحميل Excel»
+ * downloads the server's CSV of the whole ledger. A held wallet (C-190) or one without an approved
+ * bank account cannot withdraw, and says why.
  */
 const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
@@ -48,9 +49,11 @@ const sort = ref<FinanceSort | null>(null)
 const page = ref(1)
 const isLoading = ref(true)
 const error = ref('')
+const isExporting = ref(false)
 const isWithdrawOpen = ref(false)
 const isWithdrawSent = ref(false)
 
+const total = computed(() => amount(wallet.value?.total))
 const restricted = computed(() => amount(wallet.value?.restricted))
 const available = computed(() => amount(wallet.value?.available))
 const withdrawable = computed(() => amount(wallet.value?.withdrawable))
@@ -61,7 +64,7 @@ const needsAccount = computed(
   () => wallet.value !== null && !wallet.value.has_approved_iban && available.value > 0,
 )
 const totalPages = computed(() => Math.max(1, meta.value?.last_page ?? 1))
-const rows = computed(() => sortFinanceRows(entries.value.map(transactionRow), sort.value))
+const rows = computed(() => entries.value.map(transactionRow))
 
 async function loadWallet(): Promise<void> {
   try {
@@ -77,7 +80,9 @@ async function loadEntries(): Promise<void> {
   const current = ++generation
   isLoading.value = true
   try {
-    const result = await fetchSupplierWalletEntries(page.value)
+    const result = await fetchSupplierWalletEntries(page.value, {
+      sort: sort.value ? FINANCE_API_SORT[sort.value] : undefined,
+    })
     if (current === generation) {
       entries.value = result.entries
       meta.value = result.meta
@@ -101,11 +106,8 @@ watch(page, loadEntries)
 /** Labels come back in the request's language only. */
 watch(locale, loadEntries)
 
-/** The request is pending: its amount left the available balance, so both are read again. */
-function onWithdrawSubmitted(): void {
-  isWithdrawSent.value = true
-  error.value = ''
-  void loadWallet()
+/** Reads the ledger again from its first page. */
+function reloadFromFirstPage(): void {
   if (page.value === 1) {
     void loadEntries()
   } else {
@@ -113,35 +115,37 @@ function onWithdrawSubmitted(): void {
   }
 }
 
-function typeName(row: SupplierTransaction): string {
-  return row.type ? t(`dashboard.finance.types.${row.type}`) : row.typeLabel
+/** The API orders the whole ledger: another order starts again from page 1. */
+watch(sort, reloadFromFirstPage)
+
+/** The request is pending: its amount left the available balance, so both are read again. */
+function onWithdrawSubmitted(): void {
+  isWithdrawSent.value = true
+  error.value = ''
+  void loadWallet()
+  reloadFromFirstPage()
 }
 
-/** A CSV of the movements shown (the API has no supplier export). */
-function downloadExcel(): void {
-  const cell = (value: string) => (/[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value)
-  const header = ['reference', 'amount', 'type', 'date', 'note', 'status']
-    .map((key) => cell(t(`dashboard.finance.columns.${key}`)))
-    .join(',')
-  const lines = rows.value.map((row) =>
-    [
-      row.reference ?? '',
-      row.amount.toFixed(2),
-      typeName(row),
-      formatDate(row.date),
-      row.note ?? t('dashboard.finance.noNote'),
-      t(`dashboard.finance.statuses.${row.status}`),
-    ]
-      .map(cell)
-      .join(','),
-  )
-  const csv = [header, ...lines].join('\n')
-  const url = URL.createObjectURL(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `transactions_${riyadhDay().replaceAll('-', '')}.csv`
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1_000)
+/** The server's CSV of the whole ledger, newest first (it takes no order nor page). */
+async function downloadExcel(): Promise<void> {
+  if (isExporting.value) {
+    return
+  }
+  isExporting.value = true
+  error.value = ''
+  try {
+    const url = URL.createObjectURL(await fetchSupplierWalletExport())
+    const link = Object.assign(document.createElement('a'), {
+      href: url,
+      download: `supplier_wallet_${riyadhDay().replaceAll('-', '')}.csv`,
+    })
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1_000)
+  } catch (caught) {
+    error.value = errorMessage(caught)
+  } finally {
+    isExporting.value = false
+  }
 }
 </script>
 
@@ -178,7 +182,7 @@ function downloadExcel(): void {
     >
       <BalanceCard
         :label="t('dashboard.finance.balance.total')"
-        :amount="restricted + available"
+        :amount="total"
         :icon="WalletDoneIcon"
       />
       <BalanceCard
@@ -218,6 +222,7 @@ function downloadExcel(): void {
           variant="soft"
           class="order-last sm:order-none"
           :disabled="!rows.length"
+          :loading="isExporting"
           @click="downloadExcel"
         >
           <template #icon><DownloadIcon class="size-5" aria-hidden="true" /></template>

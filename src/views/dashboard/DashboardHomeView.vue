@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -10,11 +10,9 @@ import QuoteOfferResultModal from '@/components/dashboard/quotes/QuoteOfferResul
 import {
   fromRequest,
   fromShipment,
-  pageRows,
   readPage,
   requestDetails,
   shipmentDetails,
-  visibleOrders,
   type SupplierOrder,
   type SupplierOrderDetails,
   type SupplierOrderSort,
@@ -36,17 +34,20 @@ import { readStoredSupplierToken } from '@/stores/supplierSession'
 /**
  * «الطلبات» (Figma 754:15572). The API has no single orders list: page N shows page N of the
  * availability requests (before payment, spec 008 §2) then page N of the shipments (after it,
- * 011 §2), each newest first. «الأقدم» reads both from their last page back; the search and
- * «الأعلى قيمة» work on the page shown (no supplier list takes `search` or `sort`). A supplier
- * with no offer and no order yet gets the welcome screen.
+ * 011 §2). The search (once typing stops) and the sort go to both lists (025 §6–7) and start again
+ * from the first page. A supplier with no offer and no order yet gets the welcome screen.
  */
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const errorMessage = useApiErrorMessage()
-const { stats, loadBalances, noOrdersYet } = useDashboardStats()
+const { stats, loadStats } = useDashboardStats()
+const SEARCH_DELAY = 300
 
 const rows = ref<SupplierOrder[]>([])
+/** The search box's text. */
+const query = ref('')
+/** The search sent: the box's text once typing stops. */
 const search = ref('')
 const sort = ref<SupplierOrderSort | null>(null)
 const page = ref(1)
@@ -59,19 +60,18 @@ const shipmentsMeta = ref<PageMeta | null>(null)
 const lastPage = computed(() =>
   Math.max(requestsMeta.value?.last_page ?? 1, shipmentsMeta.value?.last_page ?? 1),
 )
-const orders = computed(() => visibleOrders(rows.value, search.value, sort.value))
 
 let generation = 0
 
 async function load(): Promise<void> {
   const current = ++generation
-  const oldest = sort.value === 'oldest'
+  const filters = { search: search.value, sort: sort.value }
   isLoading.value = true
   error.value = ''
   try {
     const [requests, shipments] = await Promise.all([
-      readPage((n) => fetchAvailabilityRequests(n), page.value, requestsMeta.value, oldest),
-      readPage((n) => fetchShipments(n), page.value, shipmentsMeta.value, oldest),
+      readPage((n) => fetchAvailabilityRequests(n, filters), page.value, requestsMeta.value),
+      readPage((n) => fetchShipments(n, filters), page.value, shipmentsMeta.value),
     ])
     if (current !== generation) {
       return
@@ -80,12 +80,9 @@ async function load(): Promise<void> {
     requestsMeta.value = requests?.meta ?? requestsMeta.value
     shipmentsMeta.value = shipments?.meta ?? shipmentsMeta.value
     rows.value = [
-      ...pageRows(requests?.requests.map((entry) => fromRequest(entry, now)) ?? [], oldest),
-      ...pageRows(shipments?.shipments.map(fromShipment) ?? [], oldest),
+      ...(requests?.requests.map((entry) => fromRequest(entry, now)) ?? []),
+      ...(shipments?.shipments.map(fromShipment) ?? []),
     ]
-    if (requestsMeta.value?.total === 0 && shipmentsMeta.value?.total === 0) {
-      noOrdersYet()
-    }
   } catch (caught) {
     if (current === generation) {
       error.value = errorMessage(caught)
@@ -99,7 +96,8 @@ async function load(): Promise<void> {
 
 /** A supplier with no offer and no order yet starts from the welcome screen. */
 async function welcomeIfNew(): Promise<void> {
-  if (requestsMeta.value?.total !== 0 || shipmentsMeta.value?.total !== 0) {
+  // A search that finds nothing says nothing about the supplier's orders.
+  if (search.value || requestsMeta.value?.total !== 0 || shipmentsMeta.value?.total !== 0) {
     return
   }
   if ((await fetchOffersTotal().catch(() => null)) === 0) {
@@ -108,23 +106,29 @@ async function welcomeIfNew(): Promise<void> {
 }
 
 onMounted(async () => {
-  void loadBalances()
+  void loadStats()
   openLinkedShipment()
   await load()
   await welcomeIfNew()
 })
 watch(page, load)
-/** «الأقدم» reads the lists from their other end, from the first page; the others sort the page. */
-watch(
-  () => sort.value === 'oldest',
-  () => {
-    if (page.value === 1) {
-      void load()
-    } else {
-      page.value = 1
-    }
-  },
-)
+/** Another search or sort starts again from the first page; the page watcher loads it. */
+watch([search, sort], () => {
+  if (page.value === 1) {
+    void load()
+  } else {
+    page.value = 1
+  }
+})
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(query, (value) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    search.value = value.trim()
+  }, SEARCH_DELAY)
+})
+onBeforeUnmount(() => clearTimeout(searchTimer))
 
 const selected = ref<SupplierOrder | null>(null)
 const details = ref<SupplierOrderDetails | null>(null)
@@ -255,10 +259,10 @@ async function reply(items: AvailabilityReplyItem[]): Promise<void> {
     <DashboardStats :stats="stats" />
     <!-- «الغاء» stays hidden: no supplier endpoint cancels an order (see supplierOrders.ts). -->
     <SupplierOrdersTable
-      v-model:search="search"
+      v-model:search="query"
       v-model:sort="sort"
       v-model:page="page"
-      :orders="orders"
+      :orders="rows"
       :last-page="lastPage"
       :loading="isLoading"
       :error="error"

@@ -15,7 +15,6 @@ import ProductsSortSelect, {
 } from '@/components/dashboard/products/ProductsSortSelect.vue'
 import ProductsSuccessModal from '@/components/dashboard/products/ProductsSuccessModal.vue'
 import ProductsTable from '@/components/dashboard/products/ProductsTable.vue'
-import { forgetOffer, rememberOffers } from '@/components/dashboard/products/supplierProducts'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
@@ -23,16 +22,20 @@ import { ApiError } from '@/services/api/client'
 import {
   deleteOffer,
   fetchOffers,
+  OFFER_SEARCH_MAX,
   setOfferActive,
+  toSupplierProduct,
   uploadOffersFile,
+  type OfferSort,
   type SupplierOffer,
   type SupplierProduct,
 } from '@/services/api/supplier/products'
 
 /**
- * Supplier spare parts (754:15902): the supplier's offers (`GET supplier/offers`, 25 a page, the
- * latest updated first), searched by the API. The API takes no order: «الاقل سعرا» and «الاعلى
- * سعرا» order the page shown, «الأحدث» is the API's own order.
+ * Supplier spare parts (754:15902): the supplier's offers (`GET supplier/offers`, 25 a page),
+ * searched and ordered by the API (025 §8): «الأحدث» by when the offer was added, «الاقل سعرا» and
+ * «الاعلى سعرا» by its price; «اختر» is the API's own order, the latest updated first. A new search
+ * or order starts again from page 1.
  *
  * The switch pauses or resumes an offer, the trash deletes it, «اضافة عرض» sets its discount and
  * the Excel file is uploaded here, then followed on the review page.
@@ -41,6 +44,11 @@ const { t } = useI18n()
 const router = useRouter()
 const errorMessage = useApiErrorMessage()
 const SEARCH_DELAY = 300
+const API_SORT: Record<ProductSort, OfferSort> = {
+  newest: 'newest',
+  priceAsc: 'lowest',
+  priceDesc: 'highest',
+}
 
 const query = ref('')
 /** The search sent: the box's text once typing stops. */
@@ -76,11 +84,15 @@ async function load(): Promise<void> {
   isLoading.value = true
   error.value = ''
   try {
-    const { offers, meta } = await fetchOffers(page.value, search.value)
+    const { offers, meta } = await fetchOffers({
+      page: page.value,
+      search: search.value,
+      sort: sort.value ? API_SORT[sort.value] : null,
+    })
     if (current !== generation) {
       return
     }
-    rows.value = rememberOffers(offers)
+    rows.value = offers.map(toSupplierProduct)
     lastPage.value = meta.last_page
   } catch (caught) {
     if (current === generation) {
@@ -95,7 +107,7 @@ async function load(): Promise<void> {
 
 onMounted(load)
 watch(page, load)
-watch(search, () => {
+watch([search, sort], () => {
   if (page.value === 1) {
     void load()
   } else {
@@ -112,16 +124,6 @@ watch(query, (value) => {
 })
 onBeforeUnmount(() => clearTimeout(searchTimer))
 
-const visible = computed(() => {
-  if (sort.value === 'priceAsc') {
-    return [...rows.value].sort((a, b) => a.price - b.price)
-  }
-  if (sort.value === 'priceDesc') {
-    return [...rows.value].sort((a, b) => b.price - a.price)
-  }
-  return rows.value
-})
-
 const emptyText = computed(() => {
   if (isLoading.value) {
     return t('dashboard.products.loading')
@@ -130,8 +132,8 @@ const emptyText = computed(() => {
 })
 
 function replaceRow(offer: SupplierOffer): void {
-  const [product] = rememberOffers([offer])
-  rows.value = rows.value.map((row) => (row.id === offer.id && product ? product : row))
+  const product = toSupplierProduct(offer)
+  rows.value = rows.value.map((row) => (row.id === offer.id ? product : row))
 }
 
 async function setAvailability(id: number, available: boolean): Promise<void> {
@@ -166,7 +168,6 @@ async function confirmDelete(): Promise<void> {
   actionError.value = ''
   try {
     await deleteOffer(id)
-    forgetOffer(id)
     if (rows.value.length === 1 && page.value > 1) {
       page.value -= 1
     } else {
@@ -188,9 +189,9 @@ function addAlternative(method: 'manual' | 'catalog'): void {
   router.push({ name: target, query: { alternativeFor: alternativesProduct.value?.id } })
 }
 
+/** The edit page reads the offer by its id (`GET supplier/offers/{id}`), so a reload opens it too. */
 function editProduct(id: number): void {
-  const product = rows.value.find((row) => row.id === id)
-  router.push({ name: 'dashboard-product-new', query: { id, part: product?.partNumber } })
+  router.push({ name: 'dashboard-product-new', query: { id } })
 }
 
 function openOffer(id: number): void {
@@ -248,6 +249,7 @@ async function onExcelUploaded(file: File): Promise<void> {
             <input
               v-model="query"
               type="search"
+              :maxlength="OFFER_SEARCH_MAX"
               :placeholder="t('dashboard.products.search')"
               class="min-w-0 flex-1 bg-transparent text-body-sm text-ink outline-none placeholder:text-muted/50"
             />
@@ -277,7 +279,7 @@ async function onExcelUploaded(file: File): Promise<void> {
       </div>
       <ProductsTable
         v-else
-        :products="visible"
+        :products="rows"
         :empty-text="emptyText"
         :aria-busy="isLoading || undefined"
         @edit="editProduct"

@@ -118,10 +118,13 @@ const resultTitle = computed(() => {
   }
 })
 
+/**
+ * «أصلي · اليابان» after the part number: the catalog's type (its name as the API sends it, ours
+ * otherwise) and origin; nothing for a part that is not in the catalog.
+ */
 function partDetails(item: SupplierQuoteItem): string {
-  return [item.type ? t(`catalog.partTypes.${item.type}`) : '', item.origin ?? '']
-    .filter(Boolean)
-    .join(' · ')
+  const type = item.typeLabel || (item.type ? t(`catalog.partTypes.${item.type}`) : '')
+  return [type, item.origin ?? ''].filter(Boolean).join(' · ')
 }
 
 async function load(): Promise<void> {
@@ -353,9 +356,7 @@ async function decline(): Promise<void> {
           <p class="flex h-12 items-center gap-1 rounded-lg bg-surface px-4 py-3 text-body-sm">
             <CalendarIcon class="size-4 shrink-0 text-primary" aria-hidden="true" />
             <span class="text-secondary">{{ t('dashboard.quotes.offer.requestDate') }}</span>
-            <span class="text-ink tabular-nums">{{
-              rfq.created_at ? formatDate(rfq.created_at) : '—'
-            }}</span>
+            <span class="text-ink tabular-nums">{{ formatDate(rfq.created_at) }}</span>
           </p>
 
           <ul class="flex flex-col gap-4" :aria-label="t('dashboard.quotes.offer.items')">

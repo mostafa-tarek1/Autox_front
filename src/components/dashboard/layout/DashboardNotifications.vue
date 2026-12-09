@@ -13,7 +13,9 @@ import { readStoredSupplierToken } from '@/stores/supplierSession'
 /**
  * The supplier's bell in every dashboard header (spec 018 §2): the badge is
  * `GET supplier/notifications/unread-count`, read once mounted and on each page change; opening it
- * lists the latest (the server's own title and text, in the UI language) and reads them all.
+ * lists the latest (the server's own title and text, in the UI language) and reads them all. A
+ * withdrawal executed or refused shows its amount under the title, with its reference or the
+ * reason (`data.amount`, spec 025 §2).
  */
 const { t, locale } = useI18n()
 const route = useRoute()

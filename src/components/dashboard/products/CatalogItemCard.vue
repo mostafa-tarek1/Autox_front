@@ -72,10 +72,7 @@ function onQuantity(event: Event): void {
           <span v-if="offered && entry.my_offer_id" class="text-caption text-secondary">
             {{ t('dashboard.products.alreadyOffered') }}
             <RouterLink
-              :to="{
-                name: 'dashboard-product-new',
-                query: { id: entry.my_offer_id, part: entry.number },
-              }"
+              :to="{ name: 'dashboard-product-new', query: { id: entry.my_offer_id } }"
               class="text-primary underline"
               >{{ t('dashboard.products.editOffer') }}</RouterLink
             >

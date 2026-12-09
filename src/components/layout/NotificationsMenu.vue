@@ -71,12 +71,16 @@ const { t } = useI18n()
         </span>
         <div class="flex min-w-0 flex-1 flex-col items-start gap-1">
           <p class="text-body-sm text-ink">{{ notification.title }}</p>
-          <PriceTag
-            v-if="notification.amount !== undefined"
-            :amount="notification.amount"
-            size="md"
-            tone="primary"
-          />
+          <template v-if="notification.amount !== undefined">
+            <PriceTag :amount="notification.amount" size="md" tone="primary" />
+            <p v-if="notification.note" class="text-body-sm text-secondary">
+              {{
+                notification.note.kind === 'reason'
+                  ? t('notifications.withdrawal.reason', { reason: notification.note.text })
+                  : t('notifications.withdrawal.reference', { reference: notification.note.text })
+              }}
+            </p>
+          </template>
           <p v-else-if="notification.body" class="text-body-sm text-secondary">
             {{ notification.body }}
           </p>

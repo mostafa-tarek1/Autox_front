@@ -5,27 +5,34 @@ import { useI18n } from 'vue-i18n'
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import BorderIcon from '@/assets/icons/border-full--stroke-rounded.svg'
 import ClockIcon from '@/assets/icons/clock-01--duotone-rounded.svg'
+import PaymentIcon from '@/assets/icons/payment-02--stroke-rounded.svg'
 import SentIcon from '@/assets/icons/sent--solid-rounded.svg'
 import AvailabilityToggle from '@/components/dashboard/availability/AvailabilityToggle.vue'
+import SupplierOrderItemRow from '@/components/dashboard/home/SupplierOrderItemRow.vue'
+import { requestItem } from '@/components/dashboard/home/supplierOrders'
 import BackLogoHeader from '@/components/dashboard/layout/BackLogoHeader.vue'
 import DashboardFooter from '@/components/dashboard/layout/DashboardFooter.vue'
 import SupplierLinkGate from '@/components/dashboard/links/SupplierLinkGate.vue'
 import { useSupplierLink } from '@/components/dashboard/links/useSupplierLink'
 import QuoteOfferResultModal from '@/components/dashboard/quotes/QuoteOfferResultModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import PriceTag from '@/components/ui/PriceTag.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { formatDeadline } from '@/composables/useDateTime'
 import { ApiError } from '@/services/api/client'
 import type { AvailabilityRequest } from '@/services/api/supplier/availability'
 import { fetchLinkedAvailability, replyLinkedAvailability } from '@/services/api/supplier/links'
+import { amount } from '@/services/api/types'
 
 /**
  * An availability request opened from its WhatsApp link (`{SUPPLIER_PORTAL_URL}/availability/
  * {token}`, spec 008 §3): the PIN card first (Figma 1195:16117), then the request to answer. The
  * design has no frame for it, so it is the pricing page's (863:13271): logo bar, one white card,
  * the parts as bordered rows, the main button at its foot; each part gets the products table's
- * «متوفر» / «غير متوفر» switch. The answer is for every part at once, final, and the trader hears
- * of it at once. The link's access token opens this request only, not the dashboard.
+ * «متوفر» / «غير متوفر» switch. The parts read as in the order drawer (their type, origin and
+ * brand, the line at the supplier's price before VAT), with the order's total under them (025 §6).
+ * The answer is for every part at once, final, and the trader hears of it at once. The link's
+ * access token opens this request only, not the dashboard.
  */
 const { t } = useI18n()
 const errorMessage = useApiErrorMessage()
@@ -177,34 +184,35 @@ async function send(): Promise<void> {
           </div>
 
           <ul class="flex flex-col gap-4" :aria-label="t('dashboard.quotes.offer.items')">
-            <li
+            <SupplierOrderItemRow
               v-for="item in request.items"
               :key="item.id"
-              class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3"
+              :item="requestItem(item)"
             >
-              <div class="flex min-w-0 flex-col items-start gap-2">
-                <span class="text-body-md text-pretty text-ink">{{ item.part.name }}</span>
-                <bdi dir="ltr" class="text-body-md text-muted">{{ item.part.number }}</bdi>
-              </div>
-              <div class="flex shrink-0 items-center gap-4">
-                <span class="text-body-md text-ink">
-                  {{ t('dashboard.quotes.offer.quantity', { count: item.quantity }) }}
-                </span>
-                <AvailabilityToggle
-                  v-if="request.can_reply"
-                  :model-value="choices[item.id] ?? true"
-                  :part="item.part.number"
-                  :disabled="isSending"
-                  @update:model-value="(value) => (choices[item.id] = value)"
-                />
-                <span
-                  v-else
-                  class="rounded-full bg-surface px-2 py-1 text-body-sm whitespace-nowrap text-secondary"
-                  >{{ item.status_label }}</span
-                >
-              </div>
-            </li>
+              <AvailabilityToggle
+                v-if="request.can_reply"
+                :model-value="choices[item.id] ?? true"
+                :part="item.part.number"
+                :disabled="isSending"
+                @update:model-value="(value) => (choices[item.id] = value)"
+              />
+              <span
+                v-else
+                class="rounded-full bg-surface px-2 py-1 whitespace-nowrap text-secondary"
+                >{{ item.status_label }}</span
+              >
+            </SupplierOrderItemRow>
           </ul>
+          <!-- As in the order drawer: the total at the end of the row (left in RTL). -->
+          <p class="flex items-center justify-end gap-1 text-body-sm text-secondary">
+            <PaymentIcon class="size-4 text-primary" aria-hidden="true" />
+            {{ t('dashboard.home.details.total') }}
+            <PriceTag
+              :amount="amount(request.total)"
+              :grouping="false"
+              class="text-h4 text-primary"
+            />
+          </p>
         </div>
 
         <div v-if="request.can_reply" class="flex flex-col gap-2">

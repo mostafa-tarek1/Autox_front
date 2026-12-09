@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
 
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import OrderNumberIcon from '@/assets/icons/building-03--stroke-rounded.svg'
 import { downloadInvoice } from '@/components/dashboard/finance/downloadInvoice'
-import { invoiceRow, type SupplierInvoiceRow } from '@/components/dashboard/finance/financeRows'
+import {
+  invoiceRow,
+  type SupplierInvoiceRow,
+  type SupplierInvoiceStatus,
+} from '@/components/dashboard/finance/financeRows'
 import BackLogoHeader from '@/components/dashboard/layout/BackLogoHeader.vue'
 import DashboardFooter from '@/components/dashboard/layout/DashboardFooter.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -14,17 +17,17 @@ import PriceTag from '@/components/ui/PriceTag.vue'
 import StatusChip, { type StatusTone } from '@/components/ui/StatusChip.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { formatDate } from '@/composables/useDateTime'
-import { findSupplierInvoice, seenOnPage } from '@/services/api/supplier/invoices'
+import { ApiError } from '@/services/api/client'
+import { fetchSupplierInvoice } from '@/services/api/supplier/invoices'
 
 /**
- * One invoice (Figma "الفاتورة" 1319:14277): order number, total, status and date. The API has no
- * call for one invoice: it is read from the list, on the page it was opened from (`?page=`), else
- * from the first pages. «تحميل الفاتورة» opens it once issued: the accounting system's page in a new
- * tab, or the PDF the admin attached, read with the supplier's token.
+ * One invoice (Figma "الفاتورة" 1319:14277; spec 025 §11): order number, total, status and date,
+ * read from `GET supplier/invoices/{reference}`, so a reload or a shared link opens it too (`404`:
+ * not found). «تحميل الفاتورة» opens it once issued: the accounting system's page in a new tab, or
+ * the PDF the admin attached, read with the supplier's token.
  */
 const props = defineProps<{ id: string }>()
 const { t } = useI18n()
-const route = useRoute()
 const errorMessage = useApiErrorMessage()
 
 const invoice = ref<SupplierInvoiceRow | null>(null)
@@ -32,25 +35,25 @@ const isLoading = ref(true)
 const error = ref('')
 const isOpening = ref(false)
 
-/** Read once mounted: the static build pre-renders this page without a query. */
+/** Read once mounted: the supplier's token is in the browser only. */
 onMounted(async () => {
-  const hinted = Number(route.query.page)
   try {
-    const found = await findSupplierInvoice(
-      props.id,
-      Number.isInteger(hinted) && hinted > 0 ? hinted : seenOnPage(props.id),
-    )
-    invoice.value = found ? invoiceRow(found) : null
+    invoice.value = invoiceRow(await fetchSupplierInvoice(props.id))
   } catch (caught) {
-    error.value = errorMessage(caught)
+    if (!(caught instanceof ApiError && caught.status === 404)) {
+      error.value = errorMessage(caught)
+    }
   } finally {
     isLoading.value = false
   }
 })
 
-const statusTone = computed<StatusTone>(() =>
-  invoice.value?.status === 'issued' ? 'success' : 'pending',
-)
+const STATUS_TONES: Record<SupplierInvoiceStatus, StatusTone> = {
+  pending: 'pending',
+  issued: 'success',
+  failed: 'error',
+}
+const statusTone = computed<StatusTone>(() => STATUS_TONES[invoice.value?.status ?? 'pending'])
 const externalUrl = computed(() =>
   invoice.value?.document?.kind === 'external' ? invoice.value.document.url : null,
 )
@@ -162,7 +165,11 @@ async function openFile(): Promise<void> {
           </div>
         </dl>
         <p v-if="!invoice.document" class="text-body-sm text-secondary">
-          {{ t('dashboard.finance.invoices.notIssued') }}
+          {{
+            invoice.status === 'failed'
+              ? t('dashboard.finance.invoices.failedHint')
+              : t('dashboard.finance.invoices.notIssued')
+          }}
         </p>
       </article>
     </main>

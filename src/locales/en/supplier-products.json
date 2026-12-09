@@ -12,6 +12,7 @@
       "alternativeNotInCatalog": "An alternative must be a part in the catalog",
       "offerLoading": "Loading the part…",
       "offerMissing": "This part is not among your spare parts",
+      "filtersFailed": "Could not load the types, countries of origin and car brands",
       "excelProcessing": "Processing the file, this may take a moment…",
       "excelMissing": "No uploaded file to review",
       "offer": {

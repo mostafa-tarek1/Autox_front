@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
@@ -14,52 +14,46 @@ import DashboardStatCard from '@/components/dashboard/DashboardStatCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
-import { fetchSupplierRfq, fetchSupplierRfqs, toSupplierQuote } from '@/services/api/supplier/rfqs'
+import {
+  fetchSupplierRfq,
+  fetchSupplierRfqs,
+  fetchSupplierRfqStats,
+  toSupplierQuote,
+  type SupplierRfqSort,
+  type SupplierRfqStats,
+} from '@/services/api/supplier/rfqs'
 
 /**
- * The quotation requests the supplier was invited to price (spec 014 §2), 20 a page, newest first.
- * The API takes no sort: «الاقدم» reads the pages from the last one backwards (each reversed), so
- * the order is exact; the price sorts order the page shown only, since the list carries no price.
- * Viewing a request reads it on its own for its parts and the offer, which also fills the row's
- * price. Of the tiles, only the accepted offers have a count in the API (`won`); the others keep
- * their dash until it sends them.
+ * The quotation requests the supplier was invited to price (spec 014 §2, 025 §9), 20 a page,
+ * newest first until the supplier picks an order, which the API applies from the first page. Each
+ * row carries its invitation date and the offer before VAT; viewing a request reads it on its own
+ * for its parts. The tiles are the API's counts (`supplier/rfqs/stats`).
  */
 const { t } = useI18n()
 const errorMessage = useApiErrorMessage()
 
+/** The sort menu's choices as the API names them. */
+const API_SORT: Readonly<Record<QuoteSort, SupplierRfqSort>> = {
+  newest: 'newest',
+  oldest: 'oldest',
+  priceHigh: 'highest',
+  priceLow: 'lowest',
+}
+
 const sort = ref<QuoteSort | null>(null)
 const page = ref(1)
 const lastPage = ref(1)
-/** The page as the API sent it (newest first). */
-const rows = ref<SupplierQuote[]>([])
+/** The page as the API sent it, in the order asked for. */
+const quotes = ref<SupplierQuote[]>([])
 const isLoading = ref(true)
 const error = ref('')
-const acceptedCount = ref<number | null>(null)
+/** `null` until the API sends them (or when it fails): the tiles keep their dash. */
+const stats = ref<SupplierRfqStats | null>(null)
 
 const selected = ref<SupplierQuote | null>(null)
 const isDrawerOpen = ref(false)
 const isDetailLoading = ref(false)
 const detailError = ref('')
-
-const quotes = computed(() => {
-  const list = [...rows.value]
-  switch (sort.value) {
-    case 'oldest':
-      return list.reverse()
-    case 'priceHigh':
-    case 'priceLow': {
-      const sign = sort.value === 'priceHigh' ? -1 : 1
-      return list.sort((a, b) => {
-        if (a.offeredPrice === null || b.offeredPrice === null) {
-          return a.offeredPrice === b.offeredPrice ? 0 : a.offeredPrice === null ? 1 : -1
-        }
-        return sign * (a.offeredPrice - b.offeredPrice)
-      })
-    }
-    default:
-      return list
-  }
-})
 
 let generation = 0
 
@@ -68,13 +62,13 @@ async function load(): Promise<void> {
   isLoading.value = true
   error.value = ''
   try {
-    const apiPage =
-      sort.value === 'oldest' ? Math.max(1, lastPage.value - page.value + 1) : page.value
-    const { rfqs, meta } = await fetchSupplierRfqs(apiPage)
+    const { rfqs, meta } = await fetchSupplierRfqs(page.value, {
+      sort: sort.value ? API_SORT[sort.value] : null,
+    })
     if (current !== generation) {
       return
     }
-    rows.value = rfqs.map(toSupplierQuote)
+    quotes.value = rfqs.map(toSupplierQuote)
     lastPage.value = Math.max(1, meta.last_page)
   } catch (caught) {
     if (current === generation) {
@@ -89,9 +83,9 @@ async function load(): Promise<void> {
 
 async function loadStats(): Promise<void> {
   try {
-    acceptedCount.value = (await fetchSupplierRfqs(1, 'won')).meta.total
+    stats.value = await fetchSupplierRfqStats()
   } catch {
-    // The tile keeps its dash; the list says what failed.
+    // The tiles keep their dash; the list says what failed.
   }
 }
 
@@ -100,7 +94,7 @@ onMounted(() => {
   void loadStats()
 })
 watch(page, load)
-/** A new order starts again from the first page; the page watcher loads it. */
+/** A new order is the API's, from the first page; the page watcher loads it. */
 watch(sort, () => {
   if (page.value === 1) {
     void load()
@@ -110,7 +104,7 @@ watch(sort, () => {
 })
 
 function replace(quote: SupplierQuote): void {
-  rows.value = rows.value.map((row) => (row.reference === quote.reference ? quote : row))
+  quotes.value = quotes.value.map((row) => (row.reference === quote.reference ? quote : row))
   if (selected.value?.reference === quote.reference) {
     selected.value = quote
   }
@@ -118,7 +112,7 @@ function replace(quote: SupplierQuote): void {
 
 let detailRun = 0
 
-/** The request on its own: its parts and the offer, and its state as it is now. */
+/** The request on its own: its parts, and its state and offer as they are now. */
 async function loadDetail(): Promise<void> {
   const reference = selected.value?.reference
   if (!reference) {
@@ -162,17 +156,17 @@ function view(quote: SupplierQuote): void {
     >
       <DashboardStatCard
         :label="t('dashboard.quotes.stats.sent')"
-        :value="null"
+        :value="stats?.sent ?? null"
         :icon="CouponIcon"
       />
       <DashboardStatCard
         :label="t('dashboard.quotes.stats.accepted')"
-        :value="acceptedCount"
+        :value="stats?.accepted ?? null"
         :icon="CheckIcon"
       />
       <DashboardStatCard
         :label="t('dashboard.quotes.stats.rejected')"
-        :value="null"
+        :value="stats?.rejected ?? null"
         :icon="CancelIcon"
         icon-class="text-orange"
         class="col-span-2 sm:col-span-1"
@@ -198,7 +192,7 @@ function view(quote: SupplierQuote): void {
           </BaseButton>
         </div>
         <p
-          v-else-if="isLoading && !rows.length"
+          v-else-if="isLoading && !quotes.length"
           class="p-8 text-center text-body-md text-secondary"
           role="status"
         >

@@ -3,20 +3,33 @@ import {
   type InvoiceDocument,
   type SupplierInvoice,
 } from '@/services/api/supplier/invoices'
-import type { SupplierWalletEntry } from '@/services/api/supplier/wallet'
+import type {
+  SupplierEntryStatus,
+  SupplierListSort,
+  SupplierWalletEntry,
+} from '@/services/api/supplier/wallet'
 import { amount } from '@/services/api/types'
 
 /**
  * The rows of the supplier's balance and invoices tables (Figma 799:8040, 879:14858), read from
- * the API (spec 012 §2, 010 §2).
+ * the API (spec 012 §2, 010 §2, 025 §10–11).
  */
 
 export type FinanceSort = 'newest' | 'oldest' | 'amountDesc' | 'amountAsc'
 
+/** The design's sort menu in the API's words: the server orders the whole list, from page 1. */
+export const FINANCE_API_SORT: Readonly<Record<FinanceSort, SupplierListSort>> = {
+  newest: 'newest',
+  oldest: 'oldest',
+  amountDesc: 'highest',
+  amountAsc: 'lowest',
+}
+
 /** The design's names for the movements («بيع قطع غيار»…). */
 export type SupplierTransactionType =
   'partsSale' | 'returns' | 'platformFee' | 'cardFee' | 'withdrawal'
-export type SupplierTransactionStatus = 'pending' | 'deducted' | 'accepted'
+/** «بالانتظار» (into the restricted balance), «مقبول» (into the available one), «تم الخصم» (out). */
+export type SupplierTransactionStatus = SupplierEntryStatus
 
 export interface SupplierTransaction {
   id: number
@@ -30,13 +43,13 @@ export interface SupplierTransaction {
   typeLabel: string
   /** UTC instant; shown as the Riyadh day. */
   date: string
-  /** The design's «ملاحظات»: the API has no note on a movement yet. */
+  /** The design's «ملاحظات», `null` for none. */
   note: string | null
   status: SupplierTransactionStatus
 }
 
-/** Where the invoice stands for the supplier: being issued, or issued (a failure is not shown). */
-export type SupplierInvoiceStatus = 'pending' | 'issued'
+/** Where the invoice stands for the supplier: being issued, issued, or refused by the system. */
+export type SupplierInvoiceStatus = 'pending' | 'issued' | 'failed'
 
 /** The supplier's invoice for an order. */
 export interface SupplierInvoiceRow {
@@ -46,13 +59,13 @@ export interface SupplierInvoiceRow {
   /** The invoice's total (its net plus VAT). */
   amount: number
   /**
-   * «العميل» column of the design (Figma 879:14858). The owner's decision C-262 keeps the trader
-   * off the supplier's invoices, so the API never sends it: the column stays, empty.
+   * «العميل» column of the design (Figma 879:14858): the trader's organization only, `null` when
+   * the supplier has no shipment in the order.
    */
   customer: string | null
   status: SupplierInvoiceStatus
-  /** When it was issued; `null` while it is being issued (the API sends no other date). */
-  date: string | null
+  /** When the invoice was made (what the sort orders by). */
+  date: string
   document: InvoiceDocument
 }
 
@@ -65,59 +78,35 @@ const DESIGN_TYPES: Readonly<Record<string, SupplierTransactionType>> = {
 }
 
 /**
- * A ledger entry as the design's row. The design's status reads the entry's bucket: money still
- * restricted (an item not settled yet) is «بالانتظار», money taken out «تم الخصم», money in the
- * available balance «مقبول». A due moving from restricted to available (`due_released`, two
- * entries) and a withdrawal's reversal keep the API's name.
+ * A ledger entry as the design's row, its status and note as the API sends them. A due moving
+ * from restricted to available (`due_released`, two entries) and a withdrawal's reversal keep the
+ * API's name.
  */
 export function transactionRow(entry: SupplierWalletEntry): SupplierTransaction {
-  const value = amount(entry.amount)
   return {
     id: entry.id,
     reference: entry.order_number ?? entry.withdrawal_reference,
-    amount: value,
+    amount: amount(entry.amount),
     type: DESIGN_TYPES[entry.type.value] ?? null,
     typeLabel: entry.type.label,
     date: entry.created_at,
-    note: null,
-    status: value < 0 ? 'deducted' : entry.bucket.value === 'restricted' ? 'pending' : 'accepted',
+    note: entry.note,
+    status: entry.status.value,
   }
 }
+
+const INVOICE_STATUSES: Readonly<
+  Record<SupplierInvoice['status']['value'], SupplierInvoiceStatus>
+> = { issuing: 'pending', issued: 'issued', failed: 'failed' }
 
 export function invoiceRow(invoice: SupplierInvoice): SupplierInvoiceRow {
   return {
     id: invoice.reference,
     orderNumber: invoice.order_number ?? '',
     amount: amount(invoice.total),
-    customer: null,
-    status: invoice.status.value === 'issued' ? 'issued' : 'pending',
-    date: invoice.issued_at,
+    customer: invoice.customer,
+    status: INVOICE_STATUSES[invoice.status.value],
+    date: invoice.created_at,
     document: invoiceDocument(invoice),
   }
-}
-
-/**
- * Sorts the rows on screen (stable; dates are ISO instants, a missing one last). The API takes no
- * order, so this orders the page that is shown only.
- */
-export function sortFinanceRows<T extends { date: string | null; amount: number }>(
-  rows: T[],
-  sort: FinanceSort | null,
-): T[] {
-  if (!sort) {
-    return rows
-  }
-  const byDate = (a: T, b: T) => {
-    if (!a.date || !b.date) {
-      return a.date ? -1 : b.date ? 1 : 0
-    }
-    return new Date(a.date).getTime() - new Date(b.date).getTime()
-  }
-  const compare: Record<FinanceSort, (a: T, b: T) => number> = {
-    newest: (a, b) => (!a.date || !b.date ? byDate(a, b) : -byDate(a, b)),
-    oldest: byDate,
-    amountDesc: (a, b) => b.amount - a.amount,
-    amountAsc: (a, b) => a.amount - b.amount,
-  }
-  return [...rows].sort(compare[sort])
 }

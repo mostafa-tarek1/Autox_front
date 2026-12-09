@@ -1,12 +1,16 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
+import { ApiError } from '@/services/api/client'
 import { fetchSupplierMe, type SupplierMe } from '@/services/api/supplier/account'
-import { supplierSignOut } from '@/services/api/supplier/auth'
-import { tokenExpiry } from '@/services/api/token'
+import { refreshSupplierSession, supplierSignOut } from '@/services/api/supplier/auth'
+import { isRenewable, needsRenewal } from '@/services/api/token'
 
 /** Apart from the trader's (`autox.trader.token`): the two sessions never share a token. */
 export const SUPPLIER_TOKEN_STORAGE_KEY = 'autox.supplier.token'
+
+/** Held by the tab renewing the supplier's token, so another tab waits and takes the new one. */
+export const SUPPLIER_RENEWAL_LOCK = 'autox.supplier.token.renewal'
 
 /**
  * The signed-in supplier (spec 004), kept apart from the trader's session: someone may be both.
@@ -15,8 +19,8 @@ export const SUPPLIER_TOKEN_STORAGE_KEY = 'autox.supplier.token'
  * `token` mirrors it once the app is mounted, so the first client render still matches the
  * pre-rendered (signed-out) markup.
  *
- * The token lasts 60 minutes and cannot be renewed (no `supplier/auth/refresh`): once it expires
- * the supplier signs in again by code.
+ * An expired token is still a session for two weeks from the code sign-in (spec 025 §1): the API
+ * client renews it with {@link renew} before it is sent. Past that, the supplier signs in again.
  */
 export const useSupplierSessionStore = defineStore('supplierSession', () => {
   const token = ref<string | null>(null)
@@ -31,8 +35,13 @@ export const useSupplierSessionStore = defineStore('supplierSession', () => {
   }
 
   function startSession(newToken: string): void {
-    token.value = newToken
+    keep(newToken)
     me.value = null
+  }
+
+  /** The same session's new token (a renewal): the account read so far stays. */
+  function keep(newToken: string): void {
+    token.value = newToken
     try {
       localStorage.setItem(SUPPLIER_TOKEN_STORAGE_KEY, newToken)
     } catch {
@@ -49,6 +58,51 @@ export const useSupplierSessionStore = defineStore('supplierSession', () => {
     } catch {
       // Nothing stored.
     }
+  }
+
+  /**
+   * `supplier/auth/refresh` for the API client, which runs one at a time in this tab. Other tabs
+   * share the token, and renewing revokes it (a second renewal of the same token gets `401`): under
+   * a lock across tabs, a tab that waited finds the token the first one stored and uses it instead.
+   * Without Web Locks two tabs may both renew: the one refused takes the token the other stored, if
+   * there is one by then. Rejects with the refusal (`401`: the session is over).
+   */
+  function renew(stale: string): Promise<string> {
+    return withRenewalLock(async () => {
+      const stored = readStoredSupplierToken()
+      if (!stored) {
+        throw new ApiError(401, 'No supplier session to renew.')
+      }
+      const renewedElsewhere = takeNewer(stored, stale)
+      if (renewedElsewhere) {
+        return renewedElsewhere
+      }
+      try {
+        const session = await refreshSupplierSession(stored)
+        keep(session.token)
+        return session.token
+      } catch (error) {
+        const latest =
+          error instanceof ApiError && error.status === 401 ? takeNewer(null, stored) : null
+        if (latest) {
+          return latest
+        }
+        throw error
+      }
+    })
+  }
+
+  /**
+   * The stored token when another tab renewed `replaced` (it differs and is fresh), mirrored here;
+   * otherwise `null`. `stored` saves reading it again.
+   */
+  function takeNewer(stored: string | null, replaced: string): string | null {
+    const latest = stored ?? readStoredSupplierToken()
+    if (!latest || latest === replaced || needsRenewal(latest)) {
+      return null
+    }
+    token.value = latest
+    return latest
   }
 
   let loading: Promise<SupplierMe> | null = null
@@ -97,6 +151,7 @@ export const useSupplierSessionStore = defineStore('supplierSession', () => {
     restore,
     startSession,
     clear,
+    renew,
     loadMe,
     markTermsAccepted,
     signOut,
@@ -104,8 +159,9 @@ export const useSupplierSessionStore = defineStore('supplierSession', () => {
 })
 
 /**
- * The stored supplier token, or `null` when there is none or it has expired (it cannot be
- * renewed). A token whose expiry cannot be read is left to the server.
+ * The stored supplier token, or `null` when there is none or it can no longer be renewed (two
+ * weeks after the code sign-in). It may have expired: the API client renews it before sending it.
+ * A token whose dates cannot be read is left to the server.
  */
 export function readStoredSupplierToken(now: number = Date.now()): string | null {
   let stored: string | null = null
@@ -114,9 +170,11 @@ export function readStoredSupplierToken(now: number = Date.now()): string | null
   } catch {
     return null
   }
-  if (!stored) {
-    return null
-  }
-  const expiresAt = tokenExpiry(stored)
-  return expiresAt === null || expiresAt > now ? stored : null
+  return stored && isRenewable(stored, now) ? stored : null
+}
+
+/** Web Locks where the browser has them; otherwise this tab's own order is enough. */
+function withRenewalLock<T>(work: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+  return locks ? locks.request(SUPPLIER_RENEWAL_LOCK, work) : work()
 }
