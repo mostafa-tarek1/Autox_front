@@ -21,6 +21,20 @@ export function authRedirect(
 }
 
 /**
+ * Where a visitor goes instead of a supplier dashboard page (`meta.signedIn: 'supplier'`) without
+ * the supplier's session: the supplier sign-in, then back to the page (`?redirect=`).
+ */
+export function supplierAuthRedirect(
+  to: Pick<RouteLocationNormalized, 'fullPath' | 'meta'>,
+  signedIn: boolean,
+): RouteLocationRaw | null {
+  if (to.meta.signedIn !== 'supplier' || signedIn) {
+    return null
+  }
+  return { name: 'supplier-login', query: { redirect: to.fullPath } }
+}
+
+/**
  * The screen for a trader whose account cannot use the platform (sign-in, or a 403 from
  * `trader.approved`); `null` for an approved account.
  */
@@ -48,4 +62,10 @@ export function safeRedirect(value: unknown): string | null {
     return null
   }
   return path.includes('\\') ? null : path
+}
+
+/** {@link safeRedirect} for the supplier: a dashboard page only (`/dashboard/quotes`). */
+export function safeSupplierRedirect(value: unknown): string | null {
+  const path = safeRedirect(value)
+  return path && /^\/dashboard(?:[/?#]|$)/.test(path) ? path : null
 }

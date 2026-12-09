@@ -1,82 +1,189 @@
 <script setup lang="ts">
-import WithdrawDrawer from '@/components/dashboard/finance/WithdrawDrawer.vue'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import DownloadIcon from '@/assets/icons/file-download--stroke-rounded.svg'
 import TickIcon from '@/assets/icons/tick-02--solid-standard.svg'
 import WalletDoneIcon from '@/assets/icons/wallet-done-01--duotone-rounded.svg'
 import WalletRemoveIcon from '@/assets/icons/wallet-remove-01--duotone-rounded.svg'
 import InfoHint from '@/components/account/InfoHint.vue'
 import BalanceCard from '@/components/dashboard/finance/BalanceCard.vue'
+import {
+  sortFinanceRows,
+  transactionRow,
+  type FinanceSort,
+  type SupplierTransaction,
+} from '@/components/dashboard/finance/financeRows'
 import FinanceSortMenu from '@/components/dashboard/finance/FinanceSortMenu.vue'
 import TransactionsTable from '@/components/dashboard/finance/TransactionsTable.vue'
+import WithdrawDrawer from '@/components/dashboard/finance/WithdrawDrawer.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { formatDate, riyadhDay } from '@/composables/useDateTime'
 import {
-  formatFinanceDate,
-  sortFinanceRows,
-  supplierBalance,
-  supplierTransactions,
-  type FinanceSort,
-} from '@/mocks/dashboard-finance'
+  fetchSupplierWallet,
+  fetchSupplierWalletEntries,
+  type SupplierWallet,
+  type SupplierWalletEntry,
+} from '@/services/api/supplier/wallet'
+import { amount, type PageMeta } from '@/services/api/types'
 
-/** Supplier balance & transactions (Figma 799:8040). */
-const { t } = useI18n()
+/**
+ * Supplier balance & transactions (Figma 799:8040; spec 012 §2). The total is what the supplier is
+ * owed: the restricted dues (the «رصيد معلق», items still in their delivery and return window) and
+ * the available balance. The movements are its ledger, 20 per page, newest first; the API takes no
+ * order nor export, so the sort menu and «تحميل Excel» work on the page shown. A held wallet
+ * (C-190) or one without an approved bank account cannot withdraw, and says why.
+ */
+const { t, locale } = useI18n()
+const errorMessage = useApiErrorMessage()
 
+const wallet = ref<SupplierWallet | null>(null)
+const entries = ref<SupplierWalletEntry[]>([])
+const meta = ref<PageMeta | null>(null)
 const sort = ref<FinanceSort | null>(null)
 const page = ref(1)
-const totalPages = 20
+const isLoading = ref(true)
+const error = ref('')
 const isWithdrawOpen = ref(false)
 const isWithdrawSent = ref(false)
 
-const rows = computed(() => sortFinanceRows(supplierTransactions, sort.value))
+const restricted = computed(() => amount(wallet.value?.restricted))
+const available = computed(() => amount(wallet.value?.available))
+const withdrawable = computed(() => amount(wallet.value?.withdrawable))
+const minimum = computed(() => amount(wallet.value?.min_withdrawal))
+const held = computed(() => wallet.value?.withdrawals_held ?? null)
+/** Money is there, but no approved bank account to send it to. */
+const needsAccount = computed(
+  () => wallet.value !== null && !wallet.value.has_approved_iban && available.value > 0,
+)
+const totalPages = computed(() => Math.max(1, meta.value?.last_page ?? 1))
+const rows = computed(() => sortFinanceRows(entries.value.map(transactionRow), sort.value))
 
-/** Mock: the API will receive the amount and the chosen bank account. */
-function onWithdrawSubmitted(): void {
-  isWithdrawSent.value = true
+async function loadWallet(): Promise<void> {
+  try {
+    wallet.value = await fetchSupplierWallet()
+  } catch (caught) {
+    error.value = errorMessage(caught)
+  }
 }
 
+let generation = 0
+
+async function loadEntries(): Promise<void> {
+  const current = ++generation
+  isLoading.value = true
+  try {
+    const result = await fetchSupplierWalletEntries(page.value)
+    if (current === generation) {
+      entries.value = result.entries
+      meta.value = result.meta
+    }
+  } catch (caught) {
+    if (current === generation) {
+      error.value = errorMessage(caught)
+    }
+  } finally {
+    if (current === generation) {
+      isLoading.value = false
+    }
+  }
+}
+
+onMounted(() => {
+  void loadWallet()
+  void loadEntries()
+})
+watch(page, loadEntries)
+/** Labels come back in the request's language only. */
+watch(locale, loadEntries)
+
+/** The request is pending: its amount left the available balance, so both are read again. */
+function onWithdrawSubmitted(): void {
+  isWithdrawSent.value = true
+  error.value = ''
+  void loadWallet()
+  if (page.value === 1) {
+    void loadEntries()
+  } else {
+    page.value = 1
+  }
+}
+
+function typeName(row: SupplierTransaction): string {
+  return row.type ? t(`dashboard.finance.types.${row.type}`) : row.typeLabel
+}
+
+/** A CSV of the movements shown (the API has no supplier export). */
 function downloadExcel(): void {
+  const cell = (value: string) => (/[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value)
   const header = ['reference', 'amount', 'type', 'date', 'note', 'status']
-    .map((key) => t(`dashboard.finance.columns.${key}`))
+    .map((key) => cell(t(`dashboard.finance.columns.${key}`)))
     .join(',')
   const lines = rows.value.map((row) =>
     [
-      row.reference,
+      row.reference ?? '',
       row.amount.toFixed(2),
-      t(`dashboard.finance.types.${row.type}`),
-      formatFinanceDate(row.date),
+      typeName(row),
+      formatDate(row.date),
       row.note ?? t('dashboard.finance.noNote'),
       t(`dashboard.finance.statuses.${row.status}`),
-    ].join(','),
+    ]
+      .map(cell)
+      .join(','),
   )
   const csv = [header, ...lines].join('\n')
   const url = URL.createObjectURL(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = 'transactions.csv'
+  link.download = `transactions_${riyadhDay().replaceAll('-', '')}.csv`
   link.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1_000)
 }
 </script>
 
 <template>
   <div class="flex flex-col gap-8">
+    <p
+      v-if="error"
+      class="flex items-center gap-2 rounded-xl bg-error/10 p-3 text-body-md text-ink"
+      role="alert"
+    >
+      <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+      {{ error }}
+    </p>
+    <p
+      v-if="held || needsAccount"
+      class="flex items-center gap-2 rounded-xl bg-orange/10 p-3 text-body-md text-ink"
+      role="status"
+    >
+      <AlertIcon class="size-5 shrink-0 text-orange" aria-hidden="true" />
+      {{
+        held
+          ? held.reason
+            ? t('dashboard.finance.balance.heldWithReason', { reason: held.reason })
+            : t('dashboard.finance.balance.held')
+          : t('dashboard.finance.balance.needsAccount')
+      }}
+    </p>
+
     <!-- Figma 799:8040 (Nov 2026): total, pending, then the withdrawable balance with its button. -->
     <section
       class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 xl:gap-6"
       :aria-label="t('dashboard.finance.balance.label')"
+      :aria-busy="!wallet || undefined"
     >
       <BalanceCard
         :label="t('dashboard.finance.balance.total')"
-        :amount="supplierBalance.total"
+        :amount="restricted + available"
         :icon="WalletDoneIcon"
       />
       <BalanceCard
         :label="t('dashboard.finance.balance.pending')"
-        :amount="supplierBalance.pending"
+        :amount="restricted"
         :icon="WalletRemoveIcon"
         icon-class="text-orange"
       >
@@ -90,12 +197,12 @@ function downloadExcel(): void {
       </BalanceCard>
       <BalanceCard
         :label="t('dashboard.finance.balance.withdrawable')"
-        :amount="supplierBalance.withdrawable"
+        :amount="withdrawable"
         :icon="WalletDoneIcon"
         class="md:col-span-2 xl:col-span-1"
       >
         <template #aside>
-          <BaseButton :disabled="supplierBalance.withdrawable <= 0" @click="isWithdrawOpen = true">
+          <BaseButton :disabled="withdrawable <= 0 || held !== null" @click="isWithdrawOpen = true">
             {{ t('dashboard.finance.balance.withdraw') }}
           </BaseButton>
         </template>
@@ -107,21 +214,34 @@ function downloadExcel(): void {
         <h2 id="transactions-title" class="flex-1 text-h3 text-ink">
           {{ t('dashboard.finance.transactions') }}
         </h2>
-        <BaseButton variant="soft" class="order-last sm:order-none" @click="downloadExcel">
+        <BaseButton
+          variant="soft"
+          class="order-last sm:order-none"
+          :disabled="!rows.length"
+          @click="downloadExcel"
+        >
           <template #icon><DownloadIcon class="size-5" aria-hidden="true" /></template>
           {{ t('dashboard.finance.downloadExcel') }}
         </BaseButton>
         <FinanceSortMenu v-model="sort" class="w-full sm:w-auto" />
       </div>
 
-      <TransactionsTable :transactions="rows" class="w-full" />
+      <p
+        v-if="isLoading && !meta"
+        class="w-full rounded-2xl bg-white py-10 text-center text-body-md text-secondary"
+        role="status"
+      >
+        {{ t('account.loading') }}
+      </p>
+      <TransactionsTable v-else :transactions="rows" class="w-full" :aria-busy="isLoading" />
       <BasePagination v-model="page" :total="totalPages" />
     </section>
   </div>
 
   <WithdrawDrawer
     v-model:open="isWithdrawOpen"
-    :withdrawable="supplierBalance.withdrawable"
+    :withdrawable="withdrawable"
+    :minimum="minimum"
     @submitted="onWithdrawSubmitted"
   />
 

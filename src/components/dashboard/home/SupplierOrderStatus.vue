@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-import type { SupplierOrderStatus } from '@/mocks/dashboard'
+import type { SupplierOrderStatus } from './supplierOrders'
 
-defineProps<{ status: SupplierOrderStatus }>()
+/**
+ * The design's pill for its states; a state the design does not draw shows the API's label in a
+ * neutral pill, and an unknown one «—».
+ */
+defineProps<{ status: SupplierOrderStatus | null; label?: string | null }>()
 const { t } = useI18n()
 
 /** Pill colours from the "الرئيسية" frame: waiting = orange, payment = blue, active = green, returns/cancel = red. */
@@ -23,9 +27,11 @@ const tones: Record<SupplierOrderStatus, string> = {
 
 <template>
   <span
+    v-if="status || label"
     class="inline-flex h-8 items-center justify-center rounded-full p-2 text-sm leading-4 whitespace-nowrap"
-    :class="tones[status]"
+    :class="status ? tones[status] : 'bg-surface text-secondary'"
   >
-    {{ t(`dashboard.home.status.${status}`) }}
+    {{ status ? t(`dashboard.home.status.${status}`) : label }}
   </span>
+  <span v-else class="text-body-md text-placeholder" aria-hidden="true">—</span>
 </template>

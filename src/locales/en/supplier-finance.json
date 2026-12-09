@@ -1,0 +1,22 @@
+{
+  "dashboard": {
+    "finance": {
+      "balance": {
+        "held": "Withdrawals from your balance are on hold by the administration; contact AutoX",
+        "heldWithReason": "Withdrawals from your balance are on hold by the administration: {reason}",
+        "needsAccount": "Add a bank account from your profile; you can withdraw once it is approved"
+      },
+      "withdraw": {
+        "errors": {
+          "amountBelowMinimum": "The smallest amount you can withdraw is {min} SAR"
+        }
+      }
+    },
+    "pin": {
+      "invalidLink": "This link is not valid; open it again from the WhatsApp message"
+    },
+    "supplierProfile": {
+      "editUnavailable": "These details cannot be changed from your account yet; contact AutoX to change them"
+    }
+  }
+}

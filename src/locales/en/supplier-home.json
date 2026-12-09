@@ -1,0 +1,10 @@
+{
+  "dashboard": {
+    "home": {
+      "loading": "Loading orders…",
+      "details": {
+        "loading": "Loading the order details…"
+      }
+    }
+  }
+}

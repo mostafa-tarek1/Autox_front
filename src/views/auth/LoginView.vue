@@ -11,9 +11,18 @@ import AuthHeading from '@/components/auth/AuthHeading.vue'
 import { isValidSaudiMobile } from '@/components/auth/validation'
 import PhoneField from '@/components/form/PhoneField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { safeRedirect } from '@/router/authGuard'
+import { safeRedirect, safeSupplierRedirect } from '@/router/authGuard'
 import { signIn } from '@/services/api/auth'
-import { ApiError } from '@/services/api/client'
+import { ApiError, type ApiSession } from '@/services/api/client'
+import { supplierSignIn } from '@/services/api/supplier/auth'
+
+/**
+ * `session`: whose sign-in this is. The supplier dashboard's (`/dashboard/login`, spec 004) looks
+ * the same but asks `supplier/auth/sign-in`, has no «انشاء حساب جديد» (the administration creates
+ * suppliers) and goes on to `/dashboard/verify`.
+ */
+const props = withDefaults(defineProps<{ session?: ApiSession }>(), { session: 'trader' })
+const isSupplier = computed(() => props.session === 'supplier')
 
 const { t } = useI18n()
 const route = useRoute()
@@ -40,7 +49,8 @@ const phoneError = computed(() =>
 
 /**
  * `POST auth/sign-in` sends the code and returns its `otp_token`, which the OTP screen gets through
- * history state with the page to return to (`?redirect=`), so neither lands in the URL.
+ * history state with the code's length and the page to return to (`?redirect=`), so none lands in
+ * the URL.
  */
 async function submit(): Promise<void> {
   touched.value = true
@@ -50,14 +60,17 @@ async function submit(): Promise<void> {
   isSubmitting.value = true
   serverError.value = ''
   try {
-    const challenge = await signIn(phone.value)
+    const challenge = await (isSupplier.value ? supplierSignIn : signIn)(phone.value)
     await router.push({
-      name: 'verify-otp',
+      name: isSupplier.value ? 'supplier-verify' : 'verify-otp',
       state: {
         otpToken: challenge.otp_token,
         resendAt: challenge.verification.resend_available_at ?? null,
+        codeLength: challenge.verification.code_length,
         flow: 'login',
-        redirect: safeRedirect(route.query.redirect),
+        redirect: isSupplier.value
+          ? safeSupplierRedirect(route.query.redirect)
+          : safeRedirect(route.query.redirect),
       },
     })
   } catch (error) {
@@ -75,7 +88,14 @@ async function onSignInError(error: unknown): Promise<void> {
     return
   }
   if (error instanceof ApiError && error.status === 403) {
-    await router.push({ name: 'account-suspended' })
+    await router.push(
+      isSupplier.value
+        ? {
+            name: 'dashboard-suspended',
+            state: { reason: error.field<string | null>('status_reason') ?? null },
+          }
+        : { name: 'account-suspended' },
+    )
     return
   }
   serverError.value = error instanceof ApiError && error.status ? error.message : t('errors.network')
@@ -107,7 +127,7 @@ async function onSignInError(error: unknown): Promise<void> {
       </BaseButton>
     </form>
 
-    <BaseButton :to="{ name: 'register' }" variant="outline">
+    <BaseButton v-if="!isSupplier" :to="{ name: 'register' }" variant="outline">
       <template #icon><UserAddIcon class="size-5" aria-hidden="true" /></template>
       {{ t('auth.login.createAccount') }}
     </BaseButton>
@@ -128,7 +148,9 @@ async function onSignInError(error: unknown): Promise<void> {
         <span class="grid size-[52px] shrink-0 place-items-center rounded-xl bg-surface text-error">
           <PhoneOffIcon class="size-6" aria-hidden="true" />
         </span>
-        <span class="text-button text-error">{{ t('auth.login.unregistered') }}</span>
+        <span class="text-button text-error">{{
+          isSupplier ? t('dashboard.signIn.unregistered') : t('auth.login.unregistered')
+        }}</span>
       </div>
     </Transition>
   </Teleport>

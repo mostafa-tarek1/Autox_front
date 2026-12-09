@@ -1,0 +1,20 @@
+{
+  "dashboard": {
+    "quotes": {
+      "loading": "Loading quotation requests…",
+      "retry": "Try again",
+      "requestLoading": "Loading the request…",
+      "details": {
+        "editOffer": "Edit offer"
+      },
+      "offer": {
+        "withdrawnTitle": "Your offer was withdrawn",
+        "cannotQuote": "This request can no longer be priced",
+        "unitPriceFor": "Price of one {part} in riyals",
+        "unitPriceRequired": "Enter the part’s price",
+        "total": "Total",
+        "totalHint": "Each price is for one piece before VAT; the total follows the quantities"
+      }
+    }
+  }
+}

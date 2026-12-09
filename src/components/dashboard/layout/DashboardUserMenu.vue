@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 
 import ArrowDownIcon from '@/assets/icons/arrow-down-01--stroke-standard.svg'
 import LogoutIcon from '@/assets/icons/logout-03--stroke-rounded.svg'
@@ -8,11 +9,33 @@ import AccountIcon from '@/assets/icons/user-account--stroke-rounded.svg'
 import UserIcon from '@/assets/icons/user--duotone-rounded.svg'
 import BaseDropdown from '@/components/ui/BaseDropdown.vue'
 import DropdownItem from '@/components/ui/DropdownItem.vue'
+import { readStoredSupplierToken, useSupplierSessionStore } from '@/stores/supplierSession'
 
-defineProps<{ name: string }>()
-const emit = defineEmits<{ logout: [] }>()
+/**
+ * The supplier's menu in every dashboard header: its name (`contact_name` from `GET supplier/me`,
+ * read once mounted since the pages are pre-rendered signed out), the profile and sign-out.
+ */
 const { t } = useI18n()
+const router = useRouter()
+const session = useSupplierSessionStore()
 const open = ref(false)
+
+const name = computed(() => session.me?.contact_name ?? '')
+
+onMounted(() => {
+  if (readStoredSupplierToken() && !session.me) {
+    session.loadMe().catch(() => {
+      // A 401/403 is handled by the API plugin; the name simply stays empty otherwise.
+    })
+  }
+})
+
+/** `POST supplier/auth/sign-out`; the session ends here whatever the server answers. */
+async function signOut(): Promise<void> {
+  open.value = false
+  await session.signOut()
+  await router.push({ name: 'supplier-login' })
+}
 </script>
 
 <template>
@@ -42,7 +65,7 @@ const open = ref(false)
       <template #icon><AccountIcon class="size-5" aria-hidden="true" /></template>
       {{ t('dashboard.profile') }}
     </DropdownItem>
-    <DropdownItem class="text-error! hover:text-error!" @select="emit('logout')">
+    <DropdownItem class="text-error! hover:text-error!" @select="signOut">
       <template #icon><LogoutIcon class="size-5" aria-hidden="true" /></template>
       {{ t('nav.logout') }}
     </DropdownItem>

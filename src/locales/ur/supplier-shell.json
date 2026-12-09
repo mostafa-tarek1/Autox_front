@@ -1,0 +1,10 @@
+{
+  "dashboard": {
+    "signIn": {
+      "unregistered": "یہ نمبر ہمارے پاس بطور سپلائر رجسٹرڈ نہیں"
+    },
+    "suspended": {
+      "reasonTitle": "معطلی کی وجہ:"
+    }
+  }
+}

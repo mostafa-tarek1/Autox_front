@@ -8,30 +8,46 @@ import AuthHeading from '@/components/auth/AuthHeading.vue'
 import OtpInput from '@/components/auth/OtpInput.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useResendCountdown } from '@/composables/useResendCountdown'
-import { accountStatusRoute, safeRedirect } from '@/router/authGuard'
+import { accountStatusRoute, safeRedirect, safeSupplierRedirect } from '@/router/authGuard'
 import { resendCode, verifyCode, type SignedInTrader } from '@/services/api/auth'
-import { ApiError } from '@/services/api/client'
+import { ApiError, type ApiSession } from '@/services/api/client'
+import { supplierResendCode, supplierVerifyCode } from '@/services/api/supplier/auth'
 import { useAuthStore } from '@/stores/auth'
+import { useSupplierSessionStore } from '@/stores/supplierSession'
 
-const OTP_LENGTH = 4
+/** The code's length when the request did not say (`verification.code_length`, spec 018 #5). */
+const DEFAULT_OTP_LENGTH = 4
+
+/**
+ * `session`: whose code this is. The supplier's (`/dashboard/verify`, spec 004) looks the same but
+ * asks `supplier/auth/verify` and `resend`, keeps the supplier's token and opens the dashboard.
+ */
+const props = withDefaults(defineProps<{ session?: ApiSession }>(), { session: 'trader' })
+const isSupplier = props.session === 'supplier'
 
 const { t } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
+const supplierSession = useSupplierSessionStore()
 
 /**
  * Sign-in (`POST auth/sign-in`) and registration (`POST traders/register`) both get here with the
- * `otp_token` of the code they sent and when another can be asked for (`resendAt`), sign-in also
- * with the page to return to. All come through history state, so none lands in the URL. The page
- * is client-only (`routeRules` in nuxt.config.ts), so it reads that state in setup.
+ * `otp_token` of the code they sent, its length and when another can be asked for (`resendAt`),
+ * sign-in also with the page to return to. All come through history state, so none lands in the
+ * URL. The page is client-only (`routeRules` in nuxt.config.ts), so it reads that state in setup.
  */
 const state = router.options.history.state as {
   otpToken?: unknown
   resendAt?: unknown
+  codeLength?: unknown
   redirect?: unknown
 }
 const otpToken = ref(typeof state.otpToken === 'string' ? state.otpToken : null)
-const redirect = safeRedirect(state.redirect)
+const redirect = isSupplier ? safeSupplierRedirect(state.redirect) : safeRedirect(state.redirect)
+const OTP_LENGTH =
+  typeof state.codeLength === 'number' && state.codeLength > 0
+    ? state.codeLength
+    : DEFAULT_OTP_LENGTH
 
 /** Dev-only `?previewPhone=` opens the screen without a code, for design comparison. */
 const isPreview = import.meta.env.DEV && new URLSearchParams(location.search).has('previewPhone')
@@ -44,7 +60,7 @@ const isComplete = computed(() => code.value.length === OTP_LENGTH)
 
 onMounted(() => {
   if (!otpToken.value && !isPreview) {
-    router.replace({ name: 'login' })
+    router.replace({ name: isSupplier ? 'supplier-login' : 'login' })
     return
   }
   waitUntil(typeof state.resendAt === 'string' ? state.resendAt : null)
@@ -62,12 +78,25 @@ async function submit(): Promise<void> {
   isSubmitting.value = true
   error.value = ''
   try {
+    if (isSupplier) {
+      const session = await supplierVerifyCode(otpToken.value, code.value)
+      supplierSession.startSession(session.token)
+      await router.replace(redirect ?? { name: 'dashboard' })
+      return
+    }
     const session = await verifyCode(otpToken.value, code.value)
     auth.startSession(session.token)
     await router.replace(nextRoute(session.user))
   } catch (cause) {
     if (cause instanceof ApiError && cause.status === 403) {
-      await router.replace({ name: 'account-suspended' })
+      await router.replace(
+        isSupplier
+          ? {
+              name: 'dashboard-suspended',
+              state: { reason: cause.field<string | null>('status_reason') ?? null },
+            }
+          : { name: 'account-suspended' },
+      )
       return
     }
     error.value =
@@ -117,7 +146,7 @@ async function resend(): Promise<void> {
   isResending.value = true
   resendFeedback.value = ''
   try {
-    const challenge = await resendCode(otpToken.value)
+    const challenge = await (isSupplier ? supplierResendCode : resendCode)(otpToken.value)
     const resendAt = challenge.verification.resend_available_at ?? null
     otpToken.value = challenge.otp_token
     rememberToken(challenge.otp_token, resendAt)

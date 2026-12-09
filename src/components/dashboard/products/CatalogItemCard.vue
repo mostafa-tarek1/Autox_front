@@ -1,22 +1,28 @@
 <script setup lang="ts">
 import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
 
 import TickIcon from '@/assets/icons/tick-02--stroke-rounded.svg'
 import PartTags from '@/components/catalog/PartTags.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
-import type { CatalogEntry } from '@/mocks/dashboard-products'
+import type { CatalogPart } from '@/services/api/supplier/products'
 
 /**
  * Catalog row (910:16685): checkbox card; once selected, the "سعر القطعة" input appears beside it,
  * with the optional «الكمية المتوفرة» under it, as in the manual add (spec 020: blank = no quantity).
+ *
+ * A part the supplier already offers (`my_offer_id`, `offered`) cannot get a second offer (one per
+ * part): its box is locked and a link opens the offer to edit instead (spec 005). Picked as an
+ * alternative (`priced` off), a part takes no price: the API keeps the part only (C-101).
  */
-defineProps<{ entry: CatalogEntry; error?: string }>()
+withDefaults(
+  defineProps<{ entry: CatalogPart; error?: string; offered?: boolean; priced?: boolean }>(),
+  { error: '', offered: false, priced: true },
+)
 const selected = defineModel<boolean>('selected', { default: false })
 const price = defineModel<string>('price', { default: '0' })
 const quantity = defineModel<string>('quantity', { default: '' })
 const { t } = useI18n()
-const localized = useLocalizedText()
 const checkboxId = useId()
 const priceId = useId()
 const quantityId = useId()
@@ -39,10 +45,19 @@ function onQuantity(event: Event): void {
   <div class="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
     <label
       :for="checkboxId"
-      class="flex min-h-[82px] flex-1 cursor-pointer items-center gap-4 rounded-xl border bg-white p-3 transition-colors"
-      :class="selected ? 'border-line' : 'border-line hover:border-accent'"
+      class="flex min-h-[82px] flex-1 items-center gap-4 rounded-xl border bg-white p-3 transition-colors"
+      :class="[
+        selected || offered ? 'border-line' : 'border-line hover:border-accent',
+        offered ? 'cursor-default' : 'cursor-pointer',
+      ]"
     >
-      <input :id="checkboxId" v-model="selected" type="checkbox" class="peer sr-only" />
+      <input
+        :id="checkboxId"
+        v-model="selected"
+        type="checkbox"
+        class="peer sr-only"
+        :disabled="offered"
+      />
       <span
         class="grid size-6 shrink-0 place-items-center rounded-lg border border-line transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"
         :class="selected ? 'bg-accent text-primary' : 'bg-surface'"
@@ -52,15 +67,26 @@ function onQuantity(event: Event): void {
       </span>
       <span class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
         <span class="flex min-w-0 flex-col items-start gap-2">
-          <span class="text-body-md text-ink">{{ localized(entry.name) }}</span>
-          <span class="text-body-md text-primary" dir="ltr">{{ entry.partNumber }}</span>
+          <span class="text-body-md text-ink">{{ entry.name }}</span>
+          <span class="text-body-md text-primary" dir="ltr">{{ entry.number }}</span>
+          <span v-if="offered && entry.my_offer_id" class="text-caption text-secondary">
+            {{ t('dashboard.products.alreadyOffered') }}
+            <RouterLink
+              :to="{
+                name: 'dashboard-product-new',
+                query: { id: entry.my_offer_id, part: entry.number },
+              }"
+              class="text-primary underline"
+              >{{ t('dashboard.products.editOffer') }}</RouterLink
+            >
+          </span>
         </span>
-        <PartTags :type="entry.type" :country-id="entry.countryId" />
+        <PartTags v-if="entry.type" :type="entry.type" :country-name="entry.origin" />
       </span>
     </label>
 
     <div
-      v-if="selected"
+      v-if="selected && priced"
       class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-3 md:w-[320px]"
     >
       <label :for="priceId" class="text-body-md text-muted">{{

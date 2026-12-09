@@ -1,38 +1,106 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
+import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import FocusPageHeader from '@/components/dashboard/products/FocusPageHeader.vue'
 import ProductForm from '@/components/dashboard/products/ProductForm.vue'
 import ProductsSuccessModal from '@/components/dashboard/products/ProductsSuccessModal.vue'
+import { findOffer, type ProductDraft } from '@/components/dashboard/products/supplierProducts'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { ApiError } from '@/services/api/client'
 import {
-  useSupplierProducts,
-  type ProductDraft,
-} from '@/components/dashboard/products/useSupplierProducts'
-import { findCatalogEntry } from '@/mocks/dashboard-products'
+  createOffer,
+  createPart,
+  fetchAlternatives,
+  findCatalogPart,
+  saveAlternatives,
+  updateOffer,
+  type SupplierOffer,
+  type SupplierProduct,
+} from '@/services/api/supplier/products'
 
 /**
- * "اضافة قطعة جديدة" (884:15299). Also edits a part (`?id=`, Figma "تعديل" 1262:14485: the price and
- * the quantity only) and adds an
- * alternative (`?alternativeFor=`). A new part number that is not in the catalog goes to the admin
- * first ("هذا المنتج غير موجود بالكتالوج", Figma 1292:13033).
+ * "اضافة قطعة جديدة" (884:15299):
+ * - a number the catalogue has gets the supplier's offer on that part (`POST supplier/offers`);
+ * - any other number adds the part for the admin to review, with the offer (`POST supplier/parts`,
+ *   "هذا المنتج غير موجود بالكتالوج", Figma 1292:13033); a number found meanwhile (`409`) gets the
+ *   offer on the existing part instead.
+ * Also edits an offer (`?id=&part=`, Figma "تعديل" 1262:14485: the price and the quantity only,
+ * `PUT supplier/offers/{id}`) and adds an alternative (`?alternativeFor=`): the API keeps
+ * catalogue parts as alternatives, so the number must be in the catalogue, and the price and
+ * quantity typed have nowhere to go.
+ *
+ * The page is pre-rendered without its query: it reads it once mounted.
  */
+type Field = 'partNumber' | 'name' | 'type' | 'countryId' | 'brandId' | 'price' | 'quantity'
+
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const store = useSupplierProducts()
+const errorMessage = useApiErrorMessage()
+
+const editId = ref<number | null>(null)
+const alternativeFor = ref<number | null>(null)
+const editing = ref<SupplierProduct | null>(null)
+const state = ref<'form' | 'loading' | 'missing' | 'error'>('form')
+const loadError = ref('')
+const isSaving = ref(false)
+const formError = ref('')
+const serverErrors = ref<Partial<Record<Field, string>>>({})
 const isSuccessOpen = ref(false)
 const needsReview = ref(false)
 
-const editId = computed(() => (typeof route.query.id === 'string' ? route.query.id : null))
-const alternativeFor = computed(() =>
-  typeof route.query.alternativeFor === 'string' ? route.query.alternativeFor : null,
+function positive(value: unknown): number | null {
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+}
+
+let generation = 0
+
+async function readQuery(): Promise<void> {
+  const current = ++generation
+  editId.value = positive(route.query.id)
+  alternativeFor.value = positive(route.query.alternativeFor)
+  editing.value = null
+  formError.value = ''
+  serverErrors.value = {}
+  if (editId.value === null) {
+    state.value = 'form'
+    return
+  }
+  state.value = 'loading'
+  try {
+    const part = typeof route.query.part === 'string' ? route.query.part : undefined
+    const offer = await findOffer(editId.value, part)
+    if (current !== generation) {
+      return
+    }
+    editing.value = offer
+    state.value = offer ? 'form' : 'missing'
+  } catch (caught) {
+    if (current === generation) {
+      loadError.value = errorMessage(caught)
+      state.value = 'error'
+    }
+  }
+}
+
+onMounted(readQuery)
+/** The same page opened again with another query (edit → new); not when leaving it. */
+watch(
+  () => route.query,
+  () => {
+    if (route.name === 'dashboard-product-new') {
+      void readQuery()
+    }
+  },
 )
-const editing = computed(() => (editId.value ? store.find(editId.value) : undefined))
 
 const title = computed(() => {
-  if (editing.value) {
+  if (editId.value !== null) {
     return t('dashboard.products.editTitle')
   }
   return alternativeFor.value
@@ -40,16 +108,88 @@ const title = computed(() => {
     : t('dashboard.products.newTitle')
 })
 
-function save(draft: ProductDraft): void {
-  needsReview.value = !editing.value && !findCatalogEntry(draft.partNumber)
-  if (editing.value) {
-    store.update(editing.value.id, draft)
-  } else if (alternativeFor.value) {
-    store.addAlternative(alternativeFor.value, draft)
-  } else {
-    store.add(draft)
+const FIELDS: Record<string, Field> = {
+  number: 'partNumber',
+  part_id: 'partNumber',
+  name: 'name',
+  type: 'type',
+  brand: 'brandId',
+  origin: 'countryId',
+  price: 'price',
+  quantity: 'quantity',
+}
+
+/** The new offer: on the catalogue part, or with a part for the admin to review. */
+async function addOffer(draft: ProductDraft): Promise<SupplierOffer> {
+  const offer = { price: draft.price, quantity: draft.quantity }
+  if (draft.partId) {
+    return (await createOffer(draft.partId, offer)).data
   }
-  isSuccessOpen.value = true
+  try {
+    return (
+      await createPart({
+        number: draft.partNumber,
+        name: draft.name,
+        type: draft.type,
+        brand: draft.brand,
+        origin: draft.origin,
+        ...offer,
+      })
+    ).data
+  } catch (caught) {
+    const existing = caught instanceof ApiError ? caught.field<number>('part_id') : undefined
+    if (caught instanceof ApiError && caught.status === 409 && existing) {
+      return (await createOffer(existing, offer)).data
+    }
+    throw caught
+  }
+}
+
+async function addAlternative(offerId: number, draft: ProductDraft): Promise<boolean> {
+  const partId = draft.partId ?? (await findCatalogPart(draft.partNumber))?.id
+  if (!partId) {
+    serverErrors.value = { partNumber: t('dashboard.products.alternativeNotInCatalog') }
+    return false
+  }
+  const current = await fetchAlternatives(offerId)
+  await saveAlternatives(offerId, [...new Set([...current.map((part) => part.id), partId])])
+  return true
+}
+
+async function save(draft: ProductDraft): Promise<void> {
+  if (isSaving.value) {
+    return
+  }
+  isSaving.value = true
+  formError.value = ''
+  serverErrors.value = {}
+  needsReview.value = false
+  try {
+    if (editing.value) {
+      await updateOffer(editing.value.id, { price: draft.price, quantity: draft.quantity })
+    } else if (alternativeFor.value) {
+      if (!(await addAlternative(alternativeFor.value, draft))) {
+        return
+      }
+    } else {
+      needsReview.value = (await addOffer(draft)).part.status === 'pending'
+    }
+    isSuccessOpen.value = true
+  } catch (caught) {
+    const found: Partial<Record<Field, string>> = {}
+    if (caught instanceof ApiError) {
+      for (const [field, key] of Object.entries(FIELDS)) {
+        const message = caught.fieldErrors[field]?.[0]
+        if (message) {
+          found[key] ??= message
+        }
+      }
+    }
+    serverErrors.value = found
+    formError.value = Object.keys(found).length ? '' : errorMessage(caught)
+  } finally {
+    isSaving.value = false
+  }
 }
 </script>
 
@@ -57,14 +197,39 @@ function save(draft: ProductDraft): void {
   <div class="page-container">
     <FocusPageHeader :title="title" :back="{ name: 'dashboard-products' }" />
     <div class="rounded-3xl bg-white p-5 shadow-card sm:p-8">
-      <ProductForm
-        :key="editId ?? 'new'"
-        :initial="editing"
-        :edit="Boolean(editing)"
-        :reserved="editing?.reservedQuantity ?? 0"
-        :submit-label="editing ? t('dashboard.products.edit') : t('dashboard.products.add')"
-        @submit="save"
-      />
+      <p
+        v-if="state === 'loading'"
+        class="p-8 text-center text-body-md text-secondary"
+        role="status"
+      >
+        {{ t('dashboard.products.offerLoading') }}
+      </p>
+      <div
+        v-else-if="state === 'missing' || state === 'error'"
+        class="flex flex-col items-center gap-4 p-8 text-center"
+        role="alert"
+      >
+        <p class="flex items-center gap-2 text-body-md text-ink">
+          <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+          {{ state === 'missing' ? t('dashboard.products.offerMissing') : loadError }}
+        </p>
+        <BaseButton v-if="state === 'error'" variant="outline" @click="readQuery">{{
+          t('dashboard.products.retry')
+        }}</BaseButton>
+      </div>
+      <template v-else>
+        <p v-if="formError" class="mb-4 text-caption text-error" role="alert">{{ formError }}</p>
+        <ProductForm
+          :key="editing?.id ?? 'new'"
+          :initial="editing"
+          :edit="Boolean(editing)"
+          :reserved="editing?.reservedQuantity ?? 0"
+          :busy="isSaving"
+          :server-errors="serverErrors"
+          :submit-label="editing ? t('dashboard.products.edit') : t('dashboard.products.add')"
+          @submit="save"
+        />
+      </template>
     </div>
     <ProductsSuccessModal
       v-if="needsReview"

@@ -1,0 +1,10 @@
+{
+  "dashboard": {
+    "signIn": {
+      "unregistered": "هذا الرقم غير مسجل كمورد لدينا"
+    },
+    "suspended": {
+      "reasonTitle": "سبب الايقاف:"
+    }
+  }
+}

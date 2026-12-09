@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useId, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CancelIcon from '@/assets/icons/cancel-01--stroke-rounded.svg'
@@ -7,21 +7,29 @@ import FileUploadIcon from '@/assets/icons/file-upload--stroke-rounded.svg'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 
-/** "رفع ملف EXCEL" (863:13225): one Excel/CSV file, then "اضافة" opens the review screen. */
+/**
+ * "رفع ملف EXCEL" (863:13225): one `.xlsx` or `.csv` file (what `POST supplier/offers/imports`
+ * takes), then "اضافة" hands it to the page, which uploads it and closes the modal: `busy` while it
+ * uploads, `serverError` when the API refused it (cleared when another file is picked).
+ */
+const props = withDefaults(defineProps<{ busy?: boolean }>(), { busy: false })
 const open = defineModel<boolean>('open', { default: false })
+const serverError = defineModel<string>('serverError', { default: '' })
 const emit = defineEmits<{ upload: [file: File] }>()
 const { t } = useI18n()
 const inputId = useId()
 const file = ref<File | null>(null)
-const error = ref('')
+const localError = ref('')
 const isDragging = ref(false)
+const error = computed(() => localError.value || serverError.value)
 
-const ACCEPTED = /\.(xlsx|xls|csv)$/i
+const ACCEPTED = /\.(xlsx|csv)$/i
 
 watch(open, (isOpen) => {
   if (isOpen) {
     file.value = null
-    error.value = ''
+    localError.value = ''
+    serverError.value = ''
   }
 })
 
@@ -30,11 +38,12 @@ function pick(files: FileList | null | undefined): void {
   if (!picked) {
     return
   }
+  serverError.value = ''
   if (!ACCEPTED.test(picked.name)) {
-    error.value = t('dashboard.products.excel.invalidType')
+    localError.value = t('dashboard.products.excel.invalidType')
     return
   }
-  error.value = ''
+  localError.value = ''
   file.value = picked
 }
 
@@ -44,12 +53,14 @@ function onDrop(event: DragEvent): void {
 }
 
 function submit(): void {
+  if (props.busy) {
+    return
+  }
   if (!file.value) {
-    error.value = t('dashboard.products.excel.required')
+    localError.value = t('dashboard.products.excel.required')
     return
   }
   emit('upload', file.value)
-  open.value = false
 }
 </script>
 
@@ -90,7 +101,7 @@ function submit(): void {
             :id="inputId"
             type="file"
             class="sr-only"
-            accept=".xlsx,.xls,.csv"
+            accept=".xlsx,.csv"
             :aria-invalid="error ? true : undefined"
             :aria-describedby="error ? `${inputId}-error` : undefined"
             @change="pick(($event.target as HTMLInputElement).files)"
@@ -100,7 +111,7 @@ function submit(): void {
           {{ error }}
         </p>
       </div>
-      <BaseButton type="submit" block>{{ t('dashboard.products.add') }}</BaseButton>
+      <BaseButton type="submit" block :loading="busy">{{ t('dashboard.products.add') }}</BaseButton>
     </form>
   </BaseModal>
 </template>

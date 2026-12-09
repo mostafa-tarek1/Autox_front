@@ -29,6 +29,7 @@ const prerenderRoutes = [
   '/landing',
   '/splash',
   '/login',
+  '/dashboard/login',
   '/register',
   '/pending-approval',
   '/account-rejected',
@@ -132,10 +133,11 @@ export default defineNuxtConfig({
     tsConfig: { compilerOptions: { noUncheckedIndexedAccess: true } },
   },
   /**
-   * The OTP screen reads the phone from browser history state (never the URL), so it only renders
-   * in the browser; without that state it sends the visitor back to login, as before.
+   * The OTP screen (the trader's and the supplier's) reads the phone from browser history state
+   * (never the URL), so it only renders in the browser; without that state it sends the visitor
+   * back to sign in, as before.
    */
-  routeRules: { '/verify': { ssr: false } },
+  routeRules: { '/verify': { ssr: false }, '/dashboard/verify': { ssr: false } },
   nitro: {
     devProxy: apiBase.startsWith('/')
       ? { [apiBase]: { target: apiProxyTarget, changeOrigin: true } }

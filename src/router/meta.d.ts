@@ -13,10 +13,11 @@ declare module 'vue-router' {
     /** Auth pages: space between the card and the parts image on desktop, from the Figma frame. */
     authBannerGap?: number
     /**
-     * Who has to be signed in to open the page: every trader page (catalog, cart, orders, quotes,
-     * account, billing). Enforced in the browser by src/nuxt/plugins/api.ts (src/router/authGuard.ts).
+     * Who has to be signed in to open the page: the trader for every trader page (catalog, cart,
+     * orders, quotes, account, billing), the supplier for the dashboard. The two sessions are
+     * separate. Enforced in the browser by src/nuxt/plugins/api.ts (src/router/authGuard.ts).
      */
-    signedIn?: 'trader'
+    signedIn?: 'trader' | 'supplier'
     /** Supplier dashboard: sidebar link highlighted for this route. */
     dashboardSection?: 'home' | 'products' | 'quotes' | 'balance' | 'invoices' | 'terms'
   }

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
+import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import SearchIcon from '@/assets/icons/search-01--stroke-standard.svg'
 import AddOfferDrawer from '@/components/dashboard/products/AddOfferDrawer.vue'
 import AddProductsCard from '@/components/dashboard/products/AddProductsCard.vue'
@@ -14,54 +15,139 @@ import ProductsSortSelect, {
 } from '@/components/dashboard/products/ProductsSortSelect.vue'
 import ProductsSuccessModal from '@/components/dashboard/products/ProductsSuccessModal.vue'
 import ProductsTable from '@/components/dashboard/products/ProductsTable.vue'
-import { useSupplierProducts } from '@/components/dashboard/products/useSupplierProducts'
+import { forgetOffer, rememberOffers } from '@/components/dashboard/products/supplierProducts'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
-import type { ProductOffer } from '@/mocks/dashboard-products'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { ApiError } from '@/services/api/client'
+import {
+  deleteOffer,
+  fetchOffers,
+  setOfferActive,
+  uploadOffersFile,
+  type SupplierOffer,
+  type SupplierProduct,
+} from '@/services/api/supplier/products'
 
-/** Supplier spare parts (754:15902). */
+/**
+ * Supplier spare parts (754:15902): the supplier's offers (`GET supplier/offers`, 25 a page, the
+ * latest updated first), searched by the API. The API takes no order: «الاقل سعرا» and «الاعلى
+ * سعرا» order the page shown, «الأحدث» is the API's own order.
+ *
+ * The switch pauses or resumes an offer, the trash deletes it, «اضافة عرض» sets its discount and
+ * the Excel file is uploaded here, then followed on the review page.
+ */
 const { t } = useI18n()
-const localized = useLocalizedText()
 const router = useRouter()
-const store = useSupplierProducts()
+const errorMessage = useApiErrorMessage()
+const SEARCH_DELAY = 300
 
-const PAGE_SIZE = 10
 const query = ref('')
+/** The search sent: the box's text once typing stops. */
+const search = ref('')
 const sort = ref<ProductSort | ''>('')
 const page = ref(1)
+const lastPage = ref(1)
+const rows = ref<SupplierProduct[]>([])
+const isLoading = ref(true)
+const error = ref('')
+/** Why the last switch, delete or upload failed. */
+const actionError = ref('')
 
 const isExcelOpen = ref(false)
-const deleteId = ref<string | null>(null)
-const alternativesId = ref<string | null>(null)
+const isUploading = ref(false)
+const uploadError = ref('')
+const deleteId = ref<number | null>(null)
+const alternativesProduct = ref<SupplierProduct | null>(null)
 const isAlternativesOpen = ref(false)
-const offerId = ref<string | null>(null)
+const offerId = ref<number | null>(null)
 const isOfferOpen = ref(false)
 const isOfferApplied = ref(false)
 /** What the confirmation says after the discount was applied, stopped or removed. */
 const offerResult = ref('')
-const offerProduct = computed(() => (offerId.value ? (store.find(offerId.value) ?? null) : null))
+const offerProduct = computed(() => rows.value.find((row) => row.id === offerId.value) ?? null)
+/** Offers whose switch is on its way, so a double click sends one request. */
+const switching = new Set<number>()
 
-const filtered = computed(() => {
-  const term = query.value.trim().toLowerCase()
-  const list = store.products.value.filter(
-    (product) =>
-      !term ||
-      product.partNumber.toLowerCase().includes(term) ||
-      localized(product.name).toLowerCase().includes(term),
-  )
+let generation = 0
+
+async function load(): Promise<void> {
+  const current = ++generation
+  isLoading.value = true
+  error.value = ''
+  try {
+    const { offers, meta } = await fetchOffers(page.value, search.value)
+    if (current !== generation) {
+      return
+    }
+    rows.value = rememberOffers(offers)
+    lastPage.value = meta.last_page
+  } catch (caught) {
+    if (current === generation) {
+      error.value = errorMessage(caught)
+    }
+  } finally {
+    if (current === generation) {
+      isLoading.value = false
+    }
+  }
+}
+
+onMounted(load)
+watch(page, load)
+watch(search, () => {
+  if (page.value === 1) {
+    void load()
+  } else {
+    page.value = 1
+  }
+})
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(query, (value) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    search.value = value.trim()
+  }, SEARCH_DELAY)
+})
+onBeforeUnmount(() => clearTimeout(searchTimer))
+
+const visible = computed(() => {
   if (sort.value === 'priceAsc') {
-    return [...list].sort((a, b) => a.price - b.price)
+    return [...rows.value].sort((a, b) => a.price - b.price)
   }
   if (sort.value === 'priceDesc') {
-    return [...list].sort((a, b) => b.price - a.price)
+    return [...rows.value].sort((a, b) => b.price - a.price)
   }
-  return list
+  return rows.value
 })
-/** Mock paging: the design shows 20 pages; real totals come from the API. */
-const totalPages = computed(() => Math.max(20, Math.ceil(filtered.value.length / PAGE_SIZE)))
-const visible = computed(() => filtered.value.slice(0, PAGE_SIZE))
 
-watch([query, sort], () => (page.value = 1))
+const emptyText = computed(() => {
+  if (isLoading.value) {
+    return t('dashboard.products.loading')
+  }
+  return search.value ? t('dashboard.products.noResults') : ''
+})
+
+function replaceRow(offer: SupplierOffer): void {
+  const [product] = rememberOffers([offer])
+  rows.value = rows.value.map((row) => (row.id === offer.id && product ? product : row))
+}
+
+async function setAvailability(id: number, available: boolean): Promise<void> {
+  if (switching.has(id)) {
+    return
+  }
+  switching.add(id)
+  actionError.value = ''
+  try {
+    replaceRow((await setOfferActive(id, available)).data)
+  } catch (caught) {
+    actionError.value = errorMessage(caught)
+  } finally {
+    switching.delete(id)
+  }
+}
 
 const isDeleteOpen = computed({
   get: () => deleteId.value !== null,
@@ -72,42 +158,75 @@ const isDeleteOpen = computed({
   },
 })
 
-function confirmDelete(): void {
-  if (deleteId.value) {
-    store.remove(deleteId.value)
+async function confirmDelete(): Promise<void> {
+  const id = deleteId.value
+  if (id === null) {
+    return
+  }
+  actionError.value = ''
+  try {
+    await deleteOffer(id)
+    forgetOffer(id)
+    if (rows.value.length === 1 && page.value > 1) {
+      page.value -= 1
+    } else {
+      await load()
+    }
+  } catch (caught) {
+    actionError.value = errorMessage(caught)
   }
 }
 
-function openAlternatives(id: string): void {
-  alternativesId.value = id
+function openAlternatives(id: number): void {
+  alternativesProduct.value = rows.value.find((row) => row.id === id) ?? null
   isAlternativesOpen.value = true
 }
 
 function addAlternative(method: 'manual' | 'catalog'): void {
   isAlternativesOpen.value = false
   const target = method === 'manual' ? 'dashboard-product-new' : 'dashboard-catalog'
-  router.push({ name: target, query: { alternativeFor: alternativesId.value ?? undefined } })
+  router.push({ name: target, query: { alternativeFor: alternativesProduct.value?.id } })
 }
 
-function openOffer(id: string): void {
+function editProduct(id: number): void {
+  const product = rows.value.find((row) => row.id === id)
+  router.push({ name: 'dashboard-product-new', query: { id, part: product?.partNumber } })
+}
+
+function openOffer(id: number): void {
   offerId.value = id
   isOfferOpen.value = true
 }
 
-function changeOffer(change: (id: string) => void, result: string): void {
-  if (offerId.value) {
-    change(offerId.value)
-    offerResult.value = result
-    isOfferApplied.value = true
+const OFFER_RESULTS = {
+  apply: 'dashboard.products.offer.applied',
+  stop: 'dashboard.products.offer.stoppedDone',
+  remove: 'dashboard.products.offer.removedDone',
+} as const
+
+function onOfferSaved(offer: SupplierOffer, action: keyof typeof OFFER_RESULTS): void {
+  replaceRow(offer)
+  offerResult.value = t(OFFER_RESULTS[action])
+  isOfferApplied.value = true
+}
+
+/** Uploading is the import (no preview step): the review page follows it. */
+async function onExcelUploaded(file: File): Promise<void> {
+  if (isUploading.value) {
+    return
   }
-}
-
-function applyOffer(offer: ProductOffer): void {
-  changeOffer((id) => store.setOffer(id, offer), t('dashboard.products.offer.applied'))
-}
-
-function onExcelUploaded(file: File): void {
-  router.push({ name: 'dashboard-excel-review', query: { file: file.name } })
+  isUploading.value = true
+  uploadError.value = ''
+  try {
+    const { data } = await uploadOffersFile(file)
+    isExcelOpen.value = false
+    await router.push({ name: 'dashboard-excel-review', query: { import: data.id } })
+  } catch (caught) {
+    uploadError.value =
+      (caught instanceof ApiError && caught.fieldErrors.file?.[0]) || errorMessage(caught)
+  } finally {
+    isUploading.value = false
+  }
 }
 </script>
 
@@ -137,31 +256,52 @@ function onExcelUploaded(file: File): void {
         </div>
       </header>
 
+      <p
+        v-if="actionError"
+        class="flex items-center gap-2 rounded-xl bg-error/10 p-3 text-body-md text-ink"
+        role="alert"
+      >
+        <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+        {{ actionError }}
+      </p>
+      <div
+        v-if="error"
+        class="flex flex-col items-center gap-4 rounded-2xl bg-white p-8 text-center"
+        role="alert"
+      >
+        <p class="flex items-center gap-2 text-body-md text-ink">
+          <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+          {{ error }}
+        </p>
+        <BaseButton variant="outline" @click="load">{{ t('dashboard.products.retry') }}</BaseButton>
+      </div>
       <ProductsTable
+        v-else
         :products="visible"
-        @edit="router.push({ name: 'dashboard-product-new', query: { id: $event } })"
+        :empty-text="emptyText"
+        :aria-busy="isLoading || undefined"
+        @edit="editProduct"
         @alternatives="openAlternatives"
         @offer="openOffer"
         @delete="deleteId = $event"
-        @availability="(id, available) => store.setAvailable(id, available)"
+        @availability="setAvailability"
       />
 
-      <BasePagination v-model="page" :total="totalPages" class="self-center" />
+      <BasePagination v-if="lastPage > 1" v-model="page" :total="lastPage" class="self-center" />
     </section>
 
-    <ExcelUploadModal v-model:open="isExcelOpen" @upload="onExcelUploaded" />
-    <ConfirmDeleteModal v-model:open="isDeleteOpen" @confirm="confirmDelete" />
-    <AddOfferDrawer
-      v-model:open="isOfferOpen"
-      :product="offerProduct"
-      @apply="applyOffer"
-      @stop="changeOffer(store.stopOffer, t('dashboard.products.offer.stoppedDone'))"
-      @remove="changeOffer(store.removeOffer, t('dashboard.products.offer.removedDone'))"
+    <ExcelUploadModal
+      v-model:open="isExcelOpen"
+      v-model:server-error="uploadError"
+      :busy="isUploading"
+      @upload="onExcelUploaded"
     />
+    <ConfirmDeleteModal v-model:open="isDeleteOpen" @confirm="confirmDelete" />
+    <AddOfferDrawer v-model:open="isOfferOpen" :product="offerProduct" @saved="onOfferSaved" />
     <ProductsSuccessModal v-model:open="isOfferApplied" :message="offerResult" />
     <AlternativesDrawer
       v-model:open="isAlternativesOpen"
-      :product-id="alternativesId"
+      :product="alternativesProduct"
       @add-alternative="addAlternative"
     />
   </div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 import LanguageSwitcher from '@/components/layout/LanguageSwitcher.vue'
 
@@ -11,19 +11,11 @@ import DashboardUserMenu from './DashboardUserMenu.vue'
 const emit = defineEmits<{ openMenu: [] }>()
 const { t, te } = useI18n()
 const route = useRoute()
-const router = useRouter()
-
-/** Mock session data for the UI phase. */
-const supplier = { name: 'فهد العتيبي' }
 
 const title = computed(() => {
   const key = `pageTitles.${route.meta.title}`
   return route.meta.title && te(key) ? t(key) : t('dashboard.nav.home')
 })
-
-function logout(): void {
-  router.push({ name: 'login' })
-}
 </script>
 
 <template>
@@ -48,7 +40,7 @@ function logout(): void {
     <div class="flex items-center gap-2 sm:gap-4">
       <DashboardNotifications />
       <LanguageSwitcher class="hidden sm:block" />
-      <DashboardUserMenu :name="supplier.name" @logout="logout" />
+      <DashboardUserMenu />
     </div>
   </header>
 </template>

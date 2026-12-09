@@ -1,18 +1,52 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
+import { defineComponent } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import CatalogItemCard from '@/components/dashboard/products/CatalogItemCard.vue'
-import { catalogEntries } from '@/mocks/dashboard-products'
 import { i18n } from '@/plugins/i18n'
+import type { CatalogPart } from '@/services/api/supplier/products'
 
-function mountCard(selected: boolean) {
+const part: CatalogPart = {
+  id: 12,
+  number: '81110-06A40',
+  name: 'شمعة أمامية يسار',
+  type: 'original',
+  type_label: 'أصلي',
+  brand: 'تويوتا',
+  origin: 'اليابان',
+  status: 'active',
+  status_label: 'نشطة',
+  my_offer_id: null,
+}
+
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [
+    {
+      path: '/dashboard/products/new',
+      name: 'dashboard-product-new',
+      component: defineComponent({ render: () => null }),
+    },
+  ],
+})
+
+function mountCard(selected: boolean, props: Record<string, unknown> = {}) {
   return mount(CatalogItemCard, {
-    props: { entry: catalogEntries[0]!, selected, price: '0', quantity: '' },
-    global: { plugins: [i18n] },
+    props: { entry: part, selected, price: '0', quantity: '', ...props },
+    global: { plugins: [i18n, router] },
   })
 }
 
-describe('CatalogItemCard quantity', () => {
+describe('CatalogItemCard', () => {
+  it('shows the part the API sends, with its country name', () => {
+    const text = mountCard(false).text()
+
+    expect(text).toContain('شمعة أمامية يسار')
+    expect(text).toContain('81110-06A40')
+    expect(text).toContain('اليابان')
+  })
+
   it('asks for the optional quantity beside the price once the part is picked', () => {
     expect(mountCard(true).text()).toContain('الكمية المتوفرة (اختياري)')
     expect(mountCard(false).text()).not.toContain('الكمية المتوفرة')
@@ -23,5 +57,19 @@ describe('CatalogItemCard quantity', () => {
     await card.find('input[inputmode="numeric"]').setValue('1.5-2')
 
     expect(card.emitted('update:quantity')).toEqual([['152']])
+  })
+
+  it('locks a part the supplier already offers and links to its offer', () => {
+    const card = mountCard(false, { entry: { ...part, my_offer_id: 31 }, offered: true })
+
+    expect(card.get('input[type="checkbox"]').attributes('disabled')).toBeDefined()
+    expect(card.text()).toContain('لديك عرض على هذه القطعة.')
+    expect(card.get('a').attributes('href')).toBe('/dashboard/products/new?id=31&part=81110-06A40')
+  })
+
+  it('takes no price for a part picked as an alternative', () => {
+    expect(mountCard(true, { priced: false }).find('input[inputmode="decimal"]').exists()).toBe(
+      false,
+    )
   })
 })

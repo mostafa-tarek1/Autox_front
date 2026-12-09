@@ -1,0 +1,22 @@
+{
+  "dashboard": {
+    "products": {
+      "loading": "Loading spare parts…",
+      "noResults": "No matching results",
+      "retry": "Try again",
+      "catalogLoading": "Loading the catalog…",
+      "catalogEmpty": "No parts in the catalog",
+      "alreadyOffered": "You already have an offer on this part.",
+      "editOffer": "Edit the offer",
+      "alternativesLoading": "Loading alternatives…",
+      "alternativeNotInCatalog": "An alternative must be a part in the catalog",
+      "offerLoading": "Loading the part…",
+      "offerMissing": "This part is not among your spare parts",
+      "excelProcessing": "Processing the file, this may take a moment…",
+      "excelMissing": "No uploaded file to review",
+      "offer": {
+        "stoppedByAdmin": "The administration stopped this discount: {reason}"
+      }
+    }
+  }
+}

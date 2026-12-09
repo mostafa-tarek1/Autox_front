@@ -8,16 +8,18 @@ import {
   fetchUnreadCount,
   markAllNotificationsRead,
   toNotificationItem,
+  type NotificationsInbox,
 } from '@/services/api/notifications'
 
 /** How many of the latest notifications the bell's menu lists. */
 export const MENU_SIZE = 10
 
 /**
- * The trader's bell: the unread count for its badge, and the latest notifications once opened.
- * Opening the menu reads them all, so the badge empties. Call from the browser only.
+ * A bell: the unread count for its badge, and the latest notifications once opened. Opening the
+ * menu reads them all, so the badge empties. `inbox` is the trader's (the site's navbar) or the
+ * supplier's (the dashboard). Call from the browser only.
  */
-export function useTraderNotifications() {
+export function useNotificationsBell(inbox: NotificationsInbox) {
   const errorMessage = useApiErrorMessage()
   const { formatDeadline } = useDateTime()
 
@@ -28,7 +30,7 @@ export function useTraderNotifications() {
 
   async function refreshCount(): Promise<void> {
     try {
-      unread.value = await fetchUnreadCount()
+      unread.value = await fetchUnreadCount(inbox)
     } catch {
       // The badge keeps its last count; the menu says what failed when opened.
     }
@@ -38,11 +40,11 @@ export function useTraderNotifications() {
     loading.value = true
     error.value = ''
     try {
-      const { notifications } = await fetchNotifications(1, MENU_SIZE)
+      const { notifications } = await fetchNotifications(1, MENU_SIZE, inbox)
       // Today's show their time, older ones their date too («16/10/2027 10:00 PM»).
-      items.value = notifications.map((entry) => toNotificationItem(entry, formatDeadline))
+      items.value = notifications.map((entry) => toNotificationItem(entry, formatDeadline, inbox))
       if (unread.value > 0 || notifications.some((entry) => !entry.is_read)) {
-        await markAllNotificationsRead()
+        await markAllNotificationsRead(inbox)
         unread.value = 0
       }
     } catch (caught) {
@@ -53,4 +55,14 @@ export function useTraderNotifications() {
   }
 
   return { items, unread, loading, error, refreshCount, load }
+}
+
+/** The trader's bell (the site's navbar). */
+export function useTraderNotifications() {
+  return useNotificationsBell('trader')
+}
+
+/** The supplier's bell (the dashboard's headers), on `supplier/notifications` (spec 018 §2). */
+export function useSupplierNotifications() {
+  return useNotificationsBell('supplier')
 }

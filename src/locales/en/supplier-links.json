@@ -1,0 +1,12 @@
+{
+  "dashboard": {
+    "availability": {
+      "confirm": "Confirm availability",
+      "replyBy": "Reply by:",
+      "sent": "Your reply was sent"
+    }
+  },
+  "pageTitles": {
+    "supplierAvailability": "Confirm availability"
+  }
+}

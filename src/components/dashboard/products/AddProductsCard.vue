@@ -1,25 +1,48 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AddIcon from '@/assets/icons/add-01--stroke-standard.svg'
 import FileDownloadIcon from '@/assets/icons/file-download--stroke-rounded.svg'
 import SearchListIcon from '@/assets/icons/search-list-02--stroke-standard.svg'
 import XlsIcon from '@/assets/icons/xls-02--stroke-standard.svg'
-import templateUrl from '@/assets/templates/offers-template.xlsx?url'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { fetchOffersTemplate } from '@/services/api/supplier/products'
 
 /**
  * "اضافة قطع غيار" card (Figma 754:15902): from the catalog, manually or from an Excel file, then
  * a divider and the Excel template to fill before uploading.
  *
- * The template is a copy of the API's own (`GET web/v1/supplier/offers/template`, generated from
- * `SupplierOfferTemplate`): number, name, type, brand, origin, price and the optional quantity,
- * the headings the importer reads. It ships with the site because that endpoint needs the
- * supplier's token, which a plain link cannot send; once the API is wired it can be fetched with
- * the token and saved instead, so a column added on the backend reaches suppliers at once.
+ * The template is the API's own (`GET supplier/offers/template`: number, name, type, brand, origin,
+ * price and the optional quantity), read with the supplier's token and saved, so a column added on
+ * the backend reaches suppliers at once (spec 020 §1).
  */
 const emit = defineEmits<{ excel: [] }>()
 const { t } = useI18n()
+const errorMessage = useApiErrorMessage()
+const isDownloading = ref(false)
+const downloadError = ref('')
+
+async function downloadTemplate(): Promise<void> {
+  if (isDownloading.value) {
+    return
+  }
+  isDownloading.value = true
+  downloadError.value = ''
+  try {
+    const url = URL.createObjectURL(await fetchOffersTemplate())
+    Object.assign(document.createElement('a'), {
+      href: url,
+      download: 'offers-template.xlsx',
+    }).click()
+    setTimeout(() => URL.revokeObjectURL(url), 1_000)
+  } catch (caught) {
+    downloadError.value = errorMessage(caught)
+  } finally {
+    isDownloading.value = false
+  }
+}
 </script>
 
 <template>
@@ -46,13 +69,14 @@ const { t } = useI18n()
       <span class="hidden h-[46px] w-px shrink-0 bg-line xl:block" aria-hidden="true" />
       <BaseButton
         variant="soft"
-        :href="templateUrl"
-        download="offers-template.xlsx"
         class="w-full xl:w-auto xl:px-10!"
+        :loading="isDownloading"
+        @click="downloadTemplate"
       >
         <template #icon><FileDownloadIcon class="size-5" aria-hidden="true" /></template>
         {{ t('dashboard.products.downloadTemplate') }}
       </BaseButton>
     </div>
+    <p v-if="downloadError" class="text-caption text-error" role="alert">{{ downloadError }}</p>
   </section>
 </template>

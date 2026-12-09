@@ -1,0 +1,20 @@
+{
+  "dashboard": {
+    "quotes": {
+      "loading": "جارٍ تحميل طلبات عروض الأسعار…",
+      "retry": "إعادة المحاولة",
+      "requestLoading": "جارٍ تحميل الطلب…",
+      "details": {
+        "editOffer": "تعديل العرض"
+      },
+      "offer": {
+        "withdrawnTitle": "تم سحب عرضك",
+        "cannotQuote": "لم يعد بإمكانك تسعير هذا الطلب",
+        "unitPriceFor": "سعر القطعة {part} بالريال",
+        "unitPriceRequired": "ادخل سعر القطعة",
+        "total": "الاجمالي",
+        "totalHint": "سعر القطعة الواحدة قبل الضريبة، والاجمالي محسوب حسب العدد"
+      }
+    }
+  }
+}

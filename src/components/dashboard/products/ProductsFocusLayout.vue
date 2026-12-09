@@ -2,7 +2,7 @@
 import DashboardNotifications from '@/components/dashboard/layout/DashboardNotifications.vue'
 import DashboardFooter from '@/components/dashboard/layout/DashboardFooter.vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, RouterView, useRouter } from 'vue-router'
+import { RouterLink, RouterView } from 'vue-router'
 
 import DashboardUserMenu from '@/components/dashboard/layout/DashboardUserMenu.vue'
 import LanguageSwitcher from '@/components/layout/LanguageSwitcher.vue'
@@ -15,8 +15,6 @@ import AppLogo from '@/components/ui/AppLogo.vue'
  * Meant to be the route component of those pages (see the agent report for the route wiring).
  */
 const { t } = useI18n()
-const router = useRouter()
-const supplier = { name: 'فهد العتيبي' }
 </script>
 
 <template>
@@ -35,7 +33,7 @@ const supplier = { name: 'فهد العتيبي' }
         <div class="flex items-center gap-2 sm:gap-4">
           <DashboardNotifications />
           <LanguageSwitcher class="hidden sm:block" />
-          <DashboardUserMenu :name="supplier.name" @logout="router.push({ name: 'login' })" />
+          <DashboardUserMenu />
         </div>
       </div>
     </header>

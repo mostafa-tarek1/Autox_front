@@ -1,40 +1,55 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it } from 'vitest'
 
-import { MAX_PIN_ATTEMPTS, useSupplierPin } from '@/components/dashboard/finance/useSupplierPin'
-import { MOCK_INVALID_OTP } from '@/mocks/auth'
-import { MOCK_INVALID_PIN } from '@/mocks/dashboard'
+import { useFakeApi } from '@/__tests__/support/fakeApi'
+import PinCard from '@/components/dashboard/finance/PinCard.vue'
+import { useSupplierPin } from '@/components/dashboard/finance/useSupplierPin'
+import { i18n } from '@/plugins/i18n'
+
+afterEach(() => {
+  useSupplierPin().markUnlocked()
+  document.body.innerHTML = ''
+})
+
+const LOCKED_NOTE = 'روابط واتساب مقفولة بسبب محاولات خاطئة كثيرة'
 
 describe('useSupplierPin', () => {
-  beforeEach(() => {
-    useSupplierPin().changePin('5644')
-  })
+  it('shows on the profile that a link answered locked, until the PIN is changed', async () => {
+    const { requests } = useFakeApi(
+      (request) => {
+        if (request.path === 'supplier/pin/code') {
+          return { data: { otp_token: 'pin-otp', code_length: 4 } }
+        }
+        return { data: { pin: request.method === 'PUT' ? '2846' : '7391', pin_length: 4 } }
+      },
+      { supplier: { getToken: () => 'supplier-token' } },
+    )
+    useSupplierPin().markLocked()
+    const wrapper = mount(PinCard, { global: { plugins: [i18n] }, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.text()).toContain(LOCKED_NOTE)
 
-  it('locks every link after too many wrong PINs, even for the right one', () => {
-    const pin = useSupplierPin()
-    for (let attempt = 1; attempt < MAX_PIN_ATTEMPTS; attempt++) {
-      expect(pin.verifyPin(MOCK_INVALID_PIN)).toBe('wrong')
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'تعديل')!
+      .trigger('click')
+    await flushPromises()
+    const typeIn = async (value: string) => {
+      const dialog = [...document.querySelectorAll('[role="dialog"]')].at(-1)!
+      const input = dialog.querySelector('input') as HTMLInputElement
+      input.value = value
+      input.dispatchEvent(new Event('input'))
+      await flushPromises()
+      return dialog
     }
+    await typeIn('1234')
+    const modal = await typeIn('2846')
+    ;(modal.querySelector('button[type="submit"]') as HTMLButtonElement).click()
+    await flushPromises()
 
-    expect(pin.verifyPin(MOCK_INVALID_PIN)).toBe('locked')
-    expect(pin.verifyPin('5644')).toBe('locked')
-  })
-
-  it('unlocks the links once the PIN is changed from the profile', () => {
-    const pin = useSupplierPin()
-    pin.preview('locked')
-    pin.changePin('2846')
-
-    expect(pin.isLocked.value).toBe(false)
-    expect(pin.verifyPin('2846')).toBe('opened')
-  })
-
-  it('lets a supplier without a PIN choose one with the SMS code, once', () => {
-    const pin = useSupplierPin()
-    pin.preview('new')
-
-    expect(pin.choosePin(MOCK_INVALID_OTP, '2846')).toBe('wrongCode')
-    expect(pin.choosePin('1234', '2846')).toBe('opened')
-    expect(pin.state.pin).toBe('2846')
-    expect(pin.choosePin('1234', '9999')).toBe('alreadySet')
+    expect(requests.at(-1)?.method).toBe('PUT')
+    expect(useSupplierPin().linksLocked.value).toBe(false)
+    expect(wrapper.text()).not.toContain(LOCKED_NOTE)
+    wrapper.unmount()
   })
 })

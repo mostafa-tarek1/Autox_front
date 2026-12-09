@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-import type { SupplierQuoteStatus } from '@/mocks/dashboard-quotes'
+import type { SupplierQuoteStatus } from './types'
 
 /** Status pill of the dashboard quotes table and offer drawer (Figma "Frame 512"). */
 defineProps<{ status: SupplierQuoteStatus }>()

@@ -1,27 +1,75 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 
+import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import OrderNumberIcon from '@/assets/icons/building-03--stroke-rounded.svg'
+import { downloadInvoice } from '@/components/dashboard/finance/downloadInvoice'
+import { invoiceRow, type SupplierInvoiceRow } from '@/components/dashboard/finance/financeRows'
 import BackLogoHeader from '@/components/dashboard/layout/BackLogoHeader.vue'
 import DashboardFooter from '@/components/dashboard/layout/DashboardFooter.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
 import StatusChip, { type StatusTone } from '@/components/ui/StatusChip.vue'
-import { formatFinanceDate, supplierInvoices } from '@/mocks/dashboard-finance'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { formatDate } from '@/composables/useDateTime'
+import { findSupplierInvoice, seenOnPage } from '@/services/api/supplier/invoices'
 
 /**
- * One invoice (Figma "الفاتورة" 1319:14277): order number, total, status and date. The invoice
- * itself lives on the accounting system: «تحميل» opens its page there in a new tab (once issued).
+ * One invoice (Figma "الفاتورة" 1319:14277): order number, total, status and date. The API has no
+ * call for one invoice: it is read from the list, on the page it was opened from (`?page=`), else
+ * from the first pages. «تحميل الفاتورة» opens it once issued: the accounting system's page in a new
+ * tab, or the PDF the admin attached, read with the supplier's token.
  */
 const props = defineProps<{ id: string }>()
 const { t } = useI18n()
+const route = useRoute()
+const errorMessage = useApiErrorMessage()
 
-const invoice = computed(() => supplierInvoices.find((entry) => entry.id === props.id))
-const statusTone = computed<StatusTone>(() => {
-  const status = invoice.value?.status
-  return status === 'issued' ? 'success' : status === 'failed' ? 'error' : 'pending'
+const invoice = ref<SupplierInvoiceRow | null>(null)
+const isLoading = ref(true)
+const error = ref('')
+const isOpening = ref(false)
+
+/** Read once mounted: the static build pre-renders this page without a query. */
+onMounted(async () => {
+  const hinted = Number(route.query.page)
+  try {
+    const found = await findSupplierInvoice(
+      props.id,
+      Number.isInteger(hinted) && hinted > 0 ? hinted : seenOnPage(props.id),
+    )
+    invoice.value = found ? invoiceRow(found) : null
+  } catch (caught) {
+    error.value = errorMessage(caught)
+  } finally {
+    isLoading.value = false
+  }
 })
+
+const statusTone = computed<StatusTone>(() =>
+  invoice.value?.status === 'issued' ? 'success' : 'pending',
+)
+const externalUrl = computed(() =>
+  invoice.value?.document?.kind === 'external' ? invoice.value.document.url : null,
+)
+
+/** An attached PDF is streamed to the supplier only: read with the token, opened in a new tab. */
+async function openFile(): Promise<void> {
+  if (!invoice.value?.document || isOpening.value) {
+    return
+  }
+  isOpening.value = true
+  error.value = ''
+  try {
+    await downloadInvoice(invoice.value.document)
+  } catch (caught) {
+    error.value = errorMessage(caught)
+  } finally {
+    isOpening.value = false
+  }
+}
 </script>
 
 <template>
@@ -29,10 +77,19 @@ const statusTone = computed<StatusTone>(() => {
     <BackLogoHeader :back="{ name: 'dashboard-invoices' }" />
     <main id="main" class="page-container flex-1 pt-[34px] pb-[90px]">
       <p
+        v-if="error"
+        class="mb-4 flex items-center gap-2 rounded-xl bg-error/10 p-3 text-body-md text-ink"
+        role="alert"
+      >
+        <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+        {{ error }}
+      </p>
+      <p
         v-if="!invoice"
         class="grid min-h-[320px] place-items-center rounded-2xl bg-white p-8 text-center text-body-md text-secondary shadow-card"
+        :role="isLoading ? 'status' : undefined"
       >
-        {{ t('dashboard.finance.invoices.notFound') }}
+        {{ isLoading ? t('account.loading') : t('dashboard.finance.invoices.notFound') }}
       </p>
       <article
         v-else
@@ -45,9 +102,9 @@ const statusTone = computed<StatusTone>(() => {
             {{ t('dashboard.finance.invoices.detailsTitle') }}
           </h1>
           <BaseButton
-            v-if="invoice.url"
+            v-if="externalUrl"
             size="sm"
-            :href="invoice.url"
+            :href="externalUrl"
             target="_blank"
             rel="noopener noreferrer"
             class="self-start px-6! sm:self-auto"
@@ -55,8 +112,18 @@ const statusTone = computed<StatusTone>(() => {
             {{ t('dashboard.finance.invoices.downloadInvoice') }}
             <span class="sr-only">({{ t('dashboard.finance.invoices.opensNewTab') }})</span>
           </BaseButton>
-          <BaseButton v-else size="sm" disabled class="self-start px-6! sm:self-auto">
+          <BaseButton
+            v-else
+            size="sm"
+            :disabled="!invoice.document"
+            :loading="isOpening"
+            class="self-start px-6! sm:self-auto"
+            @click="openFile"
+          >
             {{ t('dashboard.finance.invoices.downloadInvoice') }}
+            <span v-if="invoice.document" class="sr-only">
+              ({{ t('dashboard.finance.invoices.opensNewTab') }})
+            </span>
           </BaseButton>
         </header>
 
@@ -91,10 +158,10 @@ const statusTone = computed<StatusTone>(() => {
             <dt class="text-body-sm text-secondary">
               {{ t('dashboard.finance.invoices.columns.date') }}
             </dt>
-            <dd class="text-h4 text-ink tabular-nums">{{ formatFinanceDate(invoice.date) }}</dd>
+            <dd class="text-h4 text-ink tabular-nums">{{ formatDate(invoice.date) }}</dd>
           </div>
         </dl>
-        <p v-if="!invoice.url" class="text-body-sm text-secondary">
+        <p v-if="!invoice.document" class="text-body-sm text-secondary">
           {{ t('dashboard.finance.invoices.notIssued') }}
         </p>
       </article>

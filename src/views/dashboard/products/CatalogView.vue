@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
+import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import SearchIcon from '@/assets/icons/search-01--stroke-standard.svg'
 import CatalogItemCard from '@/components/dashboard/products/CatalogItemCard.vue'
 import FocusPageHeader from '@/components/dashboard/products/FocusPageHeader.vue'
@@ -10,94 +11,207 @@ import ProductsSortSelect, {
   type ProductSort,
 } from '@/components/dashboard/products/ProductsSortSelect.vue'
 import ProductsSuccessModal from '@/components/dashboard/products/ProductsSuccessModal.vue'
-import { useSupplierProducts } from '@/components/dashboard/products/useSupplierProducts'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
-import { catalogEntries } from '@/mocks/dashboard-products'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { ApiError } from '@/services/api/client'
+import {
+  createOffer,
+  fetchAlternatives,
+  fetchCatalogParts,
+  priceInput,
+  saveAlternatives,
+  type CatalogPart,
+} from '@/services/api/supplier/products'
 
 /**
- * "اضافة قطع غيار" from the platform catalog (910:16426): pick parts and set a price for each, and
- * an optional available quantity as in the manual add (`POST supplier/offers`, spec 020).
+ * "اضافة قطع غيار" from the platform catalog (910:16426): the catalogue the API searches
+ * (`GET supplier/catalog/parts`, 20 a page), pick parts and set a price for each, and an optional
+ * available quantity as in the manual add. «اضافة» sends one `POST supplier/offers` per part (the
+ * API has no bulk add), one after the other; those refused stay picked with the server's reason.
+ *
+ * With `?alternativeFor=<offer>` the picked parts become that offer's alternatives
+ * (`PUT supplier/offers/{id}/alternatives`, added to the ones it has): the API keeps parts only,
+ * so the price and quantity are not asked for there.
+ *
+ * The sort control has nothing to sort by: catalogue parts carry no price and the API takes no
+ * order (by part number).
  */
 const { t } = useI18n()
-const localized = useLocalizedText()
 const route = useRoute()
 const router = useRouter()
-const store = useSupplierProducts()
+const errorMessage = useApiErrorMessage()
+const SEARCH_DELAY = 300
 
 const query = ref('')
+const search = ref('')
 const sort = ref<ProductSort | ''>('')
 const page = ref(1)
+const lastPage = ref(1)
+const parts = ref<CatalogPart[]>([])
+const isLoading = ref(true)
+const loadError = ref('')
 const showErrors = ref(false)
+const isSubmitting = ref(false)
 const isSuccessOpen = ref(false)
 const formError = ref('')
 
-/** The design shows the first three parts already picked. */
-const selection = reactive<Record<string, { selected: boolean; price: string; quantity: string }>>(
-  Object.fromEntries(
-    catalogEntries.map((entry, index) => [
-      entry.id,
-      { selected: index < 3, price: '0', quantity: '' },
-    ]),
-  ),
-)
-
-const alternativeFor = computed(() =>
-  typeof route.query.alternativeFor === 'string' ? route.query.alternativeFor : null,
-)
-
-const visible = computed(() => {
-  const term = query.value.trim().toLowerCase()
-  return catalogEntries.filter(
-    (entry) =>
-      !term ||
-      entry.partNumber.toLowerCase().includes(term) ||
-      localized(entry.name).toLowerCase().includes(term),
-  )
-})
-const selectedEntries = computed(() =>
-  catalogEntries.filter((entry) => selection[entry.id]?.selected),
-)
-
-function priceError(id: string): string {
-  const price = Number(selection[id]?.price)
-  return showErrors.value && selection[id]?.selected && !(price > 0)
-    ? t('dashboard.products.errors.price')
-    : ''
+interface Pick {
+  part: CatalogPart
+  selected: boolean
+  price: string
+  quantity: string
+  /** The API's refusal of this part's price. */
+  error?: string
 }
 
-function submit(): void {
+/** Every part shown so far, by id, so a pick survives a new search or page. */
+const selection = reactive<Record<number, Pick>>({})
+/** Parts offered during this visit (`my_offer_id` as the API answered). */
+const offeredNow = reactive<Record<number, number>>({})
+
+const alternativeFor = computed(() => {
+  const value = Number(route.query.alternativeFor)
+  return Number.isInteger(value) && value > 0 ? value : null
+})
+
+let generation = 0
+
+async function load(): Promise<void> {
+  const current = ++generation
+  isLoading.value = true
+  loadError.value = ''
+  try {
+    const answer = await fetchCatalogParts(page.value, search.value)
+    if (current !== generation) {
+      return
+    }
+    for (const part of answer.parts) {
+      selection[part.id] ??= { part, selected: false, price: '0', quantity: '' }
+    }
+    parts.value = answer.parts
+    lastPage.value = answer.meta.last_page
+  } catch (caught) {
+    if (current === generation) {
+      loadError.value = errorMessage(caught)
+    }
+  } finally {
+    if (current === generation) {
+      isLoading.value = false
+    }
+  }
+}
+
+onMounted(load)
+watch(page, load)
+watch(search, () => {
+  if (page.value === 1) {
+    void load()
+  } else {
+    page.value = 1
+  }
+})
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(query, (value) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    search.value = value.trim()
+  }, SEARCH_DELAY)
+})
+onBeforeUnmount(() => clearTimeout(searchTimer))
+
+const picked = computed(() => Object.values(selection).filter((pick) => pick.selected))
+
+/** The supplier already offers it: one offer per part (an alternative can be any part). */
+function isOffered(part: CatalogPart): boolean {
+  return !alternativeFor.value && Boolean(offeredNow[part.id] ?? part.my_offer_id)
+}
+
+function entryFor(part: CatalogPart): CatalogPart {
+  const offerId = offeredNow[part.id]
+  return offerId ? { ...part, my_offer_id: offerId } : part
+}
+
+function priceError(id: number): string {
+  const pick = selection[id]
+  if (!pick?.selected || alternativeFor.value) {
+    return ''
+  }
+  if (pick.error) {
+    return pick.error
+  }
+  return showErrors.value && !priceInput(pick.price) ? t('dashboard.products.errors.price') : ''
+}
+
+async function addOffers(): Promise<void> {
+  const failures: string[] = []
+  let stopped = false
+  for (const pick of picked.value) {
+    if (stopped) {
+      break
+    }
+    try {
+      const { data } = await createOffer(pick.part.id, {
+        price: priceInput(pick.price),
+        quantity: pick.quantity ? Number(pick.quantity) : null,
+      })
+      offeredNow[pick.part.id] = data.id
+      pick.selected = false
+    } catch (caught) {
+      const fieldError =
+        caught instanceof ApiError
+          ? (caught.fieldErrors.price?.[0] ?? caught.fieldErrors.quantity?.[0])
+          : undefined
+      pick.error = fieldError
+      failures.push(`${pick.part.number}: ${fieldError ?? errorMessage(caught)}`)
+      // Terms not accepted, account suspended, offline: every other part would fail the same way.
+      stopped = !(caught instanceof ApiError) || caught.status === 403 || caught.status === 0
+    }
+  }
+  if (failures.length) {
+    formError.value = failures.join(' · ')
+    return
+  }
+  isSuccessOpen.value = true
+}
+
+async function addAlternatives(offerId: number): Promise<void> {
+  try {
+    const current = await fetchAlternatives(offerId)
+    const ids = [
+      ...new Set([...current.map((part) => part.id), ...picked.value.map((pick) => pick.part.id)]),
+    ]
+    await saveAlternatives(offerId, ids)
+    isSuccessOpen.value = true
+  } catch (caught) {
+    formError.value = errorMessage(caught)
+  }
+}
+
+async function submit(): Promise<void> {
+  if (isSubmitting.value) {
+    return
+  }
   showErrors.value = true
-  if (!selectedEntries.value.length) {
+  for (const pick of picked.value) {
+    pick.error = undefined
+  }
+  if (!picked.value.length) {
     formError.value = t('dashboard.products.errors.selectOne')
     return
   }
-  if (selectedEntries.value.some((entry) => priceError(entry.id))) {
+  if (!alternativeFor.value && picked.value.some((pick) => !priceInput(pick.price))) {
     formError.value = t('dashboard.products.errors.prices')
     return
   }
   formError.value = ''
-  const picked = selectedEntries.value.map((entry) => {
-    const { price, quantity } = selection[entry.id]!
-    return { ...entry, price: Number(price), quantity: quantity ? Number(quantity) : null }
-  })
-  if (alternativeFor.value) {
-    for (const entry of picked) {
-      store.addAlternative(alternativeFor.value, {
-        partNumber: entry.partNumber,
-        name: entry.name,
-        type: entry.type,
-        brandId: entry.brandId,
-        countryId: entry.countryId,
-        price: entry.price,
-        quantity: entry.quantity,
-      })
-    }
-  } else {
-    store.addFromCatalog(picked)
+  isSubmitting.value = true
+  try {
+    await (alternativeFor.value ? addAlternatives(alternativeFor.value) : addOffers())
+  } finally {
+    isSubmitting.value = false
   }
-  isSuccessOpen.value = true
 }
 </script>
 
@@ -108,7 +222,7 @@ function submit(): void {
       :back="{ name: 'dashboard-products' }"
     >
       <template #action>
-        <BaseButton class="w-[115px] px-10" @click="submit">{{
+        <BaseButton class="w-[115px] px-10" :loading="isSubmitting" @click="submit">{{
           t('dashboard.products.add')
         }}</BaseButton>
       </template>
@@ -140,24 +254,48 @@ function submit(): void {
       </div>
 
       <p class="text-body-md text-primary" aria-live="polite">
-        {{ t('dashboard.products.selectedCount', { count: selectedEntries.length }) }}
+        {{ t('dashboard.products.selectedCount', { count: picked.length }) }}
       </p>
       <p class="-mt-2 text-caption text-secondary">{{ t('dashboard.products.quantityHint') }}</p>
       <p v-if="formError" class="text-caption text-error" role="alert">{{ formError }}</p>
 
-      <ul class="flex flex-col gap-4">
-        <li v-for="entry in visible" :key="entry.id">
+      <div v-if="loadError" class="flex flex-col items-center gap-4 p-8 text-center" role="alert">
+        <p class="flex items-center gap-2 text-body-md text-ink">
+          <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+          {{ loadError }}
+        </p>
+        <BaseButton variant="outline" @click="load">{{ t('dashboard.products.retry') }}</BaseButton>
+      </div>
+      <p
+        v-else-if="isLoading && !parts.length"
+        class="p-8 text-center text-body-md text-secondary"
+        role="status"
+      >
+        {{ t('dashboard.products.catalogLoading') }}
+      </p>
+      <p v-else-if="!parts.length" class="p-8 text-center text-body-md text-secondary">
+        {{ search ? t('dashboard.products.noResults') : t('dashboard.products.catalogEmpty') }}
+      </p>
+      <ul v-else class="flex flex-col gap-4" :aria-busy="isLoading || undefined">
+        <li v-for="part in parts" :key="part.id">
           <CatalogItemCard
-            v-model:selected="selection[entry.id]!.selected"
-            v-model:price="selection[entry.id]!.price"
-            v-model:quantity="selection[entry.id]!.quantity"
-            :entry="entry"
-            :error="priceError(entry.id)"
+            v-model:selected="selection[part.id]!.selected"
+            v-model:price="selection[part.id]!.price"
+            v-model:quantity="selection[part.id]!.quantity"
+            :entry="entryFor(part)"
+            :offered="isOffered(part)"
+            :priced="!alternativeFor"
+            :error="priceError(part.id)"
           />
         </li>
       </ul>
 
-      <BasePagination v-model="page" :total="20" class="mt-4 self-center" />
+      <BasePagination
+        v-if="lastPage > 1"
+        v-model="page"
+        :total="lastPage"
+        class="mt-4 self-center"
+      />
     </section>
 
     <ProductsSuccessModal

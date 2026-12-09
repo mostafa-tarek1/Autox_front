@@ -3,18 +3,19 @@ import { useI18n } from 'vue-i18n'
 
 import DownloadIcon from '@/assets/icons/file-download--stroke-rounded.svg'
 import ViewIcon from '@/assets/icons/view--stroke-rounded.svg'
-import { formatFinanceDate, type SupplierInvoice } from '@/mocks/dashboard-finance'
+import { formatDate } from '@/composables/useDateTime'
 
 import FinanceAmount from './FinanceAmount.vue'
+import type { SupplierInvoiceRow } from './financeRows'
 
 /**
  * Invoices table (Figma 879:14858): table on desktop, cards on phones. «تحميل» stays disabled until
- * the accounting system has issued the invoice.
+ * the accounting system has issued the invoice (or while its document is being opened).
  */
-defineProps<{ invoices: SupplierInvoice[] }>()
+defineProps<{ invoices: SupplierInvoiceRow[]; opening?: string | null }>()
 const emit = defineEmits<{
-  view: [invoice: SupplierInvoice]
-  download: [invoice: SupplierInvoice]
+  view: [invoice: SupplierInvoiceRow]
+  download: [invoice: SupplierInvoiceRow]
 }>()
 const { t } = useI18n()
 
@@ -44,9 +45,9 @@ const action =
         </div>
         <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-body-sm">
           <dt class="text-secondary">{{ t('dashboard.finance.invoices.columns.customer') }}</dt>
-          <dd class="text-ink">{{ invoice.customer }}</dd>
+          <dd class="text-ink">{{ invoice.customer ?? '' }}</dd>
           <dt class="text-secondary">{{ t('dashboard.finance.invoices.columns.date') }}</dt>
-          <dd class="text-ink tabular-nums">{{ formatFinanceDate(invoice.date) }}</dd>
+          <dd class="text-ink tabular-nums">{{ formatDate(invoice.date) }}</dd>
         </dl>
         <div class="flex gap-6">
           <button type="button" :class="action" @click="emit('view', invoice)">
@@ -56,8 +57,9 @@ const action =
           <button
             type="button"
             :class="action"
-            :disabled="!invoice.url"
-            :title="invoice.url ? undefined : t('dashboard.finance.invoices.notIssued')"
+            :disabled="!invoice.document || opening === invoice.id"
+            :aria-busy="opening === invoice.id || undefined"
+            :title="invoice.document ? undefined : t('dashboard.finance.invoices.notIssued')"
             @click="emit('download', invoice)"
           >
             <DownloadIcon class="size-5" aria-hidden="true" />
@@ -93,8 +95,8 @@ const action =
           >
             <td>{{ invoice.orderNumber }}</td>
             <td><FinanceAmount :amount="invoice.amount" /></td>
-            <td>{{ invoice.customer }}</td>
-            <td class="tabular-nums">{{ formatFinanceDate(invoice.date) }}</td>
+            <td>{{ invoice.customer ?? '' }}</td>
+            <td class="tabular-nums">{{ formatDate(invoice.date) }}</td>
             <td>
               <div class="flex items-center gap-6">
                 <button
@@ -110,8 +112,9 @@ const action =
                   type="button"
                   :class="action"
                   :aria-label="`${t('dashboard.finance.invoices.download')} ${invoice.orderNumber}`"
-                  :disabled="!invoice.url"
-                  :title="invoice.url ? undefined : t('dashboard.finance.invoices.notIssued')"
+                  :disabled="!invoice.document || opening === invoice.id"
+                  :aria-busy="opening === invoice.id || undefined"
+                  :title="invoice.document ? undefined : t('dashboard.finance.invoices.notIssued')"
                   @click="emit('download', invoice)"
                 >
                   <DownloadIcon class="size-5" aria-hidden="true" />

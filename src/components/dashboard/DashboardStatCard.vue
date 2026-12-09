@@ -6,12 +6,12 @@ import PriceTag from '@/components/ui/PriceTag.vue'
 
 /**
  * Stat tile from the Dashboard frames (273×94): round icon at the start, value + label, and an
- * optional info hint at the end (pending balance).
+ * optional info hint at the end (pending balance). `null`: the API has no figure for it, a dash.
  */
 withDefaults(
   defineProps<{
     label: string
-    value: number
+    value: number | null
     icon: Component
     currency?: boolean
     iconClass?: string
@@ -34,8 +34,9 @@ withDefaults(
       <component :is="icon" class="size-6" aria-hidden="true" />
     </span>
     <span class="flex min-w-0 flex-1 flex-col items-start">
+      <span v-if="value === null" class="text-h2 text-placeholder" aria-hidden="true">—</span>
       <PriceTag
-        v-if="currency"
+        v-else-if="currency"
         :amount="value"
         :decimals="value !== 0"
         class="text-h2 text-ink [&_svg]:text-secondary"

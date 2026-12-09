@@ -1,0 +1,12 @@
+{
+  "dashboard": {
+    "availability": {
+      "confirm": "دستیابی کی تصدیق کریں",
+      "replyBy": "جواب کی آخری مہلت:",
+      "sent": "آپ کا جواب بھیج دیا گیا"
+    }
+  },
+  "pageTitles": {
+    "supplierAvailability": "دستیابی کی تصدیق"
+  }
+}

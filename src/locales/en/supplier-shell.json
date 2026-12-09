@@ -1,0 +1,10 @@
+{
+  "dashboard": {
+    "signIn": {
+      "unregistered": "This number is not registered with us as a supplier"
+    },
+    "suspended": {
+      "reasonTitle": "Reason:"
+    }
+  }
+}

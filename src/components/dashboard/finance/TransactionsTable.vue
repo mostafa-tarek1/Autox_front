@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-import { formatFinanceDate, type SupplierTransaction } from '@/mocks/dashboard-finance'
+import { formatDate } from '@/composables/useDateTime'
 
 import FinanceAmount from './FinanceAmount.vue'
+import type { SupplierTransaction } from './financeRows'
 import FinanceStatusChip from './FinanceStatusChip.vue'
 
 /** Balance transactions (Figma "Frame 764" rows): table on desktop, cards on phones. */
 defineProps<{ transactions: SupplierTransaction[] }>()
 const { t } = useI18n()
+
+/** The design's name for the movement, or the API's for one the design does not name. */
+function typeName(row: SupplierTransaction): string {
+  return row.type ? t(`dashboard.finance.types.${row.type}`) : row.typeLabel
+}
 
 const columns = ['reference', 'amount', 'type', 'date', 'note', 'status'] as const
 const grid =
@@ -37,9 +43,9 @@ const grid =
           <dt class="text-secondary">{{ t('dashboard.finance.columns.amount') }}</dt>
           <dd><FinanceAmount :amount="row.amount" signed /></dd>
           <dt class="text-secondary">{{ t('dashboard.finance.columns.type') }}</dt>
-          <dd class="text-ink">{{ t(`dashboard.finance.types.${row.type}`) }}</dd>
+          <dd class="text-ink">{{ typeName(row) }}</dd>
           <dt class="text-secondary">{{ t('dashboard.finance.columns.date') }}</dt>
-          <dd class="text-ink tabular-nums">{{ formatFinanceDate(row.date) }}</dd>
+          <dd class="text-ink tabular-nums">{{ formatDate(row.date) }}</dd>
           <dt class="text-secondary">{{ t('dashboard.finance.columns.note') }}</dt>
           <dd class="text-ink">{{ row.note ?? t('dashboard.finance.noNote') }}</dd>
         </dl>
@@ -72,8 +78,8 @@ const grid =
           >
             <td>{{ row.reference }}</td>
             <td><FinanceAmount :amount="row.amount" signed /></td>
-            <td>{{ t(`dashboard.finance.types.${row.type}`) }}</td>
-            <td class="tabular-nums">{{ formatFinanceDate(row.date) }}</td>
+            <td>{{ typeName(row) }}</td>
+            <td class="tabular-nums">{{ formatDate(row.date) }}</td>
             <td>{{ row.note ?? t('dashboard.finance.noNote') }}</td>
             <td><FinanceStatusChip :status="row.status" /></td>
           </tr>

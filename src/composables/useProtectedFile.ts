@@ -11,10 +11,12 @@ export interface ExternalFile {
  * Opens a file the API serves to its owner only (an invoice PDF): a tab is opened at the click, so
  * the browser does not block it as a pop-up, then pointed at the downloaded copy. `resolveUrl` may
  * look the file up first; `null` means there is none (the tab closes, `false` is returned). An
- * `ExternalFile` is opened in that tab directly.
+ * `ExternalFile` is opened in that tab directly. `fetchBlob` reads the file with the trader's token
+ * unless another is given (the supplier's: `supplierApiBlob`).
  */
 export async function openProtectedFile(
   resolveUrl: () => Promise<string | ExternalFile | null>,
+  fetchBlob: (url: string) => Promise<Blob> = (url) => apiBlob(url),
 ): Promise<boolean> {
   const tab = window.open('', '_blank')
   try {
@@ -33,7 +35,7 @@ export async function openProtectedFile(
       }
       return true
     }
-    const objectUrl = URL.createObjectURL(await apiBlob(url))
+    const objectUrl = URL.createObjectURL(await fetchBlob(url))
     if (tab) {
       tab.location.href = objectUrl
     } else {

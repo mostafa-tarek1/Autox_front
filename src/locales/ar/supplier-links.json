@@ -1,0 +1,12 @@
+{
+  "dashboard": {
+    "availability": {
+      "confirm": "تأكيد التوفر",
+      "replyBy": "مهلة الرد:",
+      "sent": "تم ارسال ردك على الطلب"
+    }
+  },
+  "pageTitles": {
+    "supplierAvailability": "تأكيد التوفر"
+  }
+}

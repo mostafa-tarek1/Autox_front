@@ -8,24 +8,26 @@ import ReloadIcon from '@/assets/icons/reload--stroke-rounded.svg'
 import ToggleOffIcon from '@/assets/icons/toggle-off--solid-rounded.svg'
 import ToggleOnIcon from '@/assets/icons/toggle-on--solid-rounded.svg'
 import PriceTag from '@/components/ui/PriceTag.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
-import type { SupplierProduct } from '@/mocks/dashboard-products'
+import type { SupplierProduct } from '@/services/api/supplier/products'
 
 /**
  * Supplier parts table (754:15902 / row component 780:8965, Nov 2026). Columns: part number 154,
  * name 260, type 83, price 116, controls 431, 16px apart. Controls (start → end): alternatives,
  * "اضافة عرض", edit, delete and the availability switch. Below lg each part is a card.
  */
-defineProps<{ products: SupplierProduct[] }>()
+defineProps<{
+  products: SupplierProduct[]
+  /** In the empty row instead of «لا توجد قطع غيار» (loading, no search results). */
+  emptyText?: string
+}>()
 const emit = defineEmits<{
-  edit: [id: string]
-  alternatives: [id: string]
-  offer: [id: string]
-  delete: [id: string]
-  availability: [id: string, available: boolean]
+  edit: [id: number]
+  alternatives: [id: number]
+  offer: [id: number]
+  delete: [id: number]
+  availability: [id: number, available: boolean]
 }>()
 const { t } = useI18n()
-const localized = useLocalizedText()
 
 /** Phone: label and value on one row; lg: the bare value in its table column. */
 const cell = 'flex items-center justify-between gap-4 lg:contents'
@@ -68,7 +70,7 @@ const iconAction =
           v-if="!products.length"
           class="py-12 text-center text-body-md text-secondary lg:col-span-full"
         >
-          {{ t('dashboard.products.empty') }}
+          {{ emptyText || t('dashboard.products.empty') }}
         </li>
         <li
           v-for="(product, index) in products"
@@ -86,11 +88,13 @@ const iconAction =
           </span>
           <span :class="cell">
             <span :class="cellLabel">{{ t('dashboard.products.columns.name') }}</span>
-            <span class="text-body-sm text-ink">{{ localized(product.name) }}</span>
+            <span class="text-body-sm text-ink">{{ product.name }}</span>
           </span>
           <span :class="cell">
             <span :class="cellLabel">{{ t('dashboard.products.columns.type') }}</span>
-            <span class="text-body-sm text-ink">{{ t(`catalog.partTypes.${product.type}`) }}</span>
+            <span class="text-body-sm text-ink">{{
+              product.type ? t(`catalog.partTypes.${product.type}`) : (product.typeLabel ?? '—')
+            }}</span>
           </span>
           <span :class="cell">
             <span :class="cellLabel">{{ t('dashboard.products.columns.price') }}</span>

@@ -6,7 +6,7 @@ import ArrowDownIcon from '@/assets/icons/arrow-down-01--stroke-standard.svg'
 import FilterIcon from '@/assets/icons/filter-vertical--stroke-standard.svg'
 import BaseDropdown from '@/components/ui/BaseDropdown.vue'
 import DropdownItem from '@/components/ui/DropdownItem.vue'
-import type { FinanceSort } from '@/mocks/dashboard-finance'
+import type { FinanceSort } from './financeRows'
 
 /** "ترتيب حسب | اختر" control above the dashboard tables (236×41). */
 const sort = defineModel<FinanceSort | null>({ default: null })

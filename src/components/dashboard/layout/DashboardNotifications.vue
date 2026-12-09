@@ -1,51 +1,54 @@
 <script setup lang="ts">
 import { onClickOutside } from '@vueuse/core'
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
 import NotificationIcon from '@/assets/icons/notification-02--stroke-rounded.svg'
 import NavIconButton from '@/components/layout/NavIconButton.vue'
-import {
-  mockSupplierNotifications,
-  type NotificationItem,
-} from '@/components/layout/notifications'
 import NotificationsMenu from '@/components/layout/NotificationsMenu.vue'
-import { useLocalizedText } from '@/composables/useLocalizedText'
+import { useSupplierNotifications } from '@/composables/useTraderNotifications'
+import { readStoredSupplierToken } from '@/stores/supplierSession'
 
-/** Supplier notifications bell + menu, shared by every dashboard header (mock data for now). */
-const { t, te } = useI18n()
+/**
+ * The supplier's bell in every dashboard header (spec 018 §2): the badge is
+ * `GET supplier/notifications/unread-count`, read once mounted and on each page change; opening it
+ * lists the latest (the server's own title and text, in the UI language) and reads them all.
+ */
+const { t, locale } = useI18n()
 const route = useRoute()
-const localized = useLocalizedText()
-
-const notifications = computed<NotificationItem[]>(() =>
-  mockSupplierNotifications.map(({ params, ...notification }) => {
-    const values = Object.fromEntries(
-      Object.entries(params).map(([key, value]) => [key, localized(value)]),
-    )
-    const body = `notifications.kinds.${notification.kind}.body`
-    return {
-      ...notification,
-      title: t(`notifications.kinds.${notification.kind}.title`, values),
-      body: te(body) ? t(body) : undefined,
-    }
-  }),
-)
+const notifications = useSupplierNotifications()
 
 const isOpen = ref(false)
 const root = useTemplateRef<HTMLElement>('root')
 onClickOutside(root, () => (isOpen.value = false))
+
+function refreshCount(): void {
+  if (readStoredSupplierToken()) {
+    void notifications.refreshCount()
+  }
+}
+
 watch(
   () => route.fullPath,
-  () => (isOpen.value = false),
+  () => {
+    isOpen.value = false
+    refreshCount()
+  },
 )
+watch([isOpen, locale], ([open]) => {
+  if (open) {
+    void notifications.load()
+  }
+})
+onMounted(refreshCount)
 </script>
 
 <template>
   <div ref="root" class="relative">
     <NavIconButton
       :label="t('nav.notifications')"
-      :count="notifications.length"
+      :count="notifications.unread.value"
       aria-haspopup="dialog"
       :aria-expanded="isOpen"
       @click="isOpen = !isOpen"
@@ -60,7 +63,9 @@ watch(
     >
       <NotificationsMenu
         v-if="isOpen"
-        :notifications="notifications"
+        :notifications="notifications.items.value"
+        :loading="notifications.loading.value"
+        :error="notifications.error.value"
         class="fixed inset-x-4 top-[84px] z-40 sm:absolute sm:inset-x-auto sm:end-0 sm:top-full sm:mt-3"
         @close="isOpen = false"
       />

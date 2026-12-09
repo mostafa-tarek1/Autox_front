@@ -1,11 +1,18 @@
-import type { SupplierInvoice } from '@/mocks/dashboard-finance'
+import { openProtectedFile } from '@/composables/useProtectedFile'
+import type { InvoiceDocument } from '@/services/api/supplier/invoices'
+import { supplierApiBlob } from '@/services/api/supplier/client'
 
 /**
- * «تحميل»: the invoice lives on the accounting system, so it opens that page in a new tab, where it
- * can be downloaded. Nothing happens until the invoice is issued and has a page.
+ * «تحميل»: opens the invoice in a new tab (spec 023 §5). Issued by the accounting system, it is that
+ * system's own page, opened as it is; attached by the admin, it is a PDF the API streams to the
+ * supplier only, read with its token. Nothing happens until there is a document (`false`).
  */
-export function downloadInvoice(invoice: SupplierInvoice): void {
-  if (invoice.url) {
-    window.open(invoice.url, '_blank', 'noopener,noreferrer')
+export function downloadInvoice(document: InvoiceDocument): Promise<boolean> {
+  if (!document) {
+    return Promise.resolve(false)
   }
+  return openProtectedFile(
+    async () => (document.kind === 'external' ? { external: document.url } : document.url),
+    supplierApiBlob,
+  )
 }

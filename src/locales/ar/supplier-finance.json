@@ -1,0 +1,22 @@
+{
+  "dashboard": {
+    "finance": {
+      "balance": {
+        "held": "السحب من رصيدك معلّق من الإدارة، تواصل مع AutoX",
+        "heldWithReason": "السحب من رصيدك معلّق من الإدارة: {reason}",
+        "needsAccount": "أضف حسابًا بنكيًا من ملفك الشخصي، ويمكنك السحب بعد اعتماده"
+      },
+      "withdraw": {
+        "errors": {
+          "amountBelowMinimum": "أقل مبلغ للسحب {min} ريال"
+        }
+      }
+    },
+    "pin": {
+      "invalidLink": "الرابط غير صالح، افتحه من رسالة واتساب مرة أخرى"
+    },
+    "supplierProfile": {
+      "editUnavailable": "لا يمكن تعديل هذه البيانات من حسابك حاليًا، تواصل مع AutoX لتغييرها"
+    }
+  }
+}

@@ -5,11 +5,16 @@ import { DashboardLayout } from '@/router/layouts'
 /** Full-width product pages (catalog, add, Excel review): no sidebar in the design, site-style top bar. */
 const ProductsFocusLayout = () => import('@/components/dashboard/products/ProductsFocusLayout.vue')
 
-/** Supplier dashboard (Figma page "Dashboard"). */
+/**
+ * Supplier dashboard (Figma page "Dashboard"). Every page needs the supplier's session
+ * (`signedIn: 'supplier'`, on a layout record for all its children), but the suspended screen (a
+ * suspended supplier has no session) and the WhatsApp links' PIN screen.
+ */
 const routes: RouteRecordRaw[] = [
   {
     path: '/dashboard',
     component: DashboardLayout,
+    meta: { signedIn: 'supplier' },
     children: [
       {
         path: '',
@@ -74,7 +79,7 @@ const routes: RouteRecordRaw[] = [
     name: 'dashboard-invoice',
     component: () => import('@/views/dashboard/finance/InvoiceView.vue'),
     props: true,
-    meta: { title: 'dashboardInvoice' },
+    meta: { title: 'dashboardInvoice', signedIn: 'supplier' },
   },
   /** PIN before the dashboard opens (Figma 1195:16117): standalone, logo-only header. */
   {
@@ -83,10 +88,36 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/dashboard/DashboardPinView.vue'),
     meta: { title: 'dashboardPin' },
   },
+  /**
+   * The supplier's WhatsApp links (`{SUPPLIER_PORTAL_URL}/availability/{token}`, `/rfq/{token}`;
+   * specs 008 §3, 014 §3): the PIN card, then that one request. No dashboard session: open.
+   */
+  {
+    path: '/availability/:token',
+    name: 'supplier-availability-link',
+    component: () => import('@/views/dashboard/AvailabilityLinkView.vue'),
+    meta: { title: 'supplierAvailability' },
+  },
+  {
+    path: '/rfq/:token',
+    name: 'supplier-rfq-link',
+    component: () => import('@/views/dashboard/quotes/QuoteOfferView.vue'),
+    props: (route) => ({ linkToken: String(route.params.token) }),
+    meta: { title: 'dashboardQuoteOffer' },
+  },
+  /**
+   * The SMS of a paid shipment or a suspension (`{SUPPLIER_PORTAL_URL}/shipments/{id}`): no PIN,
+   * the dashboard's own sign-in, then the orders page on that shipment's drawer.
+   */
+  {
+    path: '/shipments/:id',
+    redirect: (to) => ({ name: 'dashboard', query: { shipment: String(to.params.id) } }),
+  },
   /** Pricing page for a quotation request: standalone (logo-only header), outside the dashboard shell. */
   {
     path: '/dashboard/products/catalog',
     component: ProductsFocusLayout,
+    meta: { signedIn: 'supplier' },
     children: [
       {
         path: '',
@@ -99,6 +130,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/dashboard/products/new',
     component: ProductsFocusLayout,
+    meta: { signedIn: 'supplier' },
     children: [
       {
         path: '',
@@ -111,6 +143,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/dashboard/products/excel-review',
     component: ProductsFocusLayout,
+    meta: { signedIn: 'supplier' },
     children: [
       {
         path: '',
@@ -124,7 +157,7 @@ const routes: RouteRecordRaw[] = [
     path: '/dashboard/quotes/:id/offer',
     name: 'dashboard-quote-offer',
     component: () => import('@/views/dashboard/quotes/QuoteOfferView.vue'),
-    meta: { title: 'dashboardQuoteOffer', dashboardSection: 'quotes' },
+    meta: { title: 'dashboardQuoteOffer', dashboardSection: 'quotes', signedIn: 'supplier' },
   },
 ]
 

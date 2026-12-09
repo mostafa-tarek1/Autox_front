@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import type { RouteLocationRaw } from 'vue-router'
 
 import CheckIcon from '@/assets/icons/checkmark-circle-01--stroke-rounded.svg'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 
-/** Confirmation after the supplier prices a request or declines it. */
-defineProps<{ title: string }>()
+/**
+ * Confirmation after the supplier prices a request, declines it or answers an availability
+ * request. The button goes back to the quotes by default; `to` sends it elsewhere, and `null`
+ * only closes the dialog (a WhatsApp link's page has no dashboard session to go back to).
+ */
+withDefaults(defineProps<{ title: string; actionLabel?: string; to?: RouteLocationRaw | null }>(), {
+  actionLabel: undefined,
+  to: () => ({ name: 'dashboard-quotes' }),
+})
 const open = defineModel<boolean>('open', { default: false })
 const { t } = useI18n()
 </script>
@@ -18,8 +26,11 @@ const { t } = useI18n()
         <CheckIcon class="size-8" aria-hidden="true" />
       </span>
       <p class="text-h4 text-ink">{{ title }}</p>
-      <BaseButton block :to="{ name: 'dashboard-quotes' }">
-        {{ t('dashboard.quotes.offer.backToQuotes') }}
+      <BaseButton v-if="to" block :to="to">
+        {{ actionLabel ?? t('dashboard.quotes.offer.backToQuotes') }}
+      </BaseButton>
+      <BaseButton v-else block @click="open = false">
+        {{ actionLabel ?? t('common.close') }}
       </BaseButton>
     </div>
   </BaseModal>

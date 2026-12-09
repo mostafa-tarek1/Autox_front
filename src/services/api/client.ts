@@ -14,12 +14,35 @@ import { needsRenewal } from '@/services/api/token'
  * The token lasts 60 minutes and is renewed (`auth/refresh`, two weeks from the sign-in): before a
  * request when it has expired or is about to, and once after a `401`, which then retries the
  * request once. One renewal runs at a time, since renewing revokes the token being renewed.
+ *
+ * A supplier has a session of its own (spec 004: its token opens `supplier/*` only, a trader's
+ * never does): a call with `session: 'supplier'` is sent with {@link ApiConfig.supplier}'s token,
+ * renewed and ended on its own.
  */
 
 export interface ApiEnvelope<T> {
   status: number
   message: string
   data: T
+}
+
+/** Whose token a call carries: the trader's (the default) or the supplier's. */
+export type ApiSession = 'trader' | 'supplier'
+
+/** How the supplier's session is kept (src/nuxt/plugins/api.ts); without it no token is sent. */
+export interface SupplierSessionConfig {
+  getToken: () => string | null
+  /** Trades `stale` for a new token and keeps it, or rejects. Without it, never renewed. */
+  renewToken?: (stale: string) => Promise<string>
+  /** The supplier's session is over (a 401 past any renewal). */
+  onUnauthorized?: () => void
+  /** A supplier call came back 403 `{status: "suspended", status_reason}` (`supplier.active`). */
+  onSuspended?: (reason: string | null) => void
+  /**
+   * A supplier call came back 403 `{terms_version}` (`supplier.terms`): the current terms have to
+   * be accepted before anything the supplier sells changes.
+   */
+  onTermsRequired?: (version: number | null) => void
 }
 
 /** What a 403 says about a trader whose account cannot use the platform (`trader.approved`). */
@@ -41,6 +64,8 @@ export interface ApiConfig {
   onUnauthorized?: () => void
   /** A signed-in call came back 403 with the trader's account status (not approved). */
   onAccountStatus?: (status: TraderAccountStatus, reason: string | null) => void
+  /** The supplier dashboard's session (`session: 'supplier'` calls). */
+  supplier?: SupplierSessionConfig
   /** Tests pass their own; the browser's otherwise. */
   fetch?: typeof globalThis.fetch
 }
@@ -79,6 +104,10 @@ export interface ApiRequestOptions {
   signal?: AbortSignal
   /** Sent as is instead of the session's token, never renewed (`auth/refresh`, `auth/sign-out`). */
   token?: string | null
+  /** Whose session's token to send; the trader's by default. */
+  session?: ApiSession
+  /** Extra headers: a WhatsApp link's access token (`X-Availability-Token`, `X-Rfq-Token`). */
+  headers?: Record<string, string>
 }
 
 const TRADER_STATUSES: readonly string[] = [
@@ -91,12 +120,13 @@ const TRADER_STATUSES: readonly string[] = [
 
 let config: ApiConfig | null = null
 let client: $Fetch | null = null
-/** The renewal in flight, shared by every call that needs it. */
-let renewing: Promise<string> | null = null
+/** The renewal in flight for each session, shared by every call that needs it. */
+const renewing: Record<ApiSession, Promise<string> | null> = { trader: null, supplier: null }
 
 export function configureApi(next: ApiConfig): void {
   config = next
-  renewing = null
+  renewing.trader = null
+  renewing.supplier = null
   client = ofetch.create(
     { baseURL: `${next.baseURL.replace(/\/+$/, '')}/web/v1`, retry: 0 },
     next.fetch ? { fetch: next.fetch } : {},
@@ -109,17 +139,18 @@ export async function apiEnvelope<T>(
   options: ApiRequestOptions = {},
 ): Promise<ApiEnvelope<T>> {
   const { client } = configured()
+  const session = options.session ?? 'trader'
   const send = (token: string | null) =>
-    sendWith(token, (headers) =>
+    sendWith(token, session, (headers) =>
       client<ApiEnvelope<T>>(path.replace(/^\/+/, ''), {
         method: options.method ?? 'GET',
-        headers: { Accept: 'application/json', ...headers },
+        headers: { Accept: 'application/json', ...options.headers, ...headers },
         query: options.query ? withoutEmpty(options.query) : undefined,
         body: options.body,
         signal: options.signal,
       } satisfies FetchOptions<'json'>),
     )
-  return options.token !== undefined ? send(options.token) : withSession(send)
+  return options.token !== undefined ? send(options.token) : withSession(session, send)
 }
 
 /**
@@ -127,10 +158,16 @@ export async function apiEnvelope<T>(
  * token, never put in `<img src>` or a link directly. `url` is the full URL the API gives
  * (`{APP_URL}/web/v1/…`) or a path under `/web/v1`.
  */
-export async function apiBlob(url: string, signal?: AbortSignal): Promise<Blob> {
+export async function apiBlob(
+  url: string,
+  signal?: AbortSignal,
+  session: ApiSession = 'trader',
+): Promise<Blob> {
   const { client } = configured()
-  return withSession((token) =>
-    sendWith(token, (headers) => client(apiPath(url), { headers, responseType: 'blob', signal })),
+  return withSession(session, (token) =>
+    sendWith(token, session, (headers) =>
+      client(apiPath(url), { headers, responseType: 'blob', signal }),
+    ),
   )
 }
 
@@ -156,6 +193,7 @@ function configured(): { config: ApiConfig; client: $Fetch } {
 /** One request with `token` and the UI language; a failure comes back as an {@link ApiError}. */
 async function sendWith<R>(
   token: string | null,
+  session: ApiSession,
   request: (headers: Record<string, string>) => Promise<R>,
 ): Promise<R> {
   const { config } = configured()
@@ -166,8 +204,20 @@ async function sendWith<R>(
   try {
     return await request(headers)
   } catch (error) {
-    throw toApiError(error, Boolean(token), await blobBody(error))
+    throw toApiError(error, token ? session : null, await blobBody(error))
   }
+}
+
+/** How a session's token is read, renewed and ended. */
+interface SessionHooks {
+  getToken: () => string | null
+  renewToken?: (stale: string) => Promise<string>
+  onUnauthorized?: () => void
+}
+
+function sessionHooks(session: ApiSession): SessionHooks {
+  const { config } = configured()
+  return session === 'supplier' ? (config.supplier ?? { getToken: () => null }) : config
 }
 
 /**
@@ -192,12 +242,15 @@ async function blobBody(error: unknown): Promise<unknown> {
  * renewed past once and the request sent again; a second one, or a refused renewal, ends the
  * session.
  */
-async function withSession<R>(send: (token: string | null) => Promise<R>): Promise<R> {
-  const { config } = configured()
+async function withSession<R>(
+  session: ApiSession,
+  send: (token: string | null) => Promise<R>,
+): Promise<R> {
+  const config = sessionHooks(session)
   let token = config.getToken()
   let renewed = false
   if (token && config.renewToken && needsRenewal(token)) {
-    token = await renew(token)
+    token = await renew(session, token)
     renewed = true
   }
   try {
@@ -211,7 +264,7 @@ async function withSession<R>(send: (token: string | null) => Promise<R>): Promi
       throw error
     }
   }
-  const fresh = await renew(token)
+  const fresh = await renew(session, token)
   try {
     return await send(fresh)
   } catch (error) {
@@ -223,15 +276,15 @@ async function withSession<R>(send: (token: string | null) => Promise<R>): Promi
 }
 
 /** One renewal at a time: the calls that need one meanwhile share it. */
-function renew(stale: string): Promise<string> {
-  renewing ??= renewOnce(stale).finally(() => {
-    renewing = null
+function renew(session: ApiSession, stale: string): Promise<string> {
+  renewing[session] ??= renewOnce(session, stale).finally(() => {
+    renewing[session] = null
   })
-  return renewing
+  return renewing[session]
 }
 
-async function renewOnce(stale: string): Promise<string> {
-  const { config } = configured()
+async function renewOnce(session: ApiSession, stale: string): Promise<string> {
+  const config = sessionHooks(session)
   try {
     return await config.renewToken!(stale)
   } catch (error) {
@@ -255,8 +308,11 @@ function isBlob(value: unknown): value is Blob {
   )
 }
 
-/** `readBody` stands in for the reply's body when it could not be parsed as it came. */
-function toApiError(error: unknown, signedIn: boolean, readBody?: unknown): ApiError {
+/**
+ * `signedIn`: the session whose token went with the request, `null` without one. `readBody`
+ * stands in for the reply's body when it could not be parsed as it came.
+ */
+function toApiError(error: unknown, signedIn: ApiSession | null, readBody?: unknown): ApiError {
   if (error instanceof ApiError) {
     return error
   }
@@ -272,6 +328,15 @@ function toApiError(error: unknown, signedIn: boolean, readBody?: unknown): ApiE
   const apiError = new ApiError(status, message, data)
 
   const accountStatus = apiError.field<string>('status')
+  if (signedIn === 'supplier') {
+    if (status === 403 && accountStatus === 'suspended') {
+      config?.supplier?.onSuspended?.(apiError.field<string | null>('status_reason') ?? null)
+    } else if (status === 403 && apiError.field('terms_version') !== undefined) {
+      const version = apiError.field<unknown>('terms_version')
+      config?.supplier?.onTermsRequired?.(typeof version === 'number' ? version : null)
+    }
+    return apiError
+  }
   if (signedIn && status === 403 && accountStatus && TRADER_STATUSES.includes(accountStatus)) {
     config?.onAccountStatus?.(
       accountStatus as TraderAccountStatus,

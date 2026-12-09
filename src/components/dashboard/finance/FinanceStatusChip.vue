@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-import type { SupplierTransactionStatus } from '@/mocks/dashboard-finance'
+import type { SupplierTransactionStatus } from './financeRows'
 
 /** 32px pill from the balance table (14/16 text). */
 defineProps<{ status: SupplierTransactionStatus }>()

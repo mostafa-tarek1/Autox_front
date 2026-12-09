@@ -1,0 +1,22 @@
+{
+  "dashboard": {
+    "products": {
+      "loading": "جارٍ تحميل قطع الغيار…",
+      "noResults": "لا توجد نتائج مطابقة",
+      "retry": "المحاولة مرة أخرى",
+      "catalogLoading": "جارٍ تحميل الكتالوج…",
+      "catalogEmpty": "لا توجد قطع في الكتالوج",
+      "alreadyOffered": "لديك عرض على هذه القطعة.",
+      "editOffer": "تعديل العرض",
+      "alternativesLoading": "جارٍ تحميل البدائل…",
+      "alternativeNotInCatalog": "البديل يجب أن يكون قطعة موجودة في الكتالوج",
+      "offerLoading": "جارٍ تحميل القطعة…",
+      "offerMissing": "لم نجد هذه القطعة ضمن قطع الغيار الخاصة بك",
+      "excelProcessing": "جارٍ معالجة الملف، قد يستغرق ذلك بعض الوقت…",
+      "excelMissing": "لا يوجد ملف مرفوع لمراجعته",
+      "offer": {
+        "stoppedByAdmin": "أوقفت الإدارة الخصم: {reason}"
+      }
+    }
+  }
+}

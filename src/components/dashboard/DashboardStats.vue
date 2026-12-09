@@ -5,10 +5,14 @@ import MoneyIcon from '@/assets/icons/money-01--duotone-rounded.svg'
 import CartIcon from '@/assets/icons/shopping-cart-01--duotone-rounded.svg'
 import WalletDoneIcon from '@/assets/icons/wallet-done-01--duotone-rounded.svg'
 import WalletRemoveIcon from '@/assets/icons/wallet-remove-01--duotone-rounded.svg'
-import type { DashboardStatsData } from '@/mocks/dashboard'
 
 import DashboardStatCard from './DashboardStatCard.vue'
+import type { DashboardStatsData } from './home/supplierOrders'
 
+/**
+ * The home's tiles. The balances come from `GET supplier/wallet` (012 §2); no endpoint gives the
+ * supplier its orders count or total sales yet, so those show «—» unless they are known to be 0.
+ */
 defineProps<{ stats: DashboardStatsData }>()
 const { t } = useI18n()
 </script>

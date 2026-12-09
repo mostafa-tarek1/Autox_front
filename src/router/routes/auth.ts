@@ -50,6 +50,24 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/auth/AccountSuspendedView.vue'),
         meta: { title: 'accountSuspended' },
       },
+      /**
+       * Supplier sign-in (spec 004 §الدخول): the design has no screen of its own, so the trader's
+       * phone and code screens are reused as they look, on the supplier's endpoints and session.
+       */
+      {
+        path: 'dashboard/login',
+        name: 'supplier-login',
+        component: () => import('@/views/auth/LoginView.vue'),
+        props: { session: 'supplier' },
+        meta: { title: 'login' },
+      },
+      {
+        path: 'dashboard/verify',
+        name: 'supplier-verify',
+        component: () => import('@/views/auth/VerifyOtpView.vue'),
+        props: { session: 'supplier' },
+        meta: { title: 'verifyOtp' },
+      },
     ],
   },
 ]
