@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -12,7 +12,10 @@ import { i18n } from '@/plugins/i18n'
 import type { LandingSections } from '@/services/api/landing'
 
 const mounted: VueWrapper[] = []
-afterEach(() => mounted.splice(0).forEach((wrapper) => wrapper.unmount()))
+afterEach(() => {
+  mounted.splice(0).forEach((wrapper) => wrapper.unmount())
+  vi.useRealTimers()
+})
 
 const t = i18n.global.t
 
@@ -128,5 +131,26 @@ describe('the landing sections', () => {
 
     expect(wrapper.get('blockquote').text()).toBe('«مفيدة»')
     expect(wrapper.get('figcaption').findAll('span')).toHaveLength(1)
+  })
+
+  it('turns the reviews every 6 seconds, but not while the pointer is on them', async () => {
+    vi.useFakeTimers()
+    const { wrapper } = await mountSection(LandingTestimonials)
+    const pager = () => wrapper.get('span[dir="ltr"]').text()
+
+    expect(pager()).toBe('1/2')
+    await vi.advanceTimersByTimeAsync(5999)
+    expect(pager()).toBe('1/2')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(pager()).toBe('2/2')
+
+    const carousel = wrapper.get('ul').element.parentElement!
+    carousel.dispatchEvent(new MouseEvent('mouseenter'))
+    await vi.advanceTimersByTimeAsync(12000)
+    expect(pager()).toBe('2/2')
+
+    carousel.dispatchEvent(new MouseEvent('mouseleave'))
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(pager()).toBe('1/2')
   })
 })
