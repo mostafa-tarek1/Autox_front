@@ -234,6 +234,50 @@ describe('«العروض» (supplier quotes list)', () => {
     expect(drawer.querySelector('a')).toBeNull()
   })
 
+  it('withdraws, after a confirmation, an offer that can no longer be priced', async () => {
+    const late = { can_quote: false, can_withdraw: true }
+    const { wrapper, requests } = await mountView(QuotesView, '/dashboard/quotes', (request) => {
+      if (request.method === 'POST') {
+        return {
+          data: quoted({ ...late, withdrawn: true, can_withdraw: false, offered_total: null }),
+        }
+      }
+      return request.path === 'supplier/rfqs/K7M2Q9XH4P'
+        ? { data: quoted(late) }
+        : page([entry({ status: 'replied', offered_total: '1296.51', ...late })])
+    })
+
+    await wrapper.get('tbody button').trigger('click')
+    await flushPromises()
+
+    const drawer = document.body.querySelector('[role="dialog"]')!
+    // Each part's price of one piece, and the offer's net after the commission.
+    expect(drawer.textContent).toContain('سعر القطعة:')
+    expect(drawer.textContent).toContain('432.17')
+    expect(drawer.textContent).toContain('1231.68')
+    expect(drawer.textContent).not.toContain('تعديل العرض')
+    expect(drawer.querySelector('a')).toBeNull()
+
+    const withdraw = [...drawer.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'سحب العرض',
+    )!
+    withdraw.click()
+    await flushPromises()
+    expect(posts(requests)).toEqual([])
+    expect(document.body.textContent).toContain('هل تريد سحب العرض؟')
+
+    const confirm = [
+      ...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ].filter((button) => button.textContent?.trim() === 'سحب العرض')
+    confirm.at(-1)!.click()
+    await flushPromises()
+
+    expect(posts(requests).map((request) => request.path)).toEqual([
+      'supplier/rfqs/K7M2Q9XH4P/withdraw',
+    ])
+    expect(wrapper.get('tbody tr').text()).toContain('بانتظار عرضك')
+  })
+
   it('sends the chosen order to the API from the first page, and keeps it on the next', async () => {
     const { wrapper, requests } = await mountView(QuotesView, '/dashboard/quotes', (request) => {
       if (request.path === 'supplier/rfqs/stats') {
@@ -395,32 +439,93 @@ describe('pricing a request (QuoteOfferView)', () => {
     expect(wrapper.find('#quote-offer-error').exists()).toBe(false)
   })
 
-  it('withdraws a standing offer on «الكمية غير متوفره لدي حاليا»', async () => {
+  it('declines on «الكمية غير متوفره لدي حاليا», withdrawing a standing offer with it', async () => {
     const { wrapper, requests } = await mountView(QuoteOfferView, path, (request) =>
       request.method === 'POST'
-        ? { data: quoted({ withdrawn: true, can_withdraw: false }) }
+        ? {
+            data: quoted({
+              status: 'declined',
+              status_label: 'اعتذرت',
+              offered_total: null,
+              can_quote: false,
+              can_withdraw: false,
+            }),
+          }
         : { data: quoted() },
     )
+    expect((offerInput(wrapper).element as HTMLInputElement).value).not.toBe('')
 
     await wrapper.get('button[type="button"]').trigger('click')
+    await flushPromises()
+
+    expect(posts(requests).map((request) => request.path)).toEqual([
+      'supplier/rfqs/K7M2Q9XH4P/decline',
+    ])
+    expect(document.body.textContent).toContain('تم ابلاغ العميل بعدم توفر الكمية')
+    // Declined: read-only, saying why, with nothing left to press.
+    expect(offerInput(wrapper).attributes('readonly')).toBeDefined()
+    // The offer went with the decline: its prices and total are no longer shown.
+    expect((offerInput(wrapper).element as HTMLInputElement).value).toBe('')
+    expect(wrapper.find('#quote-total-title').exists()).toBe(false)
+    expect(wrapper.text()).toContain('اعتذرت عن هذا الطلب')
+    expect(wrapper.find('button[type="submit"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('الكمية غير متوفره لدي حاليا')
+  })
+
+  it('declines a request with no offer too, and shows a late refusal', async () => {
+    let declines = 0
+    const { wrapper, requests } = await mountView(QuoteOfferView, path, (request) => {
+      if (request.method === 'POST') {
+        declines += 1
+        return {
+          status: 422,
+          message: 'انتهى وقت تقديم العروض على هذا الطلب.',
+          data: { code: 'rfq_quoting_closed' },
+        }
+      }
+      return { data: declines ? detail({ can_quote: false }) : detail() }
+    })
+
+    await wrapper.get('button[type="button"]').trigger('click')
+    await flushPromises()
+
+    expect(posts(requests).map((request) => request.path)).toEqual([
+      'supplier/rfqs/K7M2Q9XH4P/decline',
+    ])
+    expect(wrapper.get('[role="alert"]').text()).toBe('انتهى وقت تقديم العروض على هذا الطلب.')
+    // Read again: past the deadline with no offer, nothing can be done.
+    expect(wrapper.text()).toContain('انتهت مهلة التسعير، فلا يمكن تعديل الأسعار.')
+    expect(wrapper.text()).not.toContain('الكمية غير متوفره لدي حاليا')
+  })
+
+  it('shows the prices read-only past the deadline, and withdraws the offer once confirmed', async () => {
+    const { wrapper, requests } = await mountView(QuoteOfferView, path, (request) =>
+      request.method === 'POST'
+        ? { data: quoted({ withdrawn: true, can_quote: false, can_withdraw: false }) }
+        : { data: quoted({ can_quote: false }) },
+    )
+
+    expect(offerInput(wrapper).attributes('readonly')).toBeDefined()
+    expect(wrapper.find('button[type="submit"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('انتهت مهلة التسعير')
+    expect(wrapper.text()).not.toContain('الكمية غير متوفره لدي حاليا')
+
+    await wrapper.get('button[type="button"]').trigger('click')
+    await flushPromises()
+    expect(posts(requests)).toEqual([])
+    const dialog = [...document.querySelectorAll('[role="dialog"]')].at(-1)!
+    expect(dialog.textContent).toContain('هل تريد سحب العرض؟')
+    ;[...dialog.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent?.trim() === 'نعم')!
+      .click()
     await flushPromises()
 
     expect(posts(requests).map((request) => request.path)).toEqual([
       'supplier/rfqs/K7M2Q9XH4P/withdraw',
     ])
     expect(document.body.textContent).toContain('تم سحب عرضك')
-  })
-
-  it('tells the API nothing when there is no offer to withdraw', async () => {
-    const { wrapper, requests } = await mountView(QuoteOfferView, path, () => ({
-      data: detail(),
-    }))
-
-    await wrapper.get('button[type="button"]').trigger('click')
-    await flushPromises()
-
-    expect(posts(requests)).toEqual([])
-    expect(document.body.textContent).toContain('تم ابلاغ العميل بعدم توفر الكمية')
+    expect((offerInput(wrapper).element as HTMLInputElement).value).toBe('')
+    expect(wrapper.find('#quote-total-title').exists()).toBe(false)
   })
 
   it('says the request was not found on a 404', async () => {
@@ -489,5 +594,35 @@ describe('the request on the pricing page', () => {
     expect(details(wrapper)).toEqual(['81110-06A40 · أصلي · اليابان', '04465-06080'])
     expect(priceInputs(wrapper)).toHaveLength(2)
     expect((offerInput(wrapper).element as HTMLInputElement).value).toBe('432.17')
+  })
+
+  it('declines from the WhatsApp link with its token', async () => {
+    const token = 'c'.repeat(64)
+    saveLinkAccess(
+      { kind: 'rfq', token },
+      { access_token: 'access-2', expires_at: '2099-01-01T00:00:00.000000Z' },
+    )
+    const { wrapper, requests } = await mountView(
+      QuoteOfferView,
+      `/rfq/${token}`,
+      (request) =>
+        request.method === 'POST'
+          ? { data: detail({ status: 'declined', status_label: 'اعتذرت', can_quote: false }) }
+          : { data: detail() },
+      { linkToken: token },
+    )
+
+    await wrapper.get('button[type="button"]').trigger('click')
+    await flushPromises()
+
+    expect(
+      posts(requests).map((request) => [
+        request.path,
+        request.headers.get('X-Rfq-Token'),
+        request.headers.get('Authorization'),
+      ]),
+    ).toEqual([[`rfq-links/${token}/decline`, 'access-2', null]])
+    expect(document.body.textContent).toContain('تم ابلاغ العميل بعدم توفر الكمية')
+    expect(wrapper.text()).toContain('اعتذرت عن هذا الطلب')
   })
 })

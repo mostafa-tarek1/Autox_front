@@ -34,6 +34,7 @@
       "companyName": "Company name",
       "commercialRegister": "Commercial register number",
       "taxNumber": "VAT number",
+      "taxLockedHint": "Only the admin can change the VAT number",
       "unifiedNumber": "Unified number",
       "nationalAddress": "National address",
       "nationalAddressPlaceholder": "Address",

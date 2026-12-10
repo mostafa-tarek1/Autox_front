@@ -169,16 +169,20 @@ describe('«الطلبات» (supplier home)', () => {
   })
 
   it('leaves an SMS link to the sign-in while signed out, the shipment kept in the address', async () => {
-    const { requests, router } = await mountView(DashboardHomeView, '/dashboard?shipment=1', () => ({
-      status: 401,
-      message: 'غير مصرح.',
-    }))
+    const { requests, router } = await mountView(
+      DashboardHomeView,
+      '/dashboard?shipment=1',
+      () => ({
+        status: 401,
+        message: 'غير مصرح.',
+      }),
+    )
 
     expect(requests.map((request) => request.path)).not.toContain('supplier/shipments/1')
     expect(router.currentRoute.value.fullPath).toBe('/dashboard?shipment=1')
   })
 
-  it("lists the requests then the shipments, with the supplier's token", async () => {
+  it("lists the requests and the shipments, newest first, with the supplier's token", async () => {
     const { wrapper, requests } = await mountView(DashboardHomeView, '/dashboard', activeSupplier)
 
     expect(
@@ -201,6 +205,27 @@ describe('«الطلبات» (supplier home)', () => {
     expect(text).not.toContain('—')
     // No supplier endpoint cancels an order.
     expect(text).not.toContain('الغاء')
+  })
+
+  it('reads the orders again in the new language, for the API to label them in it', async () => {
+    const { requests } = await mountView(DashboardHomeView, '/dashboard', activeSupplier)
+    const lists = () =>
+      requests.filter((sent) => /^supplier\/(availability-requests|shipments)\?/.test(sent.path))
+    expect(lists().map((sent) => sent.headers.get('Accept-Language'))).toEqual(['ar', 'ar'])
+
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+    i18n.global.locale.value = 'ar'
+    await flushPromises()
+
+    expect(lists().map((sent) => sent.headers.get('Accept-Language'))).toEqual([
+      'ar',
+      'ar',
+      'en',
+      'en',
+      'ar',
+      'ar',
+    ])
   })
 
   it('fills the tiles from the stats and the wallet (025 §5)', async () => {
@@ -286,7 +311,10 @@ describe('«الطلبات» (supplier home)', () => {
             status_label: 'تم الرد',
             can_reply: false,
             payment_deadline_at: '2099-12-10T14:00:00.000000Z',
-            items: parts,
+            items: [
+              { ...parts[0]!, status: 'available', status_label: 'متوفرة' },
+              { ...parts[1]!, status: 'unavailable', status_label: 'غير متوفرة' },
+            ],
           },
         }
       }
@@ -324,6 +352,96 @@ describe('«الطلبات» (supplier home)', () => {
     expect(wrapper.getComponent(SupplierOrdersTable).props('orders')[0]?.status).toBe(
       'awaitingPayment',
     )
+  })
+
+  it('cancels a request the API lets the supplier call off, once confirmed (025 §15)', async () => {
+    const cancellable = { ...awaitingRequest, can_cancel: true }
+    const { wrapper, requests } = await mountView(DashboardHomeView, '/dashboard', (request) => {
+      if (request.path === 'supplier/availability-requests?page=1') {
+        return { data: { requests: [cancellable], meta: meta(1) } }
+      }
+      if (request.path === 'supplier/availability-requests/9/cancel') {
+        return {
+          message: 'تم إلغاء الطلب وإبلاغ التاجر.',
+          data: {
+            ...awaitingRequest,
+            status: 'replied',
+            status_label: 'تم الرد',
+            can_reply: false,
+            can_cancel: false,
+            items: [],
+          },
+        }
+      }
+      return activeSupplier(request)
+    })
+    const table = () => wrapper.getComponent(SupplierOrdersTable)
+    const cancelButtons = () =>
+      table()
+        .findAll('button')
+        .filter((button) => button.text() === 'الغاء')
+
+    // The shipment (paid) has no «الغاء»; the request has one.
+    expect(cancelButtons()).not.toHaveLength(0)
+    expect(
+      table()
+        .props('orders')
+        .map((order) => order.cancellable),
+    ).toEqual([true, false])
+
+    await cancelButtons()[0]!.trigger('click')
+    await flushPromises()
+    expect(requests.some((sent) => sent.method === 'POST')).toBe(false)
+    const dialog = [...document.querySelectorAll('[role="dialog"]')].at(-1)!
+    expect(dialog.textContent).toContain('هل تريد الغاء هذا الطلب؟')
+    ;[...dialog.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent?.trim() === 'نعم')!
+      .click()
+    await flushPromises()
+
+    expect(requests.filter((sent) => sent.method === 'POST')).toMatchObject([
+      { path: 'supplier/availability-requests/9/cancel' },
+    ])
+    expect(document.body.textContent).toContain('تم إلغاء الطلب وإبلاغ التاجر.')
+    expect(table().props('orders')[0]).toMatchObject({ cancellable: false })
+    expect(cancelButtons()).toHaveLength(0)
+  })
+
+  it("shows the API's refusal to cancel and reads the orders again", async () => {
+    let refused = false
+    const { wrapper, requests } = await mountView(DashboardHomeView, '/dashboard', (request) => {
+      if (request.path === 'supplier/availability-requests?page=1') {
+        return {
+          data: { requests: [{ ...awaitingRequest, can_cancel: !refused }], meta: meta(1) },
+        }
+      }
+      if (request.path === 'supplier/availability-requests/9/cancel') {
+        refused = true
+        return {
+          status: 409,
+          message: 'بدأ التاجر دفع هذا الطلب، فلا يمكن إلغاؤه.',
+          data: { code: 'payment_started' },
+        }
+      }
+      return activeSupplier(request)
+    })
+    const table = () => wrapper.getComponent(SupplierOrdersTable)
+
+    const cancel = table()
+      .findAll('button')
+      .find((button) => button.text() === 'الغاء')!
+    await cancel.trigger('click')
+    await flushPromises()
+    ;[...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+      .find((button) => button.textContent?.trim() === 'نعم')!
+      .click()
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('بدأ التاجر دفع هذا الطلب، فلا يمكن إلغاؤه.')
+    expect(
+      requests.filter((sent) => sent.path === 'supplier/availability-requests?page=1'),
+    ).toHaveLength(2)
+    expect(table().props('orders')[0]).toMatchObject({ cancellable: false })
   })
 
   it('sends the sort to both lists, from the first page', async () => {

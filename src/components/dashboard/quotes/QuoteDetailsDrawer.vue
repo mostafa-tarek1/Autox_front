@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import CouponIcon from '@/assets/icons/coupon-01--stroke-rounded.svg'
 import DashboardDrawer from '@/components/dashboard/shared/DashboardDrawer.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
+import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
+import { toSupplierQuote, withdrawSupplierOffer } from '@/services/api/supplier/rfqs'
 
 import QuoteItemCard from './QuoteItemCard.vue'
 import QuoteStatusChip from './QuoteStatusChip.vue'
@@ -16,16 +19,20 @@ import type { SupplierQuote } from './types'
  * "تفاصيل العرض" side panel (Figma 780:10870 / 910:16321): the requested parts and the offered
  * price (before VAT). Nothing about the trader is ever shown to the supplier (spec 014, FR-001).
  * Before the supplier prices a request it is "طلب عرض سعر" with the parts and "اضافة عرض سعر"
- * (Figma 1167:15633). A standing offer the supplier can still change or withdraw gets the same
- * button, as "تعديل العرض", to the pricing page.
+ * (Figma 1167:15633). A standing offer the supplier can still price again gets the same button, as
+ * "تعديل العرض", to the pricing page. After the reply deadline it can no longer be priced, only
+ * withdrawn until the trader accepts an offer (`can_withdraw`): "سحب العرض", after a confirmation.
+ * Once the request is read on its own, each part shows its price of one piece and the offer its net
+ * after the platform's commission.
  */
 const props = defineProps<{ quote: SupplierQuote | null; loading?: boolean; error?: string }>()
-const emit = defineEmits<{ retry: [] }>()
+const emit = defineEmits<{ retry: []; changed: [quote: SupplierQuote] }>()
 const open = defineModel<boolean>('open', { default: false })
 const { t } = useI18n()
+const errorMessage = useApiErrorMessage()
 
 const isRequest = computed(() => props.quote?.status === 'awaitingOffer')
-const action = computed<'add' | 'edit' | null>(() => {
+const action = computed<'add' | 'edit' | 'withdraw' | null>(() => {
   const quote = props.quote
   if (!quote) {
     return null
@@ -33,8 +40,42 @@ const action = computed<'add' | 'edit' | null>(() => {
   if (isRequest.value) {
     return quote.canQuote ? 'add' : null
   }
-  return quote.hasOffer && (quote.canQuote || quote.canWithdraw) ? 'edit' : null
+  if (!quote.hasOffer) {
+    return null
+  }
+  if (quote.canQuote) {
+    return 'edit'
+  }
+  return quote.canWithdraw ? 'withdraw' : null
 })
+
+const isConfirmOpen = ref(false)
+const isWithdrawing = ref(false)
+const withdrawError = ref('')
+watch(
+  () => props.quote?.reference,
+  () => {
+    withdrawError.value = ''
+  },
+)
+
+async function withdraw(): Promise<void> {
+  const quote = props.quote
+  if (!quote || isWithdrawing.value) {
+    return
+  }
+  isWithdrawing.value = true
+  withdrawError.value = ''
+  try {
+    emit('changed', toSupplierQuote(await withdrawSupplierOffer(quote.reference)))
+    isConfirmOpen.value = false
+  } catch (caught) {
+    isConfirmOpen.value = false
+    withdrawError.value = errorMessage(caught)
+  } finally {
+    isWithdrawing.value = false
+  }
+}
 </script>
 
 <template>
@@ -46,7 +87,16 @@ const action = computed<'add' | 'edit' | null>(() => {
   >
     <template v-if="quote" #header-end>
       <BaseButton
-        v-if="action"
+        v-if="action === 'withdraw'"
+        variant="outline"
+        class="shrink-0"
+        :loading="isWithdrawing"
+        @click="isConfirmOpen = true"
+      >
+        {{ t('dashboard.quotes.details.withdrawOffer') }}
+      </BaseButton>
+      <BaseButton
+        v-else-if="action"
         :to="{ name: 'dashboard-quote-offer', params: { id: quote.reference } }"
         class="shrink-0"
       >
@@ -114,7 +164,32 @@ const action = computed<'add' | 'edit' | null>(() => {
           />
           <span v-else class="text-placeholder" aria-hidden="true">—</span>
         </p>
+        <p v-if="quote.offer" class="flex flex-wrap items-center gap-1 text-body-sm">
+          <span class="text-secondary">{{
+            t('dashboard.quotes.details.net', { percent: quote.offer.commissionPercent })
+          }}</span>
+          <PriceTag :amount="quote.offer.net" :grouping="false" decimals tone="primary" />
+        </p>
+        <p v-if="withdrawError" class="text-caption text-error" role="alert">
+          {{ withdrawError }}
+        </p>
       </section>
     </div>
+
+    <BaseModal
+      v-model:open="isConfirmOpen"
+      :title="t('dashboard.quotes.details.withdrawTitle')"
+      panel-class="max-w-[385px] px-6 py-10"
+    >
+      <p class="text-body-md text-secondary">{{ t('dashboard.quotes.details.withdrawHint') }}</p>
+      <div class="mt-6 flex flex-col gap-3">
+        <BaseButton block :loading="isWithdrawing" @click="withdraw">
+          {{ t('dashboard.quotes.details.withdrawOffer') }}
+        </BaseButton>
+        <BaseButton block variant="outline" @click="isConfirmOpen = false">
+          {{ t('dashboard.quotes.details.keepOffer') }}
+        </BaseButton>
+      </div>
+    </BaseModal>
   </DashboardDrawer>
 </template>

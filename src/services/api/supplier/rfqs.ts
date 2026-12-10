@@ -14,7 +14,8 @@ import type { PartType } from '@/types/catalog'
  * (integers); `offered_total` is riyals as a string (`"1200.00"`).
  */
 
-export type SupplierRfqStatus = 'awaiting_reply' | 'replied' | 'won' | 'closed'
+/** `declined`: the supplier said the quantity is not available (025 §16, «اعتذرت»). */
+export type SupplierRfqStatus = 'awaiting_reply' | 'replied' | 'won' | 'closed' | 'declined'
 
 /**
  * The list's order (spec 025 §9): `newest` / `oldest` by when the supplier was invited, `highest` /
@@ -161,6 +162,18 @@ export function withdrawSupplierOffer(reference: string): Promise<SupplierRfq> {
   })
 }
 
+/**
+ * «الكمية غير متوفره لدي حاليا» (025 §16): the invitation ends as `declined` and a standing offer is
+ * withdrawn with it; the trader is told (without the supplier's name). Only while an offer can be
+ * sent (`can_quote`). `409 not_declinable` (declined already, won, or closed), `422`
+ * `rfq_quoting_closed` (too late, as a late offer) or `supplier_suspended`.
+ */
+export function declineSupplierRfq(reference: string): Promise<SupplierRfq> {
+  return supplierApi<SupplierRfq>(`rfqs/${encodeURIComponent(reference)}/decline`, {
+    method: 'POST',
+  })
+}
+
 /** The design's chip for the API's state (see {@link SupplierQuoteStatus}). */
 export function supplierQuoteStatus(
   entry: Pick<SupplierRfqListEntry, 'status' | 'withdrawn'>,
@@ -172,12 +185,14 @@ export function supplierQuoteStatus(
       return entry.withdrawn ? 'awaitingOffer' : 'offerSent'
     case 'won':
       return 'accepted'
+    case 'declined':
+      return 'declined'
     default:
       return 'closed'
   }
 }
 
-function toItem(item: SupplierRfqItem): SupplierQuoteItem {
+function toItem(item: SupplierRfqItem, unitHalalas: number | undefined): SupplierQuoteItem {
   return {
     id: item.rfq_item_id,
     name: item.part_name,
@@ -186,11 +201,18 @@ function toItem(item: SupplierRfqItem): SupplierQuoteItem {
     typeLabel: item.type_label,
     origin: item.origin,
     quantity: item.quantity,
+    unitPrice: unitHalalas === undefined ? null : unitHalalas / 100,
   }
+}
+
+/** The offer's figures while it counts: standing, or accepted (`offered_total` is set). */
+function offerOf(entry: SupplierRfqListEntry | SupplierRfq): SupplierRfqOffer | null {
+  return 'offer' in entry && entry.offer && entry.offered_total !== null ? entry.offer : null
 }
 
 /** A list entry, or a request read on its own (which adds its parts). */
 export function toSupplierQuote(entry: SupplierRfqListEntry | SupplierRfq): SupplierQuote {
+  const offer = offerOf(entry)
   return {
     reference: entry.reference,
     status: supplierQuoteStatus(entry),
@@ -199,7 +221,23 @@ export function toSupplierQuote(entry: SupplierRfqListEntry | SupplierRfq): Supp
     hasOffer: entry.status === 'replied' && !entry.withdrawn,
     canQuote: entry.can_quote,
     canWithdraw: entry.can_withdraw,
-    items: 'items' in entry ? entry.items.map(toItem) : null,
+    items:
+      'items' in entry
+        ? entry.items.map((item) =>
+            toItem(
+              item,
+              offer?.lines.find((line) => line.rfq_item_id === item.rfq_item_id)
+                ?.unit_price_halalas,
+            ),
+          )
+        : null,
+    offer: offer
+      ? {
+          total: offer.subtotal_halalas / 100,
+          net: offer.net_halalas / 100,
+          commissionPercent: offer.commission_bps / 100,
+        }
+      : null,
   }
 }
 

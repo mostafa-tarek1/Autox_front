@@ -1,3 +1,7 @@
+import { useHead } from '#imports'
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+
 import { ApiError } from '@/services/api/client'
 import {
   fetchOffer,
@@ -5,6 +9,16 @@ import {
   type SupplierProduct,
 } from '@/services/api/supplier/products'
 import type { PartType } from '@/types/catalog'
+
+/**
+ * The tab title of a products page whose mode is in its query (`?id=`, `?alternativeFor=`), which
+ * its one route title cannot tell apart: «<page> | بارتس اكس» as app.vue writes the route's, with
+ * `key()` under `pageTitles.*`. The page's own entry replaces the route's while it is open.
+ */
+export function useModeTitle(key: () => string): void {
+  const { t } = useI18n()
+  useHead({ title: computed(() => `${t(`pageTitles.${key()}`)} | ${t('app.name')}`) })
+}
 
 /**
  * The offer with this id as the edit page shows it (`GET supplier/offers/{id}`), read afresh so a

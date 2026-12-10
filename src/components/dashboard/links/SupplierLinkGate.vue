@@ -27,7 +27,8 @@ import {
  * - no PIN yet: the SMS code sent to its phone (sent on arrival), then the PIN it picks for every
  *   link after this;
  * - too many wrong tries locked all its links (`423`): it changes the PIN from its profile.
- * A closed request (`410`) or an unknown link (`404`, or `link` null) shows the server's reason.
+ * A closed request (`410`) or an unknown link (`404`, or `link` null) shows the server's reason
+ * alone, with no form: there is nothing to type.
  * The access token the PIN buys opens that one request only: it is kept for this tab
  * (`saveLinkAccess`) and `opened` tells the page to show the request.
  */
@@ -96,10 +97,16 @@ async function apply(gate: LinkGate): Promise<void> {
       return
     case 'pin':
       pinLength.value = gate.pinLength
-      mode.value = gate.pinSet ? 'enter' : 'choose'
-      if (!gate.pinSet) {
-        await sendCode()
+      if (gate.pinSet) {
+        mode.value = 'enter'
+        return
       }
+      // No PIN yet, or the server does not say: the code step answers `pin_already_set` when there
+      // is one, and the card then asks for it instead.
+      if (gate.pinSet === false) {
+        mode.value = 'choose'
+      }
+      await sendCode()
       return
     case 'locked':
       mode.value = 'locked'
@@ -121,6 +128,7 @@ async function sendCode(): Promise<void> {
   }
   try {
     codeLength.value = (await sendLinkCode(props.link)).code_length
+    mode.value = 'choose'
   } catch (caught) {
     if (caught instanceof ApiError && caught.code === 'pin_already_set') {
       mode.value = 'enter'
@@ -204,6 +212,20 @@ async function refuse(caught: unknown): Promise<void> {
     <BaseButton :to="{ name: 'dashboard-profile' }" class="w-full sm:w-[304px]">
       {{ t('dashboard.pin.changeFromProfile') }}
     </BaseButton>
+  </section>
+
+  <section
+    v-else-if="unavailable"
+    class="flex h-fit w-full max-w-[582px] flex-col items-center gap-8 rounded-3xl bg-white px-5 py-14 text-center shadow-soft sm:px-10"
+    :aria-labelledby="titleId"
+  >
+    <span class="grid size-16 place-items-center rounded-full bg-error/10 text-error">
+      <LockIcon class="size-8" aria-hidden="true" />
+    </span>
+    <div class="flex flex-col gap-3">
+      <h1 :id="titleId" class="text-h2 text-ink">{{ t('dashboard.pin.unavailableTitle') }}</h1>
+      <p class="text-body-md text-secondary" role="alert">{{ error }}</p>
+    </div>
   </section>
 
   <form

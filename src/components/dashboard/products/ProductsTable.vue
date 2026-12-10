@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
+import ClockIcon from '@/assets/icons/clock-01--duotone-rounded.svg'
 import DeleteIcon from '@/assets/icons/delete-01--stroke-rounded.svg'
 import HotPriceIcon from '@/assets/icons/hot-price--stroke-rounded.svg'
 import EditIcon from '@/assets/icons/pencil-edit-02--stroke-rounded.svg'
 import ReloadIcon from '@/assets/icons/reload--stroke-rounded.svg'
 import ToggleOffIcon from '@/assets/icons/toggle-off--solid-rounded.svg'
 import ToggleOnIcon from '@/assets/icons/toggle-on--solid-rounded.svg'
+import BaseChip from '@/components/ui/BaseChip.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
 import type { SupplierProduct } from '@/services/api/supplier/products'
 
@@ -14,6 +16,10 @@ import type { SupplierProduct } from '@/services/api/supplier/products'
  * Supplier parts table (754:15902 / row component 780:8965, Nov 2026). Columns: part number 154,
  * name 260, type 83, price 116, controls 431, 16px apart. Controls (start → end): alternatives,
  * "اضافة عرض", edit, delete and the availability switch. Below lg each part is a card.
+ *
+ * An offer on a part the admin still reviews (`partStatus: pending`, a new part or an Excel one
+ * not classified yet) is on sale to no one: «قيد المراجعة» stands where the switch is, and there is
+ * no discount to give. Its price, quantity and alternatives can be set ahead of the review.
  */
 defineProps<{
   products: SupplierProduct[]
@@ -48,6 +54,10 @@ const action =
   'inline-flex h-[42px] shrink-0 items-center gap-1 rounded-lg border border-line bg-surface p-2 text-body-sm whitespace-nowrap transition-colors hover:bg-accent/30'
 const iconAction =
   'grid size-9 shrink-0 place-items-center rounded-lg bg-surface p-2 transition-colors'
+
+function inReview(product: SupplierProduct): boolean {
+  return product.partStatus === 'pending'
+}
 </script>
 
 <template>
@@ -106,14 +116,19 @@ const iconAction =
             <button
               type="button"
               :class="[action, 'text-primary']"
+              :aria-label="
+                t('dashboard.products.manageAlternativesFor', { part: product.partNumber })
+              "
               @click="emit('alternatives', product.id)"
             >
               <ReloadIcon class="size-5 shrink-0" aria-hidden="true" />
               <span :class="actionText">{{ t('dashboard.products.manageAlternatives') }}</span>
             </button>
             <button
+              v-if="!inReview(product)"
               type="button"
               :class="[action, 'text-orange']"
+              :aria-label="t('dashboard.products.addOfferFor', { part: product.partNumber })"
               @click="emit('offer', product.id)"
             >
               <HotPriceIcon class="size-5 shrink-0" aria-hidden="true" />
@@ -135,7 +150,18 @@ const iconAction =
             >
               <DeleteIcon class="size-5" aria-hidden="true" />
             </button>
+            <BaseChip
+              v-if="inReview(product)"
+              tone="warning"
+              class="shrink-0 whitespace-nowrap"
+              :title="t('dashboard.products.inReviewHint')"
+            >
+              <template #icon><ClockIcon class="size-4" aria-hidden="true" /></template>
+              {{ t('dashboard.products.inReview') }}
+              <span class="sr-only">{{ t('dashboard.products.inReviewHint') }}</span>
+            </BaseChip>
             <button
+              v-else
               type="button"
               role="switch"
               :aria-checked="product.available"

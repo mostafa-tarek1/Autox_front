@@ -9,11 +9,15 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 
 import type { PersonalValues } from './types'
 import { useFormValidation } from './useFormValidation'
-import { email, minLength, required, saudiMobile } from './validators'
+import { email, minLength, optional, required, saudiMobile } from './validators'
 
 const props = defineProps<{
   profile: PersonalValues
   loading?: boolean
+  /** Shown only: the fields cannot be changed and there is nothing to save. */
+  readonly?: boolean
+  /** The email may be left empty (a supplier's, 025 §18). */
+  emailOptional?: boolean
   /** The server's refusals by field (`name`, `email`, `phone`). */
   serverErrors?: Partial<Record<keyof PersonalValues, string>>
 }>()
@@ -22,7 +26,11 @@ const { t } = useI18n()
 
 const { values, errors, check } = useFormValidation(
   { name: props.profile.name, phone: props.profile.phone, email: props.profile.email },
-  { name: [required, minLength(3)], phone: [required, saudiMobile], email: [required, email] },
+  {
+    name: [required, minLength(3)],
+    phone: [required, saudiMobile],
+    email: props.emailOptional ? [optional(email)] : [required, email],
+  },
 )
 
 function submit(): void {
@@ -41,6 +49,7 @@ function submit(): void {
     <div class="flex flex-col gap-5">
       <TextField
         v-model="values.name"
+        :disabled="readonly"
         :label="t('account.personal.fullName')"
         :icon="UserIcon"
         :error="errors.name ?? serverErrors?.name"
@@ -48,6 +57,7 @@ function submit(): void {
       />
       <TextField
         v-model="values.email"
+        :disabled="readonly"
         type="email"
         :label="t('account.personal.email')"
         :icon="MailIcon"
@@ -58,6 +68,7 @@ function submit(): void {
       />
       <TextField
         v-model="values.phone"
+        :disabled="readonly"
         :label="t('account.personal.phone')"
         :icon="PhoneIcon"
         :error="errors.phone ?? serverErrors?.phone"
@@ -66,7 +77,7 @@ function submit(): void {
         class="rtl:text-right"
       />
     </div>
-    <BaseButton type="submit" class="self-start px-10" :loading="loading">{{
+    <BaseButton v-if="!readonly" type="submit" class="self-start px-10" :loading="loading">{{
       t('account.save')
     }}</BaseButton>
   </form>

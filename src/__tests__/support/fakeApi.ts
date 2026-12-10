@@ -1,4 +1,5 @@
 import { configureApi, type ApiConfig } from '@/services/api/client'
+import { i18n } from '@/plugins/i18n'
 
 export interface RecordedRequest {
   method: string
@@ -49,7 +50,7 @@ export function useFakeApi(handler: Handler, overrides: Partial<ApiConfig> = {})
   configureApi({
     baseURL: 'http://test.local/partsx-dashboard',
     getToken: () => 'test-token',
-    getLocale: () => 'ar',
+    getLocale: () => i18n.global.locale.value,
     fetch,
     ...overrides,
   })

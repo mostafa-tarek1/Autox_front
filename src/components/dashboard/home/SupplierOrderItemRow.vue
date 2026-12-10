@@ -10,8 +10,9 @@ import type { SupplierOrderItem } from './supplierOrders'
 /**
  * A part of a supplier's order, in the order drawer (Figma 780:945) and on the availability link
  * page: its name and number, then its type, origin and brand as far as the part is classified
- * (spec 025 أساسيات); the pieces and the line at the supplier's price before VAT. The default slot
- * goes before the pieces: the item's state, or its «متوفر» switch. Stacked on phones.
+ * (spec 025 أساسيات); the pieces and the line at the supplier's price before VAT. The `status` slot
+ * goes under the part's tags (the item's state, so the tags keep their row); the default slot goes
+ * before the pieces (its «متوفر» switch). Stacked on phones.
  */
 defineProps<{ item: SupplierOrderItem }>()
 const { t } = useI18n()
@@ -44,6 +45,7 @@ const { t } = useI18n()
           {{ item.brand }}
         </BaseChip>
       </span>
+      <slot name="status" />
     </div>
     <div class="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 text-body-sm">
       <slot />

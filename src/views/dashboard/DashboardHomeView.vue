@@ -4,12 +4,14 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import DashboardStats from '@/components/dashboard/DashboardStats.vue'
+import ConfirmDeleteModal from '@/components/dashboard/products/ConfirmDeleteModal.vue'
 import SupplierOrderDetailsDrawer from '@/components/dashboard/home/SupplierOrderDetailsDrawer.vue'
 import SupplierOrdersTable from '@/components/dashboard/home/SupplierOrdersTable.vue'
 import QuoteOfferResultModal from '@/components/dashboard/quotes/QuoteOfferResultModal.vue'
 import {
   fromRequest,
   fromShipment,
+  mergeOrders,
   readPage,
   requestDetails,
   shipmentDetails,
@@ -21,6 +23,7 @@ import { useDashboardStats } from '@/components/dashboard/home/useDashboardStats
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { ApiError } from '@/services/api/client'
 import {
+  cancelAvailabilityRequest,
   fetchAvailabilityRequest,
   fetchAvailabilityRequests,
   replyToAvailabilityRequest,
@@ -33,13 +36,14 @@ import { readStoredSupplierToken } from '@/stores/supplierSession'
 
 /**
  * «الطلبات» (Figma 754:15572). The API has no single orders list: page N shows page N of the
- * availability requests (before payment, spec 008 §2) then page N of the shipments (after it,
- * 011 §2). The search (once typing stops) and the sort go to both lists (025 §6–7) and start again
- * from the first page. A supplier with no offer and no order yet gets the welcome screen.
+ * availability requests (before payment, spec 008 §2) and page N of the shipments (after it,
+ * 011 §2), merged by `mergeOrders` (a paid order once, in the sort's order). The search (once
+ * typing stops) and the sort go to both lists (025 §6–7) and start again from the first page. A
+ * supplier with no offer and no order yet gets the welcome screen.
  */
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
 const { stats, loadStats } = useDashboardStats()
 const SEARCH_DELAY = 300
@@ -79,10 +83,11 @@ async function load(): Promise<void> {
     const now = new Date()
     requestsMeta.value = requests?.meta ?? requestsMeta.value
     shipmentsMeta.value = shipments?.meta ?? shipmentsMeta.value
-    rows.value = [
-      ...(requests?.requests.map((entry) => fromRequest(entry, now)) ?? []),
-      ...(shipments?.shipments.map(fromShipment) ?? []),
-    ]
+    rows.value = mergeOrders(
+      requests?.requests.map((entry) => fromRequest(entry, now)) ?? [],
+      shipments?.shipments.map(fromShipment) ?? [],
+      filters.sort,
+    )
   } catch (caught) {
     if (current === generation) {
       error.value = errorMessage(caught)
@@ -112,6 +117,16 @@ onMounted(async () => {
   await welcomeIfNew()
 })
 watch(page, load)
+/**
+ * The API's labels come in the UI language: read the page (and an open order) again when it
+ * changes, including the stored language applied once the Arabic first render is hydrated.
+ */
+watch(locale, () => {
+  void load()
+  if (isDetailsOpen.value) {
+    void loadDetails()
+  }
+})
 /** Another search or sort starts again from the first page; the page watcher loads it. */
 watch([search, sort], () => {
   if (page.value === 1) {
@@ -202,8 +217,20 @@ async function loadDetails(): Promise<void> {
 /** The drawer's order, and its row's state with it. */
 function showDetails(read: SupplierOrderDetails): void {
   details.value = read
+  updateRow(read)
+}
+
+/** A row takes the state (and whether it can be called off) its order now has. */
+function updateRow(read: SupplierOrder): void {
   rows.value = rows.value.map((row) =>
-    row.key === read.key ? { ...row, status: read.status, statusLabel: read.statusLabel } : row,
+    row.key === read.key
+      ? {
+          ...row,
+          status: read.status,
+          statusLabel: read.statusLabel,
+          cancellable: read.cancellable,
+        }
+      : row,
   )
 }
 
@@ -252,12 +279,67 @@ async function reply(items: AvailabilityReplyItem[]): Promise<void> {
     isReplying.value = false
   }
 }
+
+/** The order «الغاء» was pressed on, while its confirmation is open. */
+const toCancel = ref<SupplierOrder | null>(null)
+const isCancelOpen = computed({
+  get: () => toCancel.value !== null,
+  set: (value: boolean) => {
+    if (!value) {
+      toCancel.value = null
+    }
+  },
+})
+const isCancelling = ref(false)
+/** Why the API refused to call an order off (`payment_started`, `not_cancellable`). */
+const cancelError = ref('')
+
+function askCancel(order: SupplierOrder): void {
+  cancelError.value = ''
+  toCancel.value = order
+}
+
+/**
+ * Calls the supplier's part of an order off before payment (025 §15); the trader is told. Its row
+ * (and the drawer, when it shows that order) takes the new state; a refusal shows above the list,
+ * which is read again since the order changed meanwhile.
+ */
+async function confirmCancel(): Promise<void> {
+  const order = toCancel.value
+  if (!order || order.source !== 'request' || isCancelling.value) {
+    return
+  }
+  isCancelling.value = true
+  cancelError.value = ''
+  try {
+    const { data, message } = await cancelAvailabilityRequest(order.id)
+    const read = requestDetails(data, new Date())
+    if (isDetailsOpen.value && selected.value?.key === read.key) {
+      showDetails(read)
+    } else {
+      updateRow(read)
+    }
+    replyResult.value = message || t('dashboard.home.cancelDone')
+    void loadStats()
+  } catch (caught) {
+    cancelError.value = errorMessage(caught)
+    void load()
+  } finally {
+    isCancelling.value = false
+  }
+}
 </script>
 
 <template>
   <div class="flex flex-col gap-8">
     <DashboardStats :stats="stats" />
-    <!-- «الغاء» stays hidden: no supplier endpoint cancels an order (see supplierOrders.ts). -->
+    <p
+      v-if="cancelError"
+      class="flex items-center gap-2 rounded-xl bg-error/10 p-3 text-body-md text-ink"
+      role="alert"
+    >
+      {{ cancelError }}
+    </p>
     <SupplierOrdersTable
       v-model:search="query"
       v-model:sort="sort"
@@ -267,6 +349,7 @@ async function reply(items: AvailabilityReplyItem[]): Promise<void> {
       :loading="isLoading"
       :error="error"
       @view="view"
+      @cancel="askCancel"
       @retry="load"
     />
     <SupplierOrderDetailsDrawer
@@ -281,5 +364,12 @@ async function reply(items: AvailabilityReplyItem[]): Promise<void> {
       @reply="reply"
     />
     <QuoteOfferResultModal v-model:open="isReplyResultOpen" :title="replyResult" :to="null" />
+    <!-- Not in the design: «الغاء» asks first, with the products' «نعم / لا» (780:9890). -->
+    <ConfirmDeleteModal
+      v-model:open="isCancelOpen"
+      :title="t('dashboard.home.cancelTitle')"
+      :hint="t('dashboard.home.cancelHint')"
+      @confirm="confirmCancel"
+    />
   </div>
 </template>

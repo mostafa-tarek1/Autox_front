@@ -43,9 +43,11 @@ function linkPath(link: SupplierLink, action?: 'pin' | 'verify'): string {
  * nothing); or why it
  * will not open: every link of the supplier `locked` by wrong tries (`423`), the request `closed`
  * (`410`), or an unknown link (`404`). `message` is the server's, in the UI language.
+ * `pinSet` is `null` when the server does not say (a server older than spec 022 C-281): the SMS
+ * code step then finds out (`409 pin_already_set` means the supplier has a PIN).
  */
 export type LinkGate =
-  | { state: 'pin'; pinSet: boolean; pinLength: number }
+  | { state: 'pin'; pinSet: boolean | null; pinLength: number }
   | { state: 'open' }
   | { state: 'locked' | 'closed' | 'invalid'; message: string }
 
@@ -61,7 +63,7 @@ export async function fetchLinkGate(link: SupplierLink): Promise<LinkGate> {
     if (caught instanceof ApiError && caught.status === 401 && caught.code === 'pin_required') {
       return {
         state: 'pin',
-        pinSet: caught.field<boolean>('pin_set') !== false,
+        pinSet: caught.field<boolean>('pin_set') ?? null,
         pinLength: caught.field<number>('pin_length') ?? 4,
       }
     }
@@ -173,7 +175,10 @@ export function fetchLinkedAvailability(
   link: SupplierLink,
   access: LinkAccess,
 ): Promise<AvailabilityRequest> {
-  return api<AvailabilityRequest>(linkPath(link), { token: null, headers: linkHeaders(link, access) })
+  return api<AvailabilityRequest>(linkPath(link), {
+    token: null,
+    headers: linkHeaders(link, access),
+  })
 }
 
 /** `POST availability/{token}/reply`: the same body, rules and refusals as the dashboard's. */
@@ -210,8 +215,20 @@ export function sendLinkedRfqOffer(
 }
 
 /** `POST rfq-links/{token}/withdraw`. */
-export function withdrawLinkedRfqOffer(link: SupplierLink, access: LinkAccess): Promise<SupplierRfq> {
+export function withdrawLinkedRfqOffer(
+  link: SupplierLink,
+  access: LinkAccess,
+): Promise<SupplierRfq> {
   return api<SupplierRfq>(`${linkPath(link)}/withdraw`, {
+    method: 'POST',
+    token: null,
+    headers: linkHeaders(link, access),
+  })
+}
+
+/** «الكمية غير متوفره لدي حاليا» from the link (025 §16), with its token as the offer's calls. */
+export function declineLinkedRfq(link: SupplierLink, access: LinkAccess): Promise<SupplierRfq> {
+  return api<SupplierRfq>(`${linkPath(link)}/decline`, {
     method: 'POST',
     token: null,
     headers: linkHeaders(link, access),

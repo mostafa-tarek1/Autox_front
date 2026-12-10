@@ -64,10 +64,10 @@ describe('useSupplierPin', () => {
       await flushPromises()
       return dialog
     }
-    await typeIn('1234')
     const modal = await typeIn('2846')
     ;(modal.querySelector('button[type="submit"]') as HTMLButtonElement).click()
     await flushPromises()
+    await typeIn('1234')
 
     expect(requests.at(-1)?.method).toBe('PUT')
     expect(useSupplierPin().linksLocked.value).toBe(false)

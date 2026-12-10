@@ -6,7 +6,11 @@ import CancelIcon from '@/assets/icons/cancel-01--stroke-rounded.svg'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 
-/** Delete confirmation (780:9890): surface card, red alert badge, نعم / لا. */
+/**
+ * Delete confirmation (780:9890): surface card, red alert badge, نعم / لا. Its question is the
+ * product's unless `title` asks another (calling off an order), with an optional `hint` under it.
+ */
+const props = defineProps<{ title?: string; hint?: string }>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ confirm: [] }>()
 const { t } = useI18n()
@@ -38,9 +42,10 @@ function confirm(): void {
         <span class="grid size-14 place-items-center rounded-full bg-error/10 text-error">
           <AlertIcon class="size-8" aria-hidden="true" />
         </span>
-        <h2 id="delete-product-title" class="text-h4 text-secondary">
-          {{ t('dashboard.products.delete.title') }}
+        <h2 id="delete-product-title" class="text-center text-h4 text-secondary">
+          {{ props.title ?? t('dashboard.products.delete.title') }}
         </h2>
+        <p v-if="hint" class="text-center text-body-sm text-secondary">{{ hint }}</p>
       </div>
       <div class="grid w-full grid-cols-2 gap-6">
         <BaseButton block @click="confirm">{{ t('dashboard.products.delete.yes') }}</BaseButton>

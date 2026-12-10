@@ -123,6 +123,7 @@ const routes: RouteRecordRaw[] = [
         path: '',
         name: 'dashboard-catalog',
         component: () => import('@/views/dashboard/products/CatalogView.vue'),
+        // With `?alternativeFor=` the page sets its own tab title (`useModeTitle`).
         meta: { title: 'dashboardCatalog', dashboardSection: 'products' },
       },
     ],
@@ -136,6 +137,8 @@ const routes: RouteRecordRaw[] = [
         path: '',
         name: 'dashboard-product-new',
         component: () => import('@/views/dashboard/products/ProductNewView.vue'),
+        // Editing (`?id=`) and a new alternative (`?alternativeFor=`) have their own tab titles,
+        // set by the page (`useModeTitle`).
         meta: { title: 'dashboardProductNew', dashboardSection: 'products' },
       },
     ],

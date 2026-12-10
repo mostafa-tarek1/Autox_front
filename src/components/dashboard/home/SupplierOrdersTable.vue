@@ -142,7 +142,9 @@ const grid =
                 index < orders.length - 1 && 'border-b border-line',
               ]"
             >
-              <td role="cell" class="text-body-md text-secondary">#{{ order.number }}</td>
+              <td role="cell" class="text-body-md text-secondary">
+                <bdi dir="ltr">#{{ order.number }}</bdi>
+              </td>
               <td role="cell">
                 <PriceTag
                   v-if="order.total !== null"
@@ -211,7 +213,7 @@ const grid =
           class="flex flex-col gap-3 rounded-2xl bg-white p-4 shadow-card"
         >
           <div class="flex items-center justify-between gap-2">
-            <span class="text-h4 text-ink">#{{ order.number }}</span>
+            <bdi dir="ltr" class="text-h4 text-ink">#{{ order.number }}</bdi>
             <SupplierOrderStatus :status="order.status" :label="order.statusLabel" />
           </div>
           <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-body-sm">

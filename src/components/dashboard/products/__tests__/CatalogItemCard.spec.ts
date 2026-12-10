@@ -67,9 +67,21 @@ describe('CatalogItemCard', () => {
     expect(card.get('a').attributes('href')).toBe('/dashboard/products/new?id=31')
   })
 
-  it('takes no price for a part picked as an alternative', () => {
-    expect(mountCard(true, { priced: false }).find('input[inputmode="decimal"]').exists()).toBe(
-      false,
-    )
+  it('says an alternative the supplier offers already gets the price typed', () => {
+    const card = mountCard(true, { entry: { ...part, my_offer_id: 31 }, updatesOffer: true })
+
+    expect(card.get('input[type="checkbox"]').attributes('disabled')).toBeUndefined()
+    expect(card.find('input[inputmode="decimal"]').exists()).toBe(true)
+    expect(card.text()).toContain('لديك عرض على هذه القطعة: سيُعدَّل سعره، وكميته إن أدخلتها')
+    expect(card.find('a').exists()).toBe(false)
+  })
+
+  it("shows the API's refusal of the part under its fields", () => {
+    const card = mountCard(true, { error: 'لا يمكن إضافة عرض على هذه القطعة.' })
+    const price = card.get('input[inputmode="decimal"]')
+
+    expect(price.attributes('aria-invalid')).toBe('true')
+    const message = card.get(`[id="${price.attributes('aria-describedby')}"]`)
+    expect(message.text()).toBe('لا يمكن إضافة عرض على هذه القطعة.')
   })
 })

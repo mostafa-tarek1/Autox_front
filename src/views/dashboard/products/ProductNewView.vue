@@ -7,19 +7,22 @@ import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import FocusPageHeader from '@/components/dashboard/products/FocusPageHeader.vue'
 import ProductForm from '@/components/dashboard/products/ProductForm.vue'
 import ProductsSuccessModal from '@/components/dashboard/products/ProductsSuccessModal.vue'
-import { findOffer, type ProductDraft } from '@/components/dashboard/products/supplierProducts'
+import {
+  findOffer,
+  useModeTitle,
+  type ProductDraft,
+} from '@/components/dashboard/products/supplierProducts'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { ApiError } from '@/services/api/client'
 import {
+  addAlternatives,
   createOffer,
   createPart,
-  fetchAlternatives,
   fetchCatalogFilters,
-  findCatalogPart,
-  saveAlternatives,
   updateOffer,
   type CatalogFilters,
+  type NewPartInput,
   type SupplierOffer,
   type SupplierProduct,
 } from '@/services/api/supplier/products'
@@ -33,10 +36,14 @@ import {
  *   part instead.
  * Also edits an offer (`?id=`, read with `GET supplier/offers/{id}`, Figma "تعديل" 1262:14485: the
  * price and the quantity only, `PUT supplier/offers/{id}`; `404` says it is not the supplier's)
- * and adds an alternative (`?alternativeFor=`): the API keeps catalogue parts as alternatives, so
- * the number must be in the catalogue, and the price and quantity typed have nowhere to go.
+ * and adds an alternative to an offer (`?alternativeFor=`, 025 §14), with the supplier's price and
+ * quantity on it: a catalogue number is linked with the supplier's offer on that part created or
+ * changed (`POST supplier/offers/{id}/alternatives`); a new number is added for review, with the
+ * offer, and linked in the same request (`POST supplier/parts` with `alternative_for`). Then the
+ * products list opens that offer's alternatives again.
  *
- * The page is pre-rendered without its query: it reads it once mounted.
+ * Each mode has its own tab title. The page is pre-rendered without its query: it reads it once
+ * mounted.
  */
 type Field = 'partNumber' | 'name' | 'type' | 'countryId' | 'brandId' | 'price' | 'quantity'
 
@@ -140,6 +147,30 @@ const title = computed(() => {
     : t('dashboard.products.newTitle')
 })
 
+useModeTitle(() => {
+  if (editId.value !== null) {
+    return 'dashboardProductEdit'
+  }
+  return alternativeFor.value ? 'dashboardAlternativeNew' : 'dashboardProductNew'
+})
+
+/** Where «رجوع» and a save lead: back to the alternatives panel after adding an alternative. */
+const productsPage = computed(() =>
+  alternativeFor.value && editId.value === null
+    ? { name: 'dashboard-products', query: { alternatives: alternativeFor.value } }
+    : { name: 'dashboard-products' },
+)
+
+const successMessage = computed(() => {
+  if (editing.value) {
+    return t('dashboard.products.savedSuccess')
+  }
+  return alternativeFor.value
+    ? t('dashboard.products.alternativeAdded')
+    : t('dashboard.products.addedSuccess')
+})
+
+/** The API's fields, and an alternative's one line (`alternatives.0.*`), as the form's. */
 const FIELDS: Record<string, Field> = {
   number: 'partNumber',
   part_id: 'partNumber',
@@ -151,6 +182,30 @@ const FIELDS: Record<string, Field> = {
   origin: 'countryId',
   price: 'price',
   quantity: 'quantity',
+  'alternatives.0.part_id': 'partNumber',
+  'alternatives.0.price': 'price',
+  'alternatives.0.quantity': 'quantity',
+}
+/** Refusals of the request as a whole: too many alternatives, an offer that is not the supplier's. */
+const REQUEST_FIELDS = ['alternatives', 'alternative_for']
+
+function newPart(draft: ProductDraft): NewPartInput {
+  return {
+    number: draft.partNumber,
+    name: draft.name,
+    type: draft.type,
+    car_brand_id: draft.brandId,
+    origin_country_id: draft.countryId,
+    price: draft.price,
+    quantity: draft.quantity,
+  }
+}
+
+/** The part number the catalogue had after all (`409` from `POST supplier/parts`), if that is why. */
+function existingPart(caught: unknown): number | undefined {
+  return caught instanceof ApiError && caught.status === 409
+    ? caught.field<number>('part_id')
+    : undefined
 }
 
 /** The new offer: on the catalogue part, or with a part for the admin to review. */
@@ -160,34 +215,41 @@ async function addOffer(draft: ProductDraft): Promise<SupplierOffer> {
     return (await createOffer(draft.partId, offer)).data
   }
   try {
-    return (
-      await createPart({
-        number: draft.partNumber,
-        name: draft.name,
-        type: draft.type,
-        car_brand_id: draft.brandId,
-        origin_country_id: draft.countryId,
-        ...offer,
-      })
-    ).data
+    return (await createPart(newPart(draft))).data
   } catch (caught) {
-    const existing = caught instanceof ApiError ? caught.field<number>('part_id') : undefined
-    if (caught instanceof ApiError && caught.status === 409 && existing) {
+    const existing = existingPart(caught)
+    if (existing) {
       return (await createOffer(existing, offer)).data
     }
     throw caught
   }
 }
 
+/**
+ * The new alternative, with the supplier's offer on it; whether it is a new part the admin has to
+ * review first. A blank quantity is left out, so an offer the supplier has on the part keeps its.
+ */
 async function addAlternative(offerId: number, draft: ProductDraft): Promise<boolean> {
-  const partId = draft.partId ?? (await findCatalogPart(draft.partNumber))?.id
-  if (!partId) {
-    serverErrors.value = { partNumber: t('dashboard.products.alternativeNotInCatalog') }
+  const link = async (partId: number): Promise<boolean> => {
+    const line = { part_id: partId, price: draft.price }
+    await addAlternatives(offerId, [
+      draft.quantity === null ? line : { ...line, quantity: draft.quantity },
+    ])
     return false
   }
-  const current = await fetchAlternatives(offerId)
-  await saveAlternatives(offerId, [...new Set([...current.map((part) => part.id), partId])])
-  return true
+  if (draft.partId) {
+    return link(draft.partId)
+  }
+  try {
+    const { data } = await createPart({ ...newPart(draft), alternative_for: offerId })
+    return data.part.status === 'pending'
+  } catch (caught) {
+    const existing = existingPart(caught)
+    if (existing) {
+      return link(existing)
+    }
+    throw caught
+  }
 }
 
 async function save(draft: ProductDraft): Promise<void> {
@@ -202,25 +264,30 @@ async function save(draft: ProductDraft): Promise<void> {
     if (editing.value) {
       await updateOffer(editing.value.id, { price: draft.price, quantity: draft.quantity })
     } else if (alternativeFor.value) {
-      if (!(await addAlternative(alternativeFor.value, draft))) {
-        return
-      }
+      needsReview.value = await addAlternative(alternativeFor.value, draft)
     } else {
       needsReview.value = (await addOffer(draft)).part.status === 'pending'
     }
     isSuccessOpen.value = true
   } catch (caught) {
     const found: Partial<Record<Field, string>> = {}
+    let whole = ''
     if (caught instanceof ApiError) {
+      const { fieldErrors } = caught
       for (const [field, key] of Object.entries(FIELDS)) {
-        const message = caught.fieldErrors[field]?.[0]
+        const message = fieldErrors[field]?.[0]
         if (message) {
           found[key] ??= message
         }
       }
+      // A part that cannot be the alternative (`data.part_ids`): the API's reason, on the number.
+      if (caught.field<number[]>('part_ids')?.length) {
+        found.partNumber ??= caught.message
+      }
+      whole = REQUEST_FIELDS.map((field) => fieldErrors[field]?.[0]).find(Boolean) ?? ''
     }
     serverErrors.value = found
-    formError.value = Object.keys(found).length ? '' : errorMessage(caught)
+    formError.value = whole || (Object.keys(found).length ? '' : errorMessage(caught))
   } finally {
     isSaving.value = false
   }
@@ -229,7 +296,7 @@ async function save(draft: ProductDraft): Promise<void> {
 
 <template>
   <div class="page-container">
-    <FocusPageHeader :title="title" :back="{ name: 'dashboard-products' }" />
+    <FocusPageHeader :title="title" :back="productsPage" />
     <div class="rounded-3xl bg-white p-5 shadow-card sm:p-8">
       <p
         v-if="state === 'loading'"
@@ -275,15 +342,13 @@ async function save(draft: ProductDraft): Promise<void> {
       :duration="2600"
       :message="t('dashboard.products.notInCatalog')"
       :description="t('dashboard.products.notInCatalogHint')"
-      @closed="router.push({ name: 'dashboard-products' })"
+      @closed="router.push(productsPage)"
     />
     <ProductsSuccessModal
       v-else
       v-model:open="isSuccessOpen"
-      :message="
-        editing ? t('dashboard.products.savedSuccess') : t('dashboard.products.addedSuccess')
-      "
-      @closed="router.push({ name: 'dashboard-products' })"
+      :message="successMessage"
+      @closed="router.push(productsPage)"
     />
   </div>
 </template>

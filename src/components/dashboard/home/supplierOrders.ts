@@ -66,7 +66,10 @@ export interface SupplierOrder {
   status: SupplierOrderStatus | null
   /** The API's own label, shown for a state the design does not draw. */
   statusLabel: string | null
-  /** No supplier endpoint cancels an order: the design's «الغاء» waits for the owner's decision. */
+  /**
+   * The design's «الغاء»: an availability request the supplier may still call off before payment,
+   * as the API says (`can_cancel`, 025 §15). A paid order (a shipment) is never called off here.
+   */
   cancellable: boolean
 }
 
@@ -149,7 +152,7 @@ export function fromRequest(request: AvailabilityRequestSummary, now: Date): Sup
     date: request.created_at,
     total: amount(request.total),
     ...requestStatus(request, now),
-    cancellable: false,
+    cancellable: request.can_cancel === true,
   }
 }
 
@@ -164,6 +167,34 @@ export function fromShipment(shipment: ShipmentSummary): SupplierOrder {
     ...stageStatus(shipment.stage),
     cancellable: false,
   }
+}
+
+/** Earliest first for `oldest`, highest total first for `highest`, newest first otherwise. */
+function compareOrders(
+  sort: SupplierOrderSort | null,
+): (a: SupplierOrder, b: SupplierOrder) => number {
+  if (sort === 'highest') {
+    return (a, b) => (b.total ?? -Infinity) - (a.total ?? -Infinity)
+  }
+  const time = (order: SupplierOrder): number => (order.date ? Date.parse(order.date) : 0)
+  return sort === 'oldest' ? (a, b) => time(a) - time(b) : (a, b) => time(b) - time(a)
+}
+
+/**
+ * One page of the home's orders from a page of each list. An order that was paid is a shipment
+ * from then on: its availability request (now «ردّ المورد», past its payment deadline) is left out
+ * when the shipment is on the same page, so an order shows once. The rows then follow the sort
+ * across both lists instead of the requests first.
+ */
+export function mergeOrders(
+  requests: readonly SupplierOrder[],
+  shipments: readonly SupplierOrder[],
+  sort: SupplierOrderSort | null,
+): SupplierOrder[] {
+  const paid = new Set(shipments.map((shipment) => shipment.number))
+  return [...requests.filter((request) => !paid.has(request.number)), ...shipments].sort(
+    compareOrders(sort),
+  )
 }
 
 /** What an item row shows of its part. */
@@ -198,9 +229,22 @@ export function requestItem(item: AvailabilityRequestItem): SupplierOrderItem {
   }
 }
 
+/** The parts a trader can still pay for: answered available, or in a payment. */
+const PAYABLE_ITEMS: readonly AvailabilityItemStatus[] = ['available', 'paying']
+
+/**
+ * The order the drawer shows. Its parts tell what the list cannot: once none is left to pay for
+ * (the supplier called it off and they lapsed, 025 §15), it is no longer «بانتظار الدفع» even
+ * though the payment deadline has not passed; the API's label then.
+ */
 export function requestDetails(request: AvailabilityRequest, now: Date): SupplierOrderDetails {
+  const order = fromRequest(request, now)
+  const nothingToPay =
+    order.status === 'awaitingPayment' &&
+    !request.items.some((item) => PAYABLE_ITEMS.includes(item.status))
   return {
-    ...fromRequest(request, now),
+    ...order,
+    ...(nothingToPay ? { status: null } : {}),
     items: request.items.map(requestItem),
     customer: null,
     canReply: request.can_reply,

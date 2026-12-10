@@ -128,11 +128,12 @@ function reply(): void {
           <ul class="flex flex-col gap-4">
             <SupplierOrderItemRow v-for="item in details.items" :key="item.id" :item="item">
               <!-- Not in the design: an item not to ship (cancelled, on hold) or refunded. -->
-              <span
-                v-if="item.statusLabel && !canReply"
-                class="rounded-full bg-surface px-2 py-1 whitespace-nowrap text-secondary"
-                >{{ item.statusLabel }}</span
-              >
+              <template v-if="item.statusLabel && !canReply" #status>
+                <span
+                  class="rounded-full bg-surface px-2 py-1 text-body-sm whitespace-nowrap text-secondary"
+                  >{{ item.statusLabel }}</span
+                >
+              </template>
               <AvailabilityToggle
                 v-if="canReply"
                 :model-value="choices[item.id] ?? true"

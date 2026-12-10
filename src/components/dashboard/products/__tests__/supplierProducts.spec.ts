@@ -56,6 +56,7 @@ describe('the offer the edit page opens', () => {
       typeLabel: 'تجاري',
       brand: 'كيا',
       origin: 'كوريا',
+      partStatus: 'active',
       price: 85.5,
       priceText: '85.50',
       quantity: null,

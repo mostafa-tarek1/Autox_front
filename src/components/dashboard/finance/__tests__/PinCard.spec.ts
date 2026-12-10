@@ -74,7 +74,7 @@ describe('PinCard', () => {
     expect(wrapper.text()).toContain('لم تختر رمز PIN بعد')
   })
 
-  it('changes the PIN with the SMS code, sent together', async () => {
+  it('changes the PIN with the SMS code, sent once the new PIN is confirmed', async () => {
     const { wrapper, requests } = await mountCard((request) => {
       if (request.path === 'supplier/pin/code') {
         return codeReply
@@ -86,9 +86,11 @@ describe('PinCard', () => {
     })
 
     await clickEdit(wrapper)
+    // «تعديل» alone sends no SMS: the new PIN comes first.
+    expect(requests.map((request) => request.path)).toEqual(['supplier/pin'])
+    await submitNewPin('2846')
     expect(requests.at(-1)).toMatchObject({ method: 'POST', path: 'supplier/pin/code' })
     await type(dialogs().at(-1)!.querySelector('input') as HTMLInputElement, '1234')
-    await submitNewPin('2846')
 
     expect(requests.at(-1)).toMatchObject({
       method: 'PUT',
@@ -116,10 +118,14 @@ describe('PinCard', () => {
     })
 
     await clickEdit(wrapper)
-    await type(dialogs().at(-1)!.querySelector('input') as HTMLInputElement, '0000')
     await submitNewPin('2846')
-    // The code dialog is back; the next code saves the PIN typed before.
-    await type(dialogs().at(-1)!.querySelector('input') as HTMLInputElement, '1234')
+    const codeInput = () => dialogs().at(-1)!.querySelector('input') as HTMLInputElement
+    await type(codeInput(), '0000')
+    // The code dialog stays with its error; the next code saves the same PIN.
+    expect(dialogs().at(-1)!.textContent).toContain('رمز التحقق غير صحيح أو منتهي الصلاحية')
+    await type(codeInput(), '1234')
+    ;(dialogs().at(-1)!.querySelector('button[type="submit"]') as HTMLButtonElement).click()
+    await flushPromises()
 
     const puts = requests.filter((request) => request.method === 'PUT')
     expect(puts.map((request) => request.body)).toEqual([
@@ -127,5 +133,31 @@ describe('PinCard', () => {
       { pin: '2846', otp_token: 'pin-otp', code: '1234' },
     ])
     expect(document.body.textContent).toContain('تم تحديث رمز PIN')
+  })
+
+  it('asks for the PIN again when the server refuses it, without a new code', async () => {
+    const { wrapper, requests } = await mountCard((request) => {
+      if (request.path === 'supplier/pin/code') {
+        return codeReply
+      }
+      if (request.method === 'PUT') {
+        return {
+          status: 422,
+          message: 'رمز PIN ضعيف',
+          data: [{ pin: ['اختر رمزًا غير متسلسل'] }],
+        }
+      }
+      return { data: { pin: '7391', pin_length: 4 } }
+    })
+
+    await clickEdit(wrapper)
+    await submitNewPin('1234')
+    await type(dialogs().at(-1)!.querySelector('input') as HTMLInputElement, '5555')
+
+    const open = dialogs().at(-1)!
+    expect(open.textContent).toContain('اختر رمزًا غير متسلسل')
+    expect(open.querySelector('input')?.getAttribute('maxlength')).toBe('4')
+    expect(document.body.textContent).not.toContain('تم تحديث رمز PIN')
+    expect(requests.filter((request) => request.path === 'supplier/pin/code')).toHaveLength(1)
   })
 })

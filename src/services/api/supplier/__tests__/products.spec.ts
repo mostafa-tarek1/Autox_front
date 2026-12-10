@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest'
 
 import { useFakeApi } from '@/__tests__/support/fakeApi'
 import {
+  addAlternatives,
+  createOffers,
   createPart,
+  fetchAlternatives,
   fetchCatalogFilters,
   fetchCatalogParts,
   fetchOffers,
   findCatalogPart,
+  removeAlternative,
 } from '@/services/api/supplier/products'
 
 const SUPPLIER = { supplier: { getToken: () => 'supplier-token' } }
@@ -112,5 +116,92 @@ describe('supplier products (spec 025 §8)', () => {
       price: '120',
       quantity: null,
     })
+  })
+})
+
+describe('supplier products (spec 025 §13, §14)', () => {
+  it('adds several catalogue parts in one request and reads what was added and refused', async () => {
+    const answer = {
+      created: [{ id: 301, part: { id: 12 }, price: '150.00', quantity: 4 }],
+      rejected: [
+        {
+          part_id: 19,
+          code: 'already_offered',
+          reason: 'لديك عرض على هذه القطعة بالفعل؛ عدّله بدل إضافته.',
+          offer_id: 77,
+        },
+      ],
+    }
+    const { requests } = useFakeApi(() => ({ message: 'أُضيف عرض واحد.', data: answer }), SUPPLIER)
+
+    const reply = await createOffers([
+      { part_id: 12, price: '150', quantity: 4 },
+      { part_id: 19, price: '80.50' },
+    ])
+
+    expect(requests[0]).toMatchObject({ method: 'POST', path: 'supplier/offers/bulk' })
+    expect(requests[0]!.body).toEqual({
+      offers: [
+        { part_id: 12, price: '150', quantity: 4 },
+        { part_id: 19, price: '80.50' },
+      ],
+    })
+    expect(reply.message).toBe('أُضيف عرض واحد.')
+    expect(reply.data).toEqual(answer)
+  })
+
+  it("adds priced alternatives, takes one off, and reads each one's own offer", async () => {
+    const alternative = {
+      id: 19,
+      number: '04152-YZZA6',
+      name: 'فلتر زيت',
+      type: 'original',
+      type_label: 'أصلي',
+      brand: 'تويوتا',
+      origin: 'اليابان',
+      status: 'active',
+      status_label: 'نشطة',
+      my_offer: { id: 77, price: '80.50', quantity: 4, is_active: false },
+    }
+    const { requests } = useFakeApi(
+      (request) => ({
+        message: request.method === 'DELETE' ? 'تمت إزالة البديل.' : 'تم حفظ البدائل.',
+        data: { alternatives: request.method === 'DELETE' ? [] : [alternative] },
+      }),
+      SUPPLIER,
+    )
+
+    expect(await fetchAlternatives(5)).toEqual([alternative])
+    const added = await addAlternatives(5, [{ part_id: 19, price: '80.50', quantity: 4 }])
+    const removed = await removeAlternative(5, 19)
+
+    expect(added.data.alternatives[0]!.my_offer).toEqual(alternative.my_offer)
+    expect(removed).toMatchObject({ message: 'تمت إزالة البديل.', data: { alternatives: [] } })
+    expect(requests.map((request) => [request.method, request.path, request.body])).toEqual([
+      ['GET', 'supplier/offers/5/alternatives', undefined],
+      [
+        'POST',
+        'supplier/offers/5/alternatives',
+        { alternatives: [{ part_id: 19, price: '80.50', quantity: 4 }] },
+      ],
+      ['DELETE', 'supplier/offers/5/alternatives/19', undefined],
+    ])
+  })
+
+  it('adds a new part as an alternative of one of the offers in the same request', async () => {
+    const { requests } = useFakeApi(() => ({ status: 201, data: {} }), SUPPLIER)
+
+    await createPart({
+      number: 'NEW-2',
+      name: 'فلتر هواء',
+      type: 'aftermarket',
+      car_brand_id: 1,
+      origin_country_id: 3,
+      price: '45',
+      quantity: 6,
+      alternative_for: 5,
+    })
+
+    expect(requests[0]!.body).toMatchObject({ number: 'NEW-2', alternative_for: 5 })
   })
 })

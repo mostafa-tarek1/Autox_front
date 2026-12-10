@@ -14,6 +14,8 @@ const toneClasses: Record<SupplierQuoteStatus, string> = {
   accepted: 'bg-success/10 text-success',
   approved: 'bg-success/10 text-success',
   closed: 'bg-error/15 text-error',
+  // Not in the design: grey, as the orders' states that have no chip of their own.
+  declined: 'bg-surface text-secondary',
 }
 </script>
 

@@ -25,7 +25,8 @@ import type { ProductDraft } from './supplierProducts'
  *   `GET supplier/catalog/filters`); a new part is sent with the country's and the brand's ids,
  *   which the supplier picks (no preset choice).
  * - A part number the catalog already has (`GET supplier/catalog/parts?number=`, asked once typing
- *   stops) brings its type, country and brand, read-only; the offer is then added on that part.
+ *   stops) brings its name, type, country and brand, read-only; the offer is then added on that
+ *   part. Another number gives back the name typed before.
  * - Editing (`edit`) changes the offer only: the price and the quantity.
  * - While direct purchases hold some of it (`reserved`), the quantity field is what is left to sell
  *   and a line under it reads «متاح N + محجوز M بانتظار الدفع» (C-266). Only the supplier sees
@@ -137,16 +138,23 @@ watch(
 )
 onBeforeUnmount(() => clearTimeout(lookupTimer))
 
-/** Type, country and brand come from the catalog for a known part, and never change on edit. */
+/** Name, type, country and brand come from the catalog for a known part, and never change on edit. */
 const lockedFromCatalog = computed(() => props.edit || Boolean(catalogPart.value))
+/** The name typed before a catalogue part replaced it, given back when the number changes. */
+let typedName = ''
 
 watch(catalogPart, (part, previous) => {
   if (part) {
+    if (!previous) {
+      typedName = form.name
+    }
+    form.name = part.name || form.name
     form.type = part.type ?? form.type
     form.countryId = choiceFor(props.filters?.origin_countries, part.origin) ?? form.countryId
     form.brandId = choiceFor(props.filters?.car_brands, part.brand) ?? form.brandId
   } else if (previous) {
-    // Another number: a name only the catalogue had is not a choice for a new part.
+    // Another number: the catalogue's name, and a country or brand only it had, are not the new part's.
+    form.name = typedName
     form.countryId = typeof form.countryId === 'number' ? form.countryId : null
     form.brandId = typeof form.brandId === 'number' ? form.brandId : null
   }
@@ -178,7 +186,7 @@ const localErrors = computed<Partial<Record<Field, string>>>(() => {
   const locked = lockedFromCatalog.value
   const local = {
     partNumber: form.partNumber.trim() ? '' : t('dashboard.products.errors.partNumber'),
-    name: form.name.trim() ? '' : t('dashboard.products.errors.name'),
+    name: locked || form.name.trim() ? '' : t('dashboard.products.errors.name'),
     type: locked || form.type ? '' : t('dashboard.products.errors.type'),
     countryId:
       locked || typeof form.countryId === 'number' ? '' : t('dashboard.products.errors.country'),
@@ -244,7 +252,7 @@ function sanitizeQuantity(value: string): string {
       :placeholder="t('dashboard.products.namePlaceholder')"
       sample-placeholder
       class="placeholder:text-ink/60!"
-      :disabled="edit"
+      :disabled="lockedFromCatalog"
       :error="errors.name"
     />
     <p

@@ -214,6 +214,35 @@ describe('WhatsApp link pages', () => {
     expect(wrapper.text()).toContain('فحمات فرامل')
   })
 
+  it('asks the code step when the server does not say whether a PIN is set', async () => {
+    const withoutPin = await open(`/rfq/${TOKEN}`, (request) =>
+      request.path.endsWith('/pin')
+        ? { data: { masked_identifier: '+966******000', code_length: 4, pin_set: false } }
+        : { status: 401, message: 'أدخل رمز PIN.', data: { code: 'pin_required', pin_length: 4 } },
+    )
+    expect(withoutPin.requests.at(-1)).toMatchObject({ method: 'POST', path: `rfq-links/${TOKEN}/pin` })
+    expect(withoutPin.wrapper.find('h1').text()).toBe('اختر رمز PIN للدخول')
+
+    const withPin = await open(`/rfq/${TOKEN}`, (request) =>
+      request.path.endsWith('/pin')
+        ? { status: 409, message: 'لديك رمز PIN.', data: { code: 'pin_already_set' } }
+        : { status: 401, message: 'أدخل رمز PIN.', data: { code: 'pin_required', pin_length: 4 } },
+    )
+    expect(withPin.wrapper.find('h1').text()).toBe('يرجي ادخال كود PIN للدخول')
+    expect(withPin.wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('shows a request that closed before the code step on its own, with no form', async () => {
+    const { wrapper } = await open(`/availability/${TOKEN}`, (request) =>
+      request.path.endsWith('/pin')
+        ? { status: 410, message: 'هذا الطلب لم يعد بانتظار ردك.', data: { code: 'closed' } }
+        : pinRequired(false),
+    )
+    expect(wrapper.find('h1').text()).toBe('لا يمكن فتح هذا الرابط')
+    expect(wrapper.find('[role="alert"]').text()).toBe('هذا الطلب لم يعد بانتظار ردك.')
+    expect(wrapper.find('form').exists()).toBe(false)
+  })
+
   it('says the PIN is wrong, and shows the locked state once the links lock', async () => {
     let tries = 0
     const { wrapper } = await open(`/rfq/${TOKEN}`, (request) => {
@@ -250,8 +279,9 @@ describe('WhatsApp link pages', () => {
       message: 'هذا الطلب مغلق.',
       data: { code: 'rfq_closed' },
     }))
+    expect(closed.wrapper.find('h1').text()).toBe('لا يمكن فتح هذا الرابط')
     expect(closed.wrapper.find('[role="alert"]').text()).toBe('هذا الطلب مغلق.')
-    expect(closed.wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()
+    expect(closed.wrapper.find('form').exists()).toBe(false)
 
     const missing = await open('/dashboard/pin', () => pinRequired(true))
     expect(missing.requests).toHaveLength(0)

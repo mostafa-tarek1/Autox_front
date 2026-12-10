@@ -7,7 +7,13 @@ import PriceTag from '@/components/ui/PriceTag.vue'
  * Balance tile (372×94): round icon + amount/label at the start, optional action or hint at the
  * end (the "aside" slot).
  */
-defineProps<{ label: string; amount: number; icon: Component; iconClass?: string }>()
+defineProps<{
+  label: string
+  /** `null` while the wallet is not read yet: «—», as the other tiles. */
+  amount: number | null
+  icon: Component
+  iconClass?: string
+}>()
 </script>
 
 <template>
@@ -22,7 +28,8 @@ defineProps<{ label: string; amount: number; icon: Component; iconClass?: string
         <component :is="icon" class="size-6" aria-hidden="true" />
       </span>
       <span class="flex min-w-0 flex-col items-start">
-        <PriceTag :amount="amount" decimals class="text-h2 text-ink" />
+        <PriceTag v-if="amount !== null" :amount="amount" decimals class="text-h2 text-ink" />
+        <span v-else class="text-h2 text-placeholder" aria-hidden="true">—</span>
         <span class="text-body-sm text-ink">{{ label }}</span>
       </span>
     </div>

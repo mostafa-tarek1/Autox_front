@@ -15,6 +15,7 @@ const product: SupplierProduct = {
   typeLabel: 'أصلي',
   brand: 'تويوتا',
   origin: 'اليابان',
+  partStatus: 'active',
   price: 100,
   priceText: '100.00',
   quantity: 8,
@@ -186,7 +187,7 @@ describe('ProductForm', () => {
     expect(optionLabels(form, 2)).toEqual(['اختر', 'تويوتا', 'Hyundai'])
   })
 
-  it('takes type, country and brand from the catalogue part with the typed number', async () => {
+  it('takes name, type, country and brand from the catalogue part with the typed number', async () => {
     const { requests } = catalogue({
       id: 12,
       number: '04465-0K240',
@@ -202,10 +203,13 @@ describe('ProductForm', () => {
     vi.useFakeTimers()
     const form = mountForm(0, null, { filters })
 
+    await form.findAll('input')[1]!.setValue('اسم كتبته')
     await form.findAll('input')[0]!.setValue('044650k240')
     vi.advanceTimersByTime(400)
     await flushPromises()
-    await form.findAll('input')[1]!.setValue('رفرف')
+    const name = form.findAll('input')[1]!.element as HTMLInputElement
+    expect(name.value).toBe('رفرف')
+    expect(name.disabled).toBe(true)
     await form.get('input[inputmode="decimal"]').setValue('120.5')
     await form.get('form').trigger('submit')
 
@@ -213,6 +217,7 @@ describe('ProductForm', () => {
       'supplier/catalog/parts?number=044650k240',
     ])
     expect(form.text()).toContain('القطعة موجودة في الكتالوج')
+    expect(form.text()).not.toContain('يرجى إدخال اسم القطعة')
     expect(selectedLabel(form, 0)).toBe('Aftermarket')
     // A country the lists lack is shown as the catalogue names it; the brand is the list's entry.
     expect(selectedLabel(form, 1)).toBe('ماليزيا')
@@ -232,8 +237,10 @@ describe('ProductForm', () => {
       ],
     ])
 
-    // Another number: the catalogue's own country is not a choice for a new part.
+    // Another number: the catalogue's name and own country are not the new part's.
     await form.findAll('input')[0]!.setValue('NEW-9')
+    expect(name.value).toBe('اسم كتبته')
+    expect(name.disabled).toBe(false)
     expect(selectedLabel(form, 1)).toBe('اختر')
     expect(selectedLabel(form, 2)).toBe('Hyundai')
   })

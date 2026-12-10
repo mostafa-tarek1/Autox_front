@@ -5,7 +5,13 @@
       "retry": "Try again",
       "requestLoading": "Loading the request…",
       "details": {
-        "editOffer": "Edit offer"
+        "editOffer": "Edit offer",
+        "unitPrice": "Price per piece:",
+        "net": "Your net after the platform’s {percent}% commission:",
+        "withdrawOffer": "Withdraw offer",
+        "withdrawTitle": "Withdraw this offer?",
+        "withdrawHint": "The customer will no longer see your offer, and you cannot send it again because the pricing deadline has passed.",
+        "keepOffer": "Keep the offer"
       },
       "offer": {
         "withdrawnTitle": "Your offer was withdrawn",
@@ -13,7 +19,10 @@
         "unitPriceFor": "Price of one {part} in riyals",
         "unitPriceRequired": "Enter the part’s price",
         "total": "Total",
-        "totalHint": "Each price is for one piece before VAT; the total follows the quantities"
+        "totalHint": "Each price is for one piece before VAT; the total follows the quantities",
+        "readOnly": "The pricing deadline has passed, so the prices cannot change. You can withdraw your offer until the customer accepts one.",
+        "declinedNote": "You declined this request, so no offer can be sent.",
+        "closedNote": "The pricing deadline has passed, so the prices cannot change."
       }
     }
   }

@@ -29,7 +29,7 @@ import {
  * row carries its invitation date and the offer before VAT; viewing a request reads it on its own
  * for its parts. The tiles are the API's counts (`supplier/rfqs/stats`).
  */
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
 
 /** The sort menu's choices as the API names them. */
@@ -108,6 +108,20 @@ function replace(quote: SupplierQuote): void {
   if (selected.value?.reference === quote.reference) {
     selected.value = quote
   }
+}
+
+/** The API's labels (the parts' types) come in the UI language: read them again when it changes. */
+watch(locale, () => {
+  void load()
+  if (isDrawerOpen.value) {
+    void loadDetail()
+  }
+})
+
+/** The offer was withdrawn from the side panel: its row and the tiles change with it. */
+function onChanged(quote: SupplierQuote): void {
+  replace(quote)
+  void loadStats()
 }
 
 let detailRun = 0
@@ -210,6 +224,7 @@ function view(quote: SupplierQuote): void {
       :loading="isDetailLoading"
       :error="detailError"
       @retry="loadDetail"
+      @changed="onChanged"
     />
   </div>
 </template>

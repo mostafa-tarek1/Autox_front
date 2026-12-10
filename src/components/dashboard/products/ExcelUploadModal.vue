@@ -8,9 +8,10 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 
 /**
- * "رفع ملف EXCEL" (863:13225): one `.xlsx` or `.csv` file (what `POST supplier/offers/imports`
- * takes), then "اضافة" hands it to the page, which uploads it and closes the modal: `busy` while it
- * uploads, `serverError` when the API refused it (cleared when another file is picked).
+ * "رفع ملف EXCEL" (863:13225): one `.xlsx`, `.xls` or `.csv` file (what `POST
+ * supplier/offers/imports` takes, 025 §12), then "اضافة" hands it to the page, which uploads it and
+ * closes the modal: `busy` while it uploads, `serverError` when the API refused it (cleared when
+ * another file is picked).
  */
 const props = withDefaults(defineProps<{ busy?: boolean }>(), { busy: false })
 const open = defineModel<boolean>('open', { default: false })
@@ -23,7 +24,7 @@ const localError = ref('')
 const isDragging = ref(false)
 const error = computed(() => localError.value || serverError.value)
 
-const ACCEPTED = /\.(xlsx|csv)$/i
+const ACCEPTED = /\.(xlsx|xls|csv)$/i
 
 watch(open, (isOpen) => {
   if (isOpen) {
@@ -101,7 +102,7 @@ function submit(): void {
             :id="inputId"
             type="file"
             class="sr-only"
-            accept=".xlsx,.csv"
+            accept=".xlsx,.xls,.csv"
             :aria-invalid="error ? true : undefined"
             :aria-describedby="error ? `${inputId}-error` : undefined"
             @change="pick(($event.target as HTMLInputElement).files)"

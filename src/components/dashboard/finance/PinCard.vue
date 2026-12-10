@@ -25,9 +25,9 @@ import { PIN_LENGTH, useSupplierPin } from './useSupplierPin'
 
 /**
  * "رمز PIN" card of the supplier profile (Figma 800:9646; spec 022 §5): the PIN, hidden until asked
- * for. Editing asks for the SMS code first (1301:13592), then the new PIN (1301:13617); both go to
- * the API together (`PUT supplier/pin`), so a wrong code brings the code dialog back with the new PIN
- * kept. Before the supplier picks one (on its first WhatsApp link, or here) the card says so; when
+ * for. Editing asks for the new PIN (1301:13617), then sends the SMS code and asks for it
+ * (1301:13592), so an «تعديل» tapped by mistake sends no SMS; both go to the API together
+ * (`PUT supplier/pin`), and a wrong code is typed again with the new PIN kept. Before the supplier picks one (on its first WhatsApp link, or here) the card says so; when
  * wrong tries locked the links (`links_locked`, or a link of this tab answered `423`), it says that
  * changing the PIN unlocks them.
  */
@@ -44,16 +44,15 @@ const cardError = ref('')
 const loadFailed = ref(false)
 
 const isVisible = ref(false)
-const isRequestingCode = ref(false)
 const isOtpOpen = ref(false)
 const isNewPinOpen = ref(false)
 const isSaving = ref(false)
 const isSaved = ref(false)
 const challenge = ref<OtpChallenge['verification'] | null>(null)
-/** The code typed in the dialog, sent with the new PIN. */
-const code = ref('')
-/** The new PIN a wrong code sent back to the code dialog: the next code saves it. */
-const retryPin = ref<string | null>(null)
+/** The new PIN the code was sent for: the code saves it. */
+const pendingPin = ref<string | null>(null)
+/** The server refused the new PIN itself (not the code): it is typed again. */
+const pinRefused = ref(false)
 const newPin = ref('')
 const error = ref('')
 
@@ -73,64 +72,19 @@ onMounted(async () => {
   }
 })
 
-/** «تعديل»: the SMS code first (Figma 1301:13592). */
-async function startChange(): Promise<void> {
-  if (isRequestingCode.value) {
-    return
-  }
-  isRequestingCode.value = true
-  cardError.value = ''
-  try {
-    challenge.value = await requestSupplierPinCode()
-    retryPin.value = null
-    isOtpOpen.value = true
-  } catch (caught) {
-    cardError.value = errorMessage(caught)
-  } finally {
-    isRequestingCode.value = false
-  }
+/** «تعديل»: the new PIN first (Figma 1301:13617); nothing is sent until the supplier confirms it. */
+function startChange(): void {
+  newPin.value = ''
+  error.value = ''
+  pendingPin.value = null
+  isNewPinOpen.value = true
 }
 
 async function resendCode(): Promise<void> {
   challenge.value = await requestSupplierPinCode()
 }
 
-async function save(value: string, typedCode: string): Promise<void> {
-  if (!challenge.value) {
-    return
-  }
-  const reply = await saveSupplierPin({
-    pin: value,
-    otp_token: challenge.value.otp_token,
-    code: typedCode,
-  })
-  pin.value = reply.data.pin
-  pinLength.value = reply.data.pin_length
-  // Changing the PIN unlocks every link (C-282).
-  markUnlocked()
-}
-
-/** The code is only checked with the new PIN; after a wrong one it saves the kept PIN at once. */
-async function acceptCode(typed: string): Promise<void> {
-  if (retryPin.value === null) {
-    code.value = typed
-    return
-  }
-  code.value = typed
-  await save(retryPin.value, typed)
-}
-
-function afterCode(): void {
-  if (retryPin.value !== null) {
-    retryPin.value = null
-    isSaved.value = true
-    return
-  }
-  newPin.value = ''
-  error.value = ''
-  isNewPinOpen.value = true
-}
-
+/** «تأكيد» on the new PIN: the SMS code is sent now, and asked for (1301:13592). */
 async function submitPin(): Promise<void> {
   if (isSaving.value) {
     return
@@ -142,34 +96,62 @@ async function submitPin(): Promise<void> {
   isSaving.value = true
   error.value = ''
   try {
-    await save(newPin.value, code.value)
+    challenge.value = await requestSupplierPinCode()
+    pendingPin.value = newPin.value
     isNewPinOpen.value = false
-    isSaved.value = true
+    isOtpOpen.value = true
   } catch (caught) {
-    if (caught instanceof ApiError && caught.status === 400) {
-      // A wrong or expired code: typed again in the code dialog, the PIN is kept.
-      retryPin.value = newPin.value
-      isNewPinOpen.value = false
-      isOtpOpen.value = true
-      return
-    }
-    error.value =
-      (caught instanceof ApiError && caught.fieldErrors.pin?.[0]) || errorMessage(caught)
+    error.value = errorMessage(caught)
   } finally {
     isSaving.value = false
   }
+}
+
+/**
+ * The code saves the new PIN with it. A wrong or expired code stays in the code dialog (its error,
+ * then another try or a new code); a PIN the server refuses goes back to the new PIN dialog.
+ */
+async function acceptCode(typed: string): Promise<void> {
+  if (pendingPin.value === null || !challenge.value) {
+    return
+  }
+  try {
+    const reply = await saveSupplierPin({
+      pin: pendingPin.value,
+      otp_token: challenge.value.otp_token,
+      code: typed,
+    })
+    pin.value = reply.data.pin
+    pinLength.value = reply.data.pin_length
+    // Changing the PIN unlocks every link (C-282).
+    markUnlocked()
+    pinRefused.value = false
+  } catch (caught) {
+    const refusal = caught instanceof ApiError ? caught.fieldErrors.pin?.[0] : undefined
+    if (!refusal) {
+      throw caught
+    }
+    error.value = refusal
+    pinRefused.value = true
+  }
+}
+
+function afterCode(): void {
+  if (pinRefused.value) {
+    pinRefused.value = false
+    isNewPinOpen.value = true
+    return
+  }
+  pendingPin.value = null
+  newPin.value = ''
+  isSaved.value = true
 }
 </script>
 
 <template>
   <AccountCard :title="t('dashboard.pin.title')" :icon="LockIcon" :heading-id="headingId">
     <template #action>
-      <BaseButton
-        variant="soft"
-        :disabled="isLoading"
-        :loading="isRequestingCode"
-        @click="startChange"
-      >
+      <BaseButton variant="soft" :disabled="isLoading" @click="startChange">
         {{ t('account.edit') }}
       </BaseButton>
     </template>

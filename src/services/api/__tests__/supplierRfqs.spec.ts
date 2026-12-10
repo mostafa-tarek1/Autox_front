@@ -145,16 +145,22 @@ describe("the supplier's quotation requests API", () => {
           typeLabel: 'أصلي',
           origin: 'اليابان',
           quantity: 3,
+          unitPrice: 432.17,
         },
       ],
+      offer: { total: 1296.51, net: 1231.68, commissionPercent: 5 },
     })
     // The list carries the price itself; the parts come with the request.
     expect(toSupplierQuote(entry)).toMatchObject({ offeredPrice: 1296.51, items: null })
-    expect(toSupplierQuote(rfq({ withdrawn: true, offered_total: null }))).toMatchObject({
+    const withdrawn = toSupplierQuote(rfq({ withdrawn: true, offered_total: null }))
+    expect(withdrawn).toMatchObject({
       status: 'awaitingOffer',
       offeredPrice: null,
       hasOffer: false,
+      offer: null,
     })
+    // A withdrawn offer's record stays in the API, but its prices no longer count.
+    expect(withdrawn.items?.[0]?.unitPrice).toBeNull()
   })
 
   it('reads a part that is not in the catalog without attributes', () => {
@@ -183,6 +189,7 @@ describe("the supplier's quotation requests API", () => {
         typeLabel: null,
         origin: null,
         quantity: 1,
+        unitPrice: null,
       },
     ])
   })

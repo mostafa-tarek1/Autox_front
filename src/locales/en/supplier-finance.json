@@ -16,10 +16,21 @@
       }
     },
     "pin": {
-      "invalidLink": "This link is not valid; open it again from the WhatsApp message"
+      "invalidLink": "This link is not valid; open it again from the WhatsApp message",
+      "unavailableTitle": "This link cannot be opened"
     },
     "supplierProfile": {
-      "editUnavailable": "These details cannot be changed from your account yet; contact AutoX to change them"
+      "pendingProfile": "Details change awaiting admin approval",
+      "pendingPhone": "Mobile change to {phone} awaiting admin approval",
+      "noDocument": "Not uploaded",
+      "replaceDocuments": "Update documents (optional)",
+      "history": {
+        "title": "Change requests",
+        "to": "to",
+        "documents": "Attached documents: {names}",
+        "reason": "Rejection reason: {reason}",
+        "more": "Show more"
+      }
     }
   }
 }

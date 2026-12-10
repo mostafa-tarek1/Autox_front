@@ -56,6 +56,11 @@ export const saudiIban: Validator = (value) =>
   /^SA\d{22}$/.test(normalizeIban(value)) ? null : { key: 'account.validation.iban' }
 
 /** Runs validators in order and returns the first failure. */
+/** Checks a value only when one was typed (a field the API takes empty). */
+export function optional(validator: Validator): Validator {
+  return (value) => (value.trim() ? validator(value) : null)
+}
+
 export function validate(value: string, validators: Validator[]): ValidationError | null {
   for (const validator of validators) {
     const error = validator(value)

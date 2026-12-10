@@ -70,7 +70,7 @@ const { t } = useI18n()
           <component :is="kindIcons[notification.kind]" class="size-6" aria-hidden="true" />
         </span>
         <div class="flex min-w-0 flex-1 flex-col items-start gap-1">
-          <p class="text-body-sm text-ink">{{ notification.title }}</p>
+          <p class="text-body-sm wrap-anywhere text-ink">{{ notification.title }}</p>
           <template v-if="notification.amount !== undefined">
             <PriceTag :amount="notification.amount" size="md" tone="primary" />
             <p v-if="notification.note" class="text-body-sm text-secondary">
@@ -81,7 +81,7 @@ const { t } = useI18n()
               }}
             </p>
           </template>
-          <p v-else-if="notification.body" class="text-body-sm text-secondary">
+          <p v-else-if="notification.body" class="text-body-sm wrap-anywhere text-secondary">
             {{ notification.body }}
           </p>
         </div>

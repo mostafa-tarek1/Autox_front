@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import type { SupplierOrder } from '@/components/dashboard/home/supplierOrders'
 import {
   fromRequest,
   fromShipment,
+  mergeOrders,
   readPage,
   requestDetails,
   shipmentDetails,
@@ -223,6 +225,71 @@ describe('the home orders', () => {
         price: 80,
         statusLabel: 'غير متوفرة',
       }),
+    ])
+  })
+
+  it('is no longer awaiting payment once none of its parts can be paid for (025 §15)', () => {
+    const line = (status: AvailabilityRequest['items'][number]['status']) => ({
+      id: 31,
+      part: part(12),
+      quantity: 1,
+      unit_price: '182.00',
+      line_total: '182.00',
+      status,
+      status_label: status === 'lapsed' ? 'سقط التأكيد' : 'متوفرة',
+    })
+    const replied = request({
+      status: 'replied',
+      status_label: 'ردّ المورد',
+      can_reply: false,
+      payment_deadline_at: '2099-01-01T00:00:00.000000Z',
+    })
+
+    expect(requestDetails({ ...replied, items: [line('available')] }, NOW).status).toBe(
+      'awaitingPayment',
+    )
+    // The supplier called it off: its parts lapsed, the deadline still ahead.
+    expect(requestDetails({ ...replied, items: [line('lapsed')] }, NOW)).toMatchObject({
+      status: null,
+      statusLabel: 'ردّ المورد',
+    })
+  })
+
+  it('shows a paid order once, and sorts the rows across both lists', () => {
+    const row = (key: string, number: string, date: string, total: number): SupplierOrder => ({
+      key,
+      source: key.startsWith('request') ? 'request' : 'shipment',
+      id: 1,
+      number,
+      date,
+      total,
+      status: null,
+      statusLabel: null,
+      cancellable: false,
+    })
+    const requests = [
+      row('request-1', 'AAA', '2026-12-08T09:00:00Z', 100),
+      row('request-2', 'BBB', '2026-12-06T09:00:00Z', 300),
+    ]
+    const shipments = [
+      row('shipment-1', 'AAA', '2026-12-08T10:00:00Z', 100),
+      row('shipment-2', 'CCC', '2026-12-07T09:00:00Z', 50),
+    ]
+
+    expect(mergeOrders(requests, shipments, null).map(({ key }) => key)).toEqual([
+      'shipment-1',
+      'shipment-2',
+      'request-2',
+    ])
+    expect(mergeOrders(requests, shipments, 'oldest').map(({ key }) => key)).toEqual([
+      'request-2',
+      'shipment-2',
+      'shipment-1',
+    ])
+    expect(mergeOrders(requests, shipments, 'highest').map(({ key }) => key)).toEqual([
+      'request-2',
+      'shipment-1',
+      'shipment-2',
     ])
   })
 

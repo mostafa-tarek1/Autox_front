@@ -4,8 +4,11 @@ import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import ArrowIcon from '@/assets/icons/arrow-right-02--stroke-rounded.svg'
 
-/** Title row of the full-width product pages: back button, H1, and an action at the end. */
-defineProps<{ title: string; back: RouteLocationRaw }>()
+/**
+ * Title row of the full-width product pages: back button, H1, and an action at the end. `number`,
+ * the part the page is about (adding alternatives to it), shows under the title.
+ */
+defineProps<{ title: string; back: RouteLocationRaw; number?: string }>()
 const { t } = useI18n()
 </script>
 
@@ -19,7 +22,10 @@ const { t } = useI18n()
       >
         <ArrowIcon class="size-4 ltr:-scale-x-100" aria-hidden="true" />
       </RouterLink>
-      <h1 class="text-h1 text-ink">{{ title }}</h1>
+      <div class="flex min-w-0 flex-col items-start gap-1">
+        <h1 class="text-h1 text-ink">{{ title }}</h1>
+        <p v-if="number" class="text-body-lg text-primary" dir="ltr">{{ number }}</p>
+      </div>
     </div>
     <slot name="action" />
   </div>

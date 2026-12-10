@@ -63,6 +63,11 @@ export interface AvailabilityRequestSummary {
   /** Once replied with an item available: until when the trader may pay. */
   payment_deadline_at: string | null
   can_reply: boolean
+  /**
+   * The supplier may still call off its part before payment (025 §15): the button shows by it, never
+   * worked out here. Only from the account; the WhatsApp link has no cancel and no flag.
+   */
+  can_cancel?: boolean
   items_count: number
   /** When the request reached the supplier (025 §6). */
   created_at: string | null
@@ -128,5 +133,17 @@ export function replyToAvailabilityRequest(
   return supplierApiEnvelope<AvailabilityRequest>(`availability-requests/${id}/reply`, {
     method: 'POST',
     body: { items },
+  })
+}
+
+/**
+ * Calls off the supplier's part before payment (025 §15): awaiting its answer, every part becomes
+ * unavailable (as answering so); awaiting payment, its available parts lapse and leave the order.
+ * The trader hears of it either way. `409` `payment_started` (the trader began paying) or
+ * `not_cancellable` (nothing left to call off), with the server's message.
+ */
+export function cancelAvailabilityRequest(id: number): Promise<ApiEnvelope<AvailabilityRequest>> {
+  return supplierApiEnvelope<AvailabilityRequest>(`availability-requests/${id}/cancel`, {
+    method: 'POST',
   })
 }

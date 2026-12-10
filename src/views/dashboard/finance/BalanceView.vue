@@ -182,12 +182,12 @@ async function downloadExcel(): Promise<void> {
     >
       <BalanceCard
         :label="t('dashboard.finance.balance.total')"
-        :amount="total"
+        :amount="wallet ? total : null"
         :icon="WalletDoneIcon"
       />
       <BalanceCard
         :label="t('dashboard.finance.balance.pending')"
-        :amount="restricted"
+        :amount="wallet ? restricted : null"
         :icon="WalletRemoveIcon"
         icon-class="text-orange"
       >
@@ -201,7 +201,7 @@ async function downloadExcel(): Promise<void> {
       </BalanceCard>
       <BalanceCard
         :label="t('dashboard.finance.balance.withdrawable')"
-        :amount="withdrawable"
+        :amount="wallet ? withdrawable : null"
         :icon="WalletDoneIcon"
         class="md:col-span-2 xl:col-span-1"
       >

@@ -15,6 +15,7 @@ function quote(overrides: Partial<SupplierQuote> = {}): SupplierQuote {
     canQuote: true,
     canWithdraw: false,
     items: null,
+    offer: null,
     ...overrides,
   }
 }

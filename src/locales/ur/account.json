@@ -34,6 +34,7 @@
       "companyName": "کمپنی کا نام",
       "commercialRegister": "کمرشل رجسٹریشن نمبر",
       "taxNumber": "ٹیکس رجسٹریشن نمبر",
+      "taxLockedHint": "ٹیکس نمبر صرف انتظامیہ تبدیل کر سکتی ہے",
       "unifiedNumber": "یونیفائیڈ نمبر",
       "nationalAddress": "قومی پتہ (نیشنل ایڈریس)",
       "nationalAddressPlaceholder": "پتہ",

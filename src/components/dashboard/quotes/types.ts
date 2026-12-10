@@ -6,11 +6,18 @@ import type { PartType } from '@/types/catalog'
  * - offerSent: the supplier's offer stands
  * - accepted: the trader accepted it (`won`)
  * - closed: the request ended without this supplier's offer
+ * - declined: the supplier said the quantity is not available («اعتذرت», 025 §16); not in the design
  * - awaitingPayment / approved: the design splits `won` by the order's payment, which the RFQ API
  *   does not tell the supplier; kept for when it does.
  */
 export type SupplierQuoteStatus =
-  'awaitingOffer' | 'offerSent' | 'awaitingPayment' | 'accepted' | 'approved' | 'closed'
+  | 'awaitingOffer'
+  | 'offerSent'
+  | 'awaitingPayment'
+  | 'accepted'
+  | 'approved'
+  | 'closed'
+  | 'declined'
 
 export interface SupplierQuoteItem {
   /** `rfq_item_id`: what an offer line prices. */
@@ -23,6 +30,18 @@ export interface SupplierQuoteItem {
   typeLabel: string | null
   origin: string | null
   quantity: number
+  /** The supplier's price of one piece before VAT, SAR, while its offer stands; `null` otherwise. */
+  unitPrice: number | null
+}
+
+/** The supplier's standing offer as the platform fixed it (spec 014 FR-002), SAR. */
+export interface SupplierQuoteOffer {
+  /** Before VAT. */
+  total: number
+  /** What the supplier gets: the total less the platform's commission. */
+  net: number
+  /** The commission, in percent («4»). */
+  commissionPercent: number
 }
 
 export interface SupplierQuote {
@@ -36,6 +55,8 @@ export interface SupplierQuote {
   hasOffer: boolean
   canQuote: boolean
   canWithdraw: boolean
+  /** The offer's lines and net, once the request is read on its own and while the offer counts. */
+  offer: SupplierQuoteOffer | null
   /** The requested parts; `null` until the request is read on its own. */
   items: SupplierQuoteItem[] | null
 }

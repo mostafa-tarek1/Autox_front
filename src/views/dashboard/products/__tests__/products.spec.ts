@@ -1,3 +1,4 @@
+import { createHead } from '@unhead/vue/client'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,17 +8,18 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { useFakeApi, type FakeReply, type RecordedRequest } from '@/__tests__/support/fakeApi'
 import AddOfferDrawer from '@/components/dashboard/products/AddOfferDrawer.vue'
 import AddProductsCard from '@/components/dashboard/products/AddProductsCard.vue'
+import AlternativesDrawer from '@/components/dashboard/products/AlternativesDrawer.vue'
 import ProductsSuccessModal from '@/components/dashboard/products/ProductsSuccessModal.vue'
 import { i18n } from '@/plugins/i18n'
 import {
   toSupplierProduct,
   type CatalogImport,
   type CatalogPart,
+  type OfferAlternative,
   type SupplierOffer,
   type SupplierPart,
 } from '@/services/api/supplier/products'
 import CatalogView from '@/views/dashboard/products/CatalogView.vue'
-import ExcelReviewView from '@/views/dashboard/products/ExcelReviewView.vue'
 import ProductNewView from '@/views/dashboard/products/ProductNewView.vue'
 import ProductsView from '@/views/dashboard/products/ProductsView.vue'
 
@@ -56,7 +58,7 @@ async function mountView(
   const router = makeRouter()
   await router.replace(path)
   const wrapper = mount(component, {
-    global: { plugins: [router, i18n, createPinia()], stubs: { teleport: true } },
+    global: { plugins: [router, i18n, createPinia(), createHead()], stubs: { teleport: true } },
   })
   mounted.push(wrapper)
   await flushPromises()
@@ -254,7 +256,87 @@ describe('«قطع الغيار»', () => {
     ])
   })
 
-  it('uploads the Excel file, which is the import, and follows it on the review page', async () => {
+  it('marks an offer whose part is in review, with no switch or discount for it', async () => {
+    const inReview = part(11, { status: 'pending', status_label: 'قيد المراجعة' })
+    const { wrapper } = await mountView(ProductsView, '/dashboard/products', (request) =>
+      request.path.startsWith('supplier/offers?')
+        ? { data: { offers: [offer(1, { part: inReview }), offer(2)], meta: page(2) } }
+        : { status: 404 },
+    )
+
+    const [pending, live] = wrapper.findAll('ul[aria-label="قطع الغيار"] > li')
+    expect(pending!.text()).toContain('قيد المراجعة')
+    expect(pending!.find('button[role="switch"]').exists()).toBe(false)
+    expect(pending!.find('button[aria-label="اضافة عرض على القطعة 81110-06A11"]').exists()).toBe(
+      false,
+    )
+    expect(pending!.find('button[aria-label="ادارة البدائل للقطعة 81110-06A11"]').exists()).toBe(
+      true,
+    )
+    expect(pending!.find('button[aria-label="تعديل القطعة 81110-06A11"]').exists()).toBe(true)
+    expect(pending!.find('button[aria-label="حذف القطعة 81110-06A11"]').exists()).toBe(true)
+    expect(live!.text()).not.toContain('قيد المراجعة')
+    expect(live!.find('button[role="switch"]').exists()).toBe(true)
+    expect(live!.find('button[aria-label="اضافة عرض على القطعة 81110-06A12"]').exists()).toBe(true)
+  })
+
+  it("opens an offer's alternatives again on return, each with its own price and quantity", async () => {
+    const alternatives: OfferAlternative[] = [
+      { ...part(19), my_offer: { id: 77, price: '80.50', quantity: 4, is_active: false } },
+      {
+        ...part(20, { status: 'pending', status_label: 'قيد المراجعة' }),
+        my_offer: { id: 78, price: '120.00', quantity: null, is_active: true },
+      },
+      { ...part(21), my_offer: null },
+    ]
+    const { wrapper, requests, router } = await mountView(
+      ProductsView,
+      '/dashboard/products?alternatives=7',
+      offersHandler((request) => {
+        if (request.path === 'supplier/offers/7') {
+          return { data: offer(7) }
+        }
+        if (request.path === 'supplier/offers/7/alternatives') {
+          return { data: { alternatives } }
+        }
+        return request.method === 'DELETE'
+          ? {
+              message: 'تمت إزالة البديل، وعرضك على هذه القطعة باقٍ كما هو.',
+              data: { alternatives: alternatives.slice(1) },
+            }
+          : null
+      }),
+    )
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard/products')
+    const drawer = wrapper.getComponent(AlternativesDrawer)
+    expect(drawer.props('open')).toBe(true)
+    const [main, paused, pending, unpriced] = drawer.findAll('article')
+    expect(main!.text()).toContain('81110-06A17')
+    expect(paused!.text()).toContain('80.50')
+    expect(paused!.text()).toContain('4')
+    expect(paused!.text()).toContain('غير متوفر')
+    expect(pending!.text()).toContain('قيد المراجعة')
+    expect(pending!.text()).toContain('120.00')
+    expect(pending!.text()).toContain('غير محددة')
+    expect(pending!.text()).not.toContain('غير متوفر')
+    expect(unpriced!.text()).toContain('ليس لديك عرض على هذه القطعة')
+
+    await drawer.get('button[aria-label="ازالة البديل 81110-06A19"]').trigger('click')
+    await flushPromises()
+
+    expect(requests.at(-1)).toMatchObject({
+      method: 'DELETE',
+      path: 'supplier/offers/7/alternatives/19',
+    })
+    expect(drawer.findAll('article')).toHaveLength(3)
+    expect(drawer.get('[role="status"]').text()).toBe(
+      'تمت إزالة البديل، وعرضك على هذه القطعة باقٍ كما هو.',
+    )
+  })
+
+  it('uploads the Excel file, then follows it on the review page', async () => {
     const job: CatalogImport = {
       id: 7,
       kind: 'supplier_offers',
@@ -262,6 +344,8 @@ describe('«قطع الغيار»', () => {
       status: 'queued',
       status_label: 'في الانتظار',
       summary: null,
+      confirmed_at: null,
+      expires_at: null,
       started_at: null,
       finished_at: null,
       created_at: '2026-12-09T08:00:00.000000Z',
@@ -441,54 +525,146 @@ describe('«اضافة عرض علي القطعة»', () => {
 describe('«اضافة قطع غيار» from the catalogue', () => {
   const parts = [catalogPart(1), catalogPart(2), catalogPart(3, 33)]
 
-  function catalogHandler(extra: (request: RecordedRequest) => FakeReply | null) {
+  function catalogHandler(
+    extra: (request: RecordedRequest) => FakeReply | null,
+    list: CatalogPart[] = parts,
+  ) {
     return (request: RecordedRequest): FakeReply => {
       if (request.path.startsWith('supplier/catalog/parts')) {
-        return { data: { parts, meta: page(3) } }
+        return { data: { parts: list, meta: page(list.length) } }
       }
       return extra(request) ?? { status: 404 }
     }
   }
 
-  it('adds one offer per picked part and keeps the refused ones picked', async () => {
+  /** Picks the cards at `indexes` and types a price for each, in the order the inputs show. */
+  async function pick(wrapper: VueWrapper, indexes: number[], prices: string[]) {
+    const boxes = wrapper.findAll('input[type="checkbox"]')
+    for (const index of indexes) {
+      await boxes[index]!.setValue(true)
+    }
+    const inputs = wrapper.findAll('input[inputmode="decimal"]')
+    for (const [index, price] of prices.entries()) {
+      await inputs[index]!.setValue(price)
+    }
+  }
+
+  it('adds the picked parts in one request, and keeps the refused ones picked with why', async () => {
     const { wrapper, requests } = await mountView(
       CatalogView,
       '/dashboard/products/catalog',
-      catalogHandler((request) => {
-        if (request.path !== 'supplier/offers') {
-          return null
-        }
-        const { part_id: partId } = request.body as { part_id: number }
-        return partId === 1
-          ? { status: 201, message: 'تم حفظ العرض.', data: offer(41, { part: part(1) }) }
-          : { status: 422, message: 'لا يمكن إضافة عرض على هذه القطعة.' }
-      }),
+      catalogHandler(
+        (request) =>
+          request.path === 'supplier/offers/bulk'
+            ? {
+                message: 'أُضيف عرض واحد.',
+                data: {
+                  created: [offer(41, { part: part(1) })],
+                  rejected: [
+                    {
+                      part_id: 2,
+                      code: 'part_unavailable',
+                      reason: 'لا يمكن إضافة عرض على هذه القطعة.',
+                    },
+                    {
+                      part_id: 4,
+                      code: 'already_offered',
+                      reason: 'لديك عرض على هذه القطعة بالفعل؛ عدّله بدل إضافته.',
+                      offer_id: 77,
+                    },
+                  ],
+                },
+              }
+            : null,
+        [...parts, catalogPart(4)],
+      ),
     )
 
     const boxes = wrapper.findAll('input[type="checkbox"]')
     expect(boxes[2]!.attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('لديك عرض على هذه القطعة.')
-    await boxes[0]!.setValue(true)
-    await boxes[1]!.setValue(true)
-    const prices = wrapper.findAll('input[inputmode="decimal"]')
-    await prices[0]!.setValue('100')
-    await prices[1]!.setValue('95.5')
+    await pick(wrapper, [0, 1, 3], ['100', '95.5', '60'])
     await wrapper.findAll('input[inputmode="numeric"]')[0]!.setValue('5')
     await buttonWith(wrapper, 'اضافة').trigger('click')
     await flushPromises()
 
-    expect(
-      requests.filter((request) => request.method === 'POST').map((request) => request.body),
-    ).toEqual([
-      { part_id: 1, price: '100', quantity: 5 },
-      { part_id: 2, price: '95.5', quantity: null },
+    const posts = requests.filter((request) => request.method === 'POST')
+    expect(posts.map((request) => [request.path, request.body])).toEqual([
+      [
+        'supplier/offers/bulk',
+        {
+          offers: [
+            { part_id: 1, price: '100', quantity: 5 },
+            { part_id: 2, price: '95.5' },
+            { part_id: 4, price: '60' },
+          ],
+        },
+      ],
     ])
     expect(wrapper.get('[role="alert"]').text()).toBe(
-      '81110-06A2: لا يمكن إضافة عرض على هذه القطعة.',
+      '81110-06A2: لا يمكن إضافة عرض على هذه القطعة. · 81110-06A4: لديك عرض على هذه القطعة بالفعل؛ عدّله بدل إضافته.',
     )
+    expect(wrapper.get('[role="status"]').text()).toBe('أُضيف عرض واحد.')
+    // The refused part stays picked, its reason under its fields.
     expect(wrapper.text()).toContain('تم تحديد 1 قطع')
-    expect(wrapper.findAll('input[type="checkbox"]')[0]!.attributes('disabled')).toBeDefined()
+    const cards = wrapper.findAll('li')
+    expect(cards[1]!.text()).toContain('لا يمكن إضافة عرض على هذه القطعة.')
+    // The added part, and the one offered already, are locked and link to the offer to edit.
+    const after = wrapper.findAll('input[type="checkbox"]')
+    expect(after[0]!.attributes('disabled')).toBeDefined()
+    expect(after[3]!.attributes('disabled')).toBeDefined()
+    expect(cards[0]!.get('a').attributes('href')).toBe('/dashboard/products/new?id=41')
+    expect(cards[3]!.get('a').attributes('href')).toBe('/dashboard/products/new?id=77')
     expect(wrapper.getComponent(ProductsSuccessModal).props('open')).toBe(false)
+  })
+
+  it('puts a line the API refuses on its part, as the whole request is refused', async () => {
+    const { wrapper } = await mountView(
+      CatalogView,
+      '/dashboard/products/catalog',
+      catalogHandler((request) =>
+        request.path === 'supplier/offers/bulk'
+          ? {
+              status: 422,
+              message: 'تحقق من البيانات.',
+              data: [{ 'offers.1.quantity': ['الكمية كبيرة جدًا.'] }],
+            }
+          : null,
+      ),
+    )
+
+    await pick(wrapper, [0, 1], ['100', '95'])
+    await wrapper.findAll('input[inputmode="numeric"]')[1]!.setValue('999999')
+    await buttonWith(wrapper, 'اضافة').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('81110-06A2: الكمية كبيرة جدًا.')
+    expect(wrapper.text()).toContain('تم تحديد 2 قطع')
+    expect(wrapper.findAll('li')[1]!.text()).toContain('الكمية كبيرة جدًا.')
+    expect(wrapper.getComponent(ProductsSuccessModal).props('open')).toBe(false)
+  })
+
+  it('says so and goes back to the list once every picked part is added', async () => {
+    const { wrapper, router } = await mountView(
+      CatalogView,
+      '/dashboard/products/catalog',
+      catalogHandler((request) =>
+        request.path === 'supplier/offers/bulk'
+          ? { data: { created: [offer(41, { part: part(1) })], rejected: [] } }
+          : null,
+      ),
+    )
+
+    await pick(wrapper, [0], ['100'])
+    await buttonWith(wrapper, 'اضافة').trigger('click')
+    await flushPromises()
+    const modal = wrapper.getComponent(ProductsSuccessModal)
+    expect(modal.props('open')).toBe(true)
+    expect(modal.props('message')).toBe('تم الاضافة بنجاح')
+    modal.vm.$emit('closed')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard/products')
   })
 
   it('offers «الأحدث» only, asked of the API from page 1, and searches without it', async () => {
@@ -525,29 +701,107 @@ describe('«اضافة قطع غيار» from the catalogue', () => {
     ])
   })
 
-  it("adds the picked parts to the offer's alternatives, without prices", async () => {
-    const { wrapper, requests } = await mountView(
+  /** The offer gaining alternatives: offer 5, on part 2 (hidden from the list). */
+  function alternativesHandler(extra: (request: RecordedRequest) => FakeReply | null) {
+    return catalogHandler((request) =>
+      request.path === 'supplier/offers/5'
+        ? { data: offer(5, { part: part(2, { name: 'فانوس امامي' }) }) }
+        : extra(request),
+    )
+  }
+
+  it("adds the picked parts to the offer's alternatives with their prices", async () => {
+    const { wrapper, requests, router } = await mountView(
       CatalogView,
       '/dashboard/products/catalog?alternativeFor=5',
-      catalogHandler((request) =>
-        request.path === 'supplier/offers/5/alternatives'
-          ? { data: { alternatives: [part(9)] } }
+      alternativesHandler((request) =>
+        request.method === 'POST'
+          ? { message: 'تم حفظ البدائل.', data: { alternatives: [] } }
           : null,
       ),
     )
 
-    await wrapper.findAll('input[type="checkbox"]')[2]!.setValue(true)
-    expect(wrapper.find('input[inputmode="decimal"]').exists()).toBe(false)
+    expect(wrapper.get('h1').text()).toBe('اضافة بدائل للقطعة فانوس امامي')
+    expect(wrapper.get('h1 + p').text()).toBe('81110-06A2')
+    await vi.waitFor(() => expect(document.title).toBe('اضافة بدائل | بارتس اكس'))
+    // The offer's own part is not offered as its alternative.
+    expect(wrapper.findAll('li').map((card) => card.get('[dir="ltr"]').text())).toEqual([
+      '81110-06A1',
+      '81110-06A3',
+    ])
+    const boxes = wrapper.findAll('input[type="checkbox"]')
+    // A part the supplier offers can be an alternative: its offer gets the price typed.
+    expect(boxes[1]!.attributes('disabled')).toBeUndefined()
+    expect(wrapper.findAll('li')[1]!.text()).toContain('سيُعدَّل سعره')
+    await pick(wrapper, [0, 1], ['70', '65.25'])
+    await wrapper.findAll('input[inputmode="numeric"]')[0]!.setValue('2')
     await buttonWith(wrapper, 'اضافة').trigger('click')
     await flushPromises()
 
-    expect(
-      requests.slice(1).map((request) => [request.method, request.path, request.body]),
-    ).toEqual([
-      ['GET', 'supplier/offers/5/alternatives', undefined],
-      ['PUT', 'supplier/offers/5/alternatives', { part_ids: [9, 3] }],
+    expect(requests.map((request) => [request.method, request.path, request.body])).toEqual([
+      ['GET', 'supplier/catalog/parts?page=1', undefined],
+      ['GET', 'supplier/offers/5', undefined],
+      [
+        'POST',
+        'supplier/offers/5/alternatives',
+        {
+          alternatives: [
+            { part_id: 1, price: '70', quantity: 2 },
+            { part_id: 3, price: '65.25' },
+          ],
+        },
+      ],
     ])
-    expect(wrapper.getComponent(ProductsSuccessModal).props('open')).toBe(true)
+    const modal = wrapper.getComponent(ProductsSuccessModal)
+    expect(modal.props('open')).toBe(true)
+    expect(modal.props('message')).toBe('تمت اضافة البدائل بنجاح')
+    modal.vm.$emit('closed')
+    await flushPromises()
+
+    // Back on the list, with the offer's alternatives open again.
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard/products?alternatives=5')
+  })
+
+  it('asks for a price for each alternative', async () => {
+    const { wrapper, requests } = await mountView(
+      CatalogView,
+      '/dashboard/products/catalog?alternativeFor=5',
+      alternativesHandler(() => null),
+    )
+
+    await wrapper.findAll('input[type="checkbox"]')[0]!.setValue(true)
+    await buttonWith(wrapper, 'اضافة').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('يرجى إدخال سعر لكل قطعة محددة')
+    expect(requests.some((request) => request.method === 'POST')).toBe(false)
+  })
+
+  it('names the parts that cannot be alternatives, and adds none', async () => {
+    const { wrapper } = await mountView(
+      CatalogView,
+      '/dashboard/products/catalog?alternativeFor=5',
+      alternativesHandler((request) =>
+        request.method === 'POST'
+          ? {
+              status: 422,
+              message: 'لا يمكن اعتماد هذه القطع كبدائل: 3.',
+              data: { part_ids: [3] },
+            }
+          : null,
+      ),
+    )
+
+    await pick(wrapper, [0, 1], ['70', '65'])
+    await buttonWith(wrapper, 'اضافة').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('لا يمكن اعتماد هذه القطع كبدائل: 3.')
+    const cards = wrapper.findAll('li')
+    expect(cards[0]!.text()).not.toContain('لا يمكن اعتماد هذه القطعة بديلًا')
+    expect(cards[1]!.text()).toContain('لا يمكن اعتماد هذه القطعة بديلًا')
+    expect(wrapper.text()).toContain('تم تحديد 2 قطع')
+    expect(wrapper.getComponent(ProductsSuccessModal).props('open')).toBe(false)
   })
 })
 
@@ -581,7 +835,7 @@ describe('«اضافة قطعة جديدة»', () => {
     }
   }
 
-  async function fill(wrapper: VueWrapper, number: string) {
+  async function fill(wrapper: VueWrapper, number: string, quantity = '') {
     vi.useFakeTimers()
     const inputs = wrapper.findAll('input')
     await inputs[0]!.setValue(number)
@@ -594,6 +848,7 @@ describe('«اضافة قطعة جديدة»', () => {
       await selects[2]!.setValue(1)
     }
     await wrapper.get('input[inputmode="decimal"]').setValue('120')
+    await wrapper.get('input[inputmode="numeric"]').setValue(quantity)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
   }
@@ -765,6 +1020,7 @@ describe('«اضافة قطعة جديدة»', () => {
 
     expect(requests.map((request) => request.path)).toEqual(['supplier/offers/77'])
     expect(wrapper.get('h1').text()).toBe('تعديل بيانات القطعة')
+    await vi.waitFor(() => expect(document.title).toBe('تعديل بيانات القطعة | بارتس اكس'))
     expect(wrapper.text()).toContain('متاح 3 + محجوز 2 بانتظار الدفع')
     await wrapper.get('input[inputmode="decimal"]').setValue('900')
     await wrapper.get('input[inputmode="numeric"]').setValue('')
@@ -789,8 +1045,8 @@ describe('«اضافة قطعة جديدة»', () => {
     expect(wrapper.find('form').exists()).toBe(false)
   })
 
-  it('links a catalogue part as an alternative, and refuses a number the catalogue lacks', async () => {
-    const { wrapper, requests } = await mountView(
+  it('adds a catalogue part as an alternative with the price and quantity typed', async () => {
+    const { wrapper, requests, router } = await mountView(
       ProductNewView,
       '/dashboard/products/new?alternativeFor=5',
       (request) => {
@@ -798,120 +1054,110 @@ describe('«اضافة قطعة جديدة»', () => {
           return { data: filters }
         }
         if (request.path.startsWith('supplier/catalog/parts')) {
-          return request.url.searchParams.get('number') === '81110-06A12'
-            ? { data: { parts: [catalogPart(12)], meta: page(1) } }
-            : noParts
+          return { data: { parts: [catalogPart(12)], meta: page(1) } }
         }
-        return { data: { alternatives: [] } }
+        return { message: 'تم حفظ البدائل.', data: { alternatives: [] } }
       },
     )
 
     expect(wrapper.get('h1').text()).toBe('اضافة بديل جديد')
-    await fill(wrapper, 'MISSING-1')
-    expect(wrapper.text()).toContain('البديل يجب أن يكون قطعة موجودة في الكتالوج')
+    await vi.waitFor(() => expect(document.title).toBe('اضافة بديل جديد | بارتس اكس'))
+    await fill(wrapper, '81110-06A12', '3')
 
-    await fill(wrapper, '81110-06A12')
-    expect(requests.at(-1)).toMatchObject({
-      method: 'PUT',
-      path: 'supplier/offers/5/alternatives',
-      body: { part_ids: [12] },
+    expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      'GET supplier/catalog/filters',
+      'GET supplier/catalog/parts?number=81110-06A12',
+      'POST supplier/offers/5/alternatives',
+    ])
+    expect(requests.at(-1)!.body).toEqual({
+      alternatives: [{ part_id: 12, price: '120', quantity: 3 }],
     })
+    const modal = wrapper.getComponent(ProductsSuccessModal)
+    expect(modal.props('open')).toBe(true)
+    expect(modal.props('message')).toBe('تمت اضافة البديل بنجاح')
+    modal.vm.$emit('closed')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard/products?alternatives=5')
   })
-})
 
-describe('«مراجعة نتائج Excel»', () => {
-  const processing: CatalogImport = {
-    id: 7,
-    kind: 'supplier_offers',
-    original_name: 'stock.xlsx',
-    status: 'processing',
-    status_label: 'قيد المعالجة',
-    summary: null,
-    row_errors: [],
-    row_warnings: [],
-    started_at: '2026-12-09T08:00:00.000000Z',
-    finished_at: null,
-    created_at: '2026-12-09T08:00:00.000000Z',
-  }
-
-  it('follows the import until it is done, then lists the rows the API reported', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    let reads = 0
+  it('adds a number the catalogue lacks for review, as the alternative, in one request', async () => {
     const { wrapper, requests } = await mountView(
-      ExcelReviewView,
-      '/dashboard/products/excel-review?import=7',
-      () => {
-        reads += 1
-        return reads === 1
-          ? { data: processing }
-          : {
-              data: {
-                ...processing,
-                status: 'completed',
-                status_label: 'اكتمل',
-                summary: {
-                  rows: 120,
-                  created: 80,
-                  updated: 30,
-                  new_parts: 6,
-                  rejected: 2,
-                  warnings: 1,
-                },
-                row_errors: [
-                  { row: 14, number: 'AB-1', reason: 'السعر غير صحيح.' },
-                  { row: 3, number: 'AB-2', reason: 'الكمية غير صحيحة.' },
-                ],
-                row_warnings: [
-                  { row: 9, number: '81110-06A40', warning: 'الاسم يختلف عن الكتالوج.' },
-                ],
-              },
+      ProductNewView,
+      '/dashboard/products/new?alternativeFor=5',
+      newPartHandler(() => ({
+        status: 201,
+        data: offer(52, { part: part(70, { number: 'NEW-5', status: 'pending' }) }),
+      })),
+    )
+
+    await fill(wrapper, 'NEW-5')
+
+    expect(requests.at(-1)).toMatchObject({ method: 'POST', path: 'supplier/parts' })
+    expect(requests.at(-1)!.body).toEqual({
+      number: 'NEW-5',
+      name: 'رفرف أمامي',
+      type: 'original',
+      car_brand_id: 1,
+      origin_country_id: 4,
+      price: '120',
+      quantity: null,
+      alternative_for: 5,
+    })
+    const modal = wrapper.getComponent(ProductsSuccessModal)
+    expect(modal.props('open')).toBe(true)
+    expect(modal.props('tone')).toBe('review')
+  })
+
+  it('links the existing part when the new number turns out to be in the catalogue', async () => {
+    const { wrapper, requests } = await mountView(
+      ProductNewView,
+      '/dashboard/products/new?alternativeFor=5',
+      newPartHandler((request) =>
+        request.path === 'supplier/parts'
+          ? {
+              status: 409,
+              message: 'القطعة موجودة في الكتالوج.',
+              data: { part_id: 12, status: 'active' },
             }
+          : { data: { alternatives: [] } },
+      ),
+    )
+
+    await fill(wrapper, 'NEW-6')
+
+    expect(requests.at(-1)).toMatchObject({
+      method: 'POST',
+      path: 'supplier/offers/5/alternatives',
+      body: { alternatives: [{ part_id: 12, price: '120' }] },
+    })
+    expect(wrapper.getComponent(ProductsSuccessModal).props('tone')).toBe('success')
+  })
+
+  it("puts the API's refusal of the alternative on the number", async () => {
+    const { wrapper } = await mountView(
+      ProductNewView,
+      '/dashboard/products/new?alternativeFor=5',
+      (request) => {
+        if (request.path === 'supplier/catalog/filters') {
+          return { data: filters }
+        }
+        if (request.path.startsWith('supplier/catalog/parts')) {
+          return { data: { parts: [catalogPart(12)], meta: page(1) } }
+        }
+        return {
+          status: 422,
+          message: 'لا يمكن اعتماد هذه القطع كبدائل: 12.',
+          data: { part_ids: [12] },
+        }
       },
     )
 
-    expect(wrapper.text()).toContain('جارٍ معالجة الملف')
-    vi.advanceTimersByTime(3_000)
-    await flushPromises()
+    await fill(wrapper, '81110-06A12')
 
-    expect(requests.map((request) => request.path)).toEqual([
-      'supplier/offers/imports/7',
-      'supplier/offers/imports/7',
-    ])
-    expect(wrapper.text()).toContain('قمت بإضافة 120 قطعة')
-    expect(wrapper.text()).toContain('يوجد خطأ في الصفوف رقم 3, 14')
-    const rows = wrapper.findAll('li')
-    expect(rows.map((row) => row.attributes('title'))).toEqual([
-      'الكمية غير صحيحة.',
-      'الاسم يختلف عن الكتالوج.',
-      'السعر غير صحيح.',
-    ])
-    expect(rows[1]!.find('button').exists()).toBe(false)
-
-    await rows[0]!.get('button').trigger('click')
-    expect(wrapper.text()).toContain('يوجد خطأ في الصفوف رقم 14')
-    await buttonWith(wrapper, 'تأكيد واضافة').trigger('click')
-    expect(wrapper.getComponent(ProductsSuccessModal).props('open')).toBe(true)
-
-    vi.advanceTimersByTime(10_000)
-    expect(requests).toHaveLength(2)
-  })
-
-  it('says why a file was not read at all', async () => {
-    const { wrapper } = await mountView(
-      ExcelReviewView,
-      '/dashboard/products/excel-review?import=8',
-      () => ({
-        data: {
-          ...processing,
-          id: 8,
-          status: 'failed',
-          status_label: 'فشل',
-          summary: { failure: 'الملف بالقالب القديم؛ نزّل القالب الجديد.' },
-        },
-      }),
+    const number = wrapper.findAll('input')[0]!
+    expect(wrapper.get(`[id="${number.attributes('aria-describedby')}"]`).text()).toBe(
+      'لا يمكن اعتماد هذه القطع كبدائل: 12.',
     )
-
-    expect(wrapper.text()).toContain('الملف بالقالب القديم؛ نزّل القالب الجديد.')
-    expect(buttonWith(wrapper, 'تأكيد واضافة').attributes('disabled')).toBeDefined()
+    expect(wrapper.getComponent(ProductsSuccessModal).props('open')).toBe(false)
   })
 })

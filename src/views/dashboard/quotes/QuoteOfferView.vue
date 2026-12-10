@@ -12,6 +12,7 @@ import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import CalendarIcon from '@/assets/icons/calendar-02--stroke-rounded.svg'
 import CancelIcon from '@/assets/icons/cancel-01--stroke-rounded.svg'
 import SentIcon from '@/assets/icons/sent--solid-rounded.svg'
+import ConfirmDeleteModal from '@/components/dashboard/products/ConfirmDeleteModal.vue'
 import QuoteOfferResultModal from '@/components/dashboard/quotes/QuoteOfferResultModal.vue'
 import type { SupplierQuoteItem } from '@/components/dashboard/quotes/types'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -20,11 +21,13 @@ import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { formatDate } from '@/composables/useDateTime'
 import { ApiError } from '@/services/api/client'
 import {
+  declineLinkedRfq,
   fetchLinkedRfq,
   sendLinkedRfqOffer,
   withdrawLinkedRfqOffer,
 } from '@/services/api/supplier/links'
 import {
+  declineSupplierRfq,
   fetchSupplierRfq,
   halalasToRiyals,
   riyalsToHalalas,
@@ -42,9 +45,11 @@ import {
  * Each requested part takes the price of one piece before VAT (the owner's decision of 2026-12-09,
  * which replaces the design's one price for the quantity; the new frame is to come), as the API
  * wants it (spec 014 §2, C-138): every part, no partial offer. The total under the parts is
- * computed here: each price times its quantity. «الكمية غير متوفره لدي حاليا» withdraws a
- * standing offer; without one there is nothing to tell the API (a request nobody answers closes at
- * its reply deadline), so it only says no offer will be sent.
+ * computed here: each price times its quantity. «الكمية غير متوفره لدي حاليا» declines the request
+ * while it can be priced (025 §16): the invitation ends, a standing offer is withdrawn with it, and
+ * the trader is told. Once it cannot be priced (`can_quote` false: declined, closed, or past the
+ * reply deadline) the prices are read-only, with no submit, and a note says why; a standing offer
+ * can then only be withdrawn («سحب العرض», after a confirmation: it cannot be sent again).
  *
  * `linkToken`: opened from the request's WhatsApp link (`/rfq/{token}`, spec 014 §3) instead of the
  * dashboard. The PIN card (Figma 1195:16117) comes first; its access token then reads and answers
@@ -69,6 +74,8 @@ const source = {
       : sendSupplierOffer(reference.value, lines),
   withdraw: (): Promise<SupplierRfq | null> =>
     isLink.value ? call(withdrawLinkedRfqOffer) : withdrawSupplierOffer(reference.value),
+  decline: (): Promise<SupplierRfq | null> =>
+    isLink.value ? call(declineLinkedRfq) : declineSupplierRfq(reference.value),
 }
 
 /** After these the request changed under the supplier: read it again for its state. */
@@ -77,6 +84,7 @@ const STALE_CODES = [
   'rfq_quoting_closed',
   'supplier_suspended',
   'offer_not_withdrawable',
+  'not_declinable',
 ]
 
 const reference = computed(() => String(route.params.id))
@@ -95,6 +103,8 @@ const lineRefusals = ref<Record<number, string>>({})
 const showErrors = ref(false)
 const isSubmitting = ref(false)
 const isWithdrawing = ref(false)
+const isDeclining = ref(false)
+const isWithdrawConfirmOpen = ref(false)
 /** What the API (or a guard before it) said about the offer, under the total. */
 const submitError = ref('')
 const declineError = ref('')
@@ -148,9 +158,20 @@ async function load(): Promise<void> {
   }
 }
 
+/**
+ * Whether the offer's prices still mean something here: it stands, or (withdrawn) they start a new
+ * one. Not once it went with a decline (025 §16) or was withdrawn for good: the trader has no offer.
+ */
+function offerShown(read: SupplierRfq): boolean {
+  return read.status !== 'declined' && (read.can_quote || !read.withdrawn)
+}
+
 /** The prices of the offer already sent (or withdrawn), as a starting point; typed ones stay. */
 function prefill(): void {
-  for (const line of rfq.value?.offer?.lines ?? []) {
+  if (!rfq.value || !offerShown(rfq.value)) {
+    return
+  }
+  for (const line of rfq.value.offer?.lines ?? []) {
     if (!prices.value[line.rfq_item_id]) {
       prices.value[line.rfq_item_id] = halalasToRiyals(line.unit_price_halalas)
     }
@@ -201,6 +222,17 @@ const totalHalalas = computed(() =>
   items.value.reduce((sum, item) => sum + (unitHalalas(item) ?? 0) * item.quantity, 0),
 )
 
+/** A request that can no longer be priced and has no prices to show has nothing to total. */
+const showTotal = computed(() => rfq.value?.can_quote === true || totalHalalas.value > 0)
+
+/** The request as the decline or the withdrawal left it; the offer's prices go with the offer. */
+function settle(read: SupplierRfq): void {
+  rfq.value = read
+  if (!offerShown(read)) {
+    prices.value = {}
+  }
+}
+
 function lineError(item: SupplierQuoteItem): string {
   if (lineRefusals.value[item.id]) {
     return lineRefusals.value[item.id]!
@@ -238,8 +270,7 @@ function showRefusal(caught: unknown): void {
     }
   }
   lineRefusals.value = refusals
-  submitError.value =
-    other || (Object.keys(refusals).length > 0 ? '' : errorMessage(caught))
+  submitError.value = other || (Object.keys(refusals).length > 0 ? '' : errorMessage(caught))
 }
 
 /**
@@ -279,27 +310,59 @@ async function submit(): Promise<void> {
   }
 }
 
+/** Why the prices cannot be changed: declined, past the deadline (with or without an offer). */
+const readOnlyNote = computed(() => {
+  if (rfq.value?.status === 'declined') {
+    return t('dashboard.quotes.offer.declinedNote')
+  }
+  return rfq.value?.can_withdraw
+    ? t('dashboard.quotes.offer.readOnly')
+    : t('dashboard.quotes.offer.closedNote')
+})
+
+/** A refusal under the button; a request that changed meanwhile is read again. */
+async function refuse(caught: unknown): Promise<void> {
+  declineError.value = errorMessage(caught)
+  if (caught instanceof ApiError && caught.code && STALE_CODES.includes(caught.code)) {
+    await refresh()
+  }
+}
+
+/** «الكمية غير متوفره لدي حاليا»: final, the trader is told and a standing offer goes with it. */
 async function decline(): Promise<void> {
-  if (!rfq.value || isWithdrawing.value) {
+  if (!rfq.value?.can_quote || isDeclining.value) {
     return
   }
+  isDeclining.value = true
   declineError.value = ''
-  if (!rfq.value.can_withdraw) {
-    result.value = 'declined'
+  try {
+    const declined = await source.decline()
+    if (declined) {
+      settle(declined)
+      result.value = 'declined'
+    }
+  } catch (caught) {
+    await refuse(caught)
+  } finally {
+    isDeclining.value = false
+  }
+}
+
+/** «سحب العرض» past the reply deadline, once confirmed. */
+async function withdraw(): Promise<void> {
+  if (!rfq.value?.can_withdraw || isWithdrawing.value) {
     return
   }
   isWithdrawing.value = true
+  declineError.value = ''
   try {
     const withdrawn = await source.withdraw()
     if (withdrawn) {
-      rfq.value = withdrawn
+      settle(withdrawn)
       result.value = 'withdrawn'
     }
   } catch (caught) {
-    declineError.value = errorMessage(caught)
-    if (caught instanceof ApiError && caught.code && STALE_CODES.includes(caught.code)) {
-      await refresh()
-    }
+    await refuse(caught)
   } finally {
     isWithdrawing.value = false
   }
@@ -385,10 +448,11 @@ async function decline(): Promise<void> {
                   }}</span>
                   <input
                     :value="prices[item.id] ?? ''"
+                    :readonly="!rfq.can_quote"
                     inputmode="decimal"
                     autocomplete="off"
                     placeholder="0"
-                    class="min-w-0 flex-1 bg-transparent text-body-md text-ink outline-none placeholder:text-ink"
+                    class="min-w-0 flex-1 bg-transparent text-body-md text-ink outline-none placeholder:text-ink read-only:text-secondary"
                     :aria-invalid="lineError(item) ? true : undefined"
                     :aria-describedby="lineError(item) ? `quote-price-error-${item.id}` : undefined"
                     @input="onPriceInput(item, $event)"
@@ -408,25 +472,47 @@ async function decline(): Promise<void> {
           </ul>
         </div>
 
-        <div class="flex flex-col gap-2">
+        <p
+          v-if="!rfq.can_quote"
+          class="flex items-center gap-2 rounded-lg bg-surface p-3 text-body-sm text-ink"
+          role="status"
+        >
+          <AlertIcon class="size-5 shrink-0 text-secondary" aria-hidden="true" />
+          {{ readOnlyNote }}
+        </p>
+
+        <div v-if="rfq.can_quote || rfq.can_withdraw || declineError" class="flex flex-col gap-2">
           <button
+            v-if="rfq.can_quote"
             type="button"
             class="inline-flex h-[46px] w-full items-center justify-center gap-2 self-start rounded-xl border border-error px-6 py-2 text-button text-error transition-colors hover:bg-error/5 disabled:opacity-60 sm:w-[264px]"
-            :disabled="isWithdrawing"
-            :aria-busy="isWithdrawing || undefined"
+            :disabled="isDeclining"
+            :aria-busy="isDeclining || undefined"
             @click="decline"
           >
             <CancelIcon class="size-5" aria-hidden="true" />
             {{ t('dashboard.quotes.offer.unavailable') }}
+          </button>
+          <button
+            v-else-if="rfq.can_withdraw"
+            type="button"
+            class="inline-flex h-[46px] w-full items-center justify-center gap-2 self-start rounded-xl border border-error px-6 py-2 text-button text-error transition-colors hover:bg-error/5 disabled:opacity-60 sm:w-[264px]"
+            :disabled="isWithdrawing"
+            :aria-busy="isWithdrawing || undefined"
+            @click="isWithdrawConfirmOpen = true"
+          >
+            <CancelIcon class="size-5" aria-hidden="true" />
+            {{ t('dashboard.quotes.details.withdrawOffer') }}
           </button>
           <p v-if="declineError" class="text-caption text-error" role="alert">
             {{ declineError }}
           </p>
         </div>
 
-        <hr class="border-line" />
+        <hr v-if="showTotal" class="border-line" />
 
         <section
+          v-if="showTotal"
           class="flex flex-col gap-4 rounded-2xl bg-surface p-6"
           aria-labelledby="quote-total-title"
         >
@@ -442,13 +528,19 @@ async function decline(): Promise<void> {
               <PriceTag :amount="totalHalalas / 100" />
             </output>
             <p class="text-caption text-secondary">{{ t('dashboard.quotes.offer.totalHint') }}</p>
-            <p v-if="submitError" id="quote-offer-error" class="text-caption text-error" role="alert">
+            <p
+              v-if="submitError"
+              id="quote-offer-error"
+              class="text-caption text-error"
+              role="alert"
+            >
               {{ submitError }}
             </p>
           </div>
         </section>
 
         <BaseButton
+          v-if="rfq.can_quote"
           type="submit"
           :loading="isSubmitting"
           class="h-[52px]! w-full self-start py-4 sm:w-[375px]"
@@ -464,6 +556,13 @@ async function decline(): Promise<void> {
       v-model:open="isResultOpen"
       :title="resultTitle"
       :to="isLink ? null : undefined"
+    />
+    <!-- As the offer drawer's «سحب العرض» (not in the design): it cannot be sent again. -->
+    <ConfirmDeleteModal
+      v-model:open="isWithdrawConfirmOpen"
+      :title="t('dashboard.quotes.details.withdrawTitle')"
+      :hint="t('dashboard.quotes.details.withdrawHint')"
+      @confirm="withdraw"
     />
   </div>
 </template>

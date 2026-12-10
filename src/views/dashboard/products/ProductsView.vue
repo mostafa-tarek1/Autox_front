@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import SearchIcon from '@/assets/icons/search-01--stroke-standard.svg'
@@ -15,6 +15,7 @@ import ProductsSortSelect, {
 } from '@/components/dashboard/products/ProductsSortSelect.vue'
 import ProductsSuccessModal from '@/components/dashboard/products/ProductsSuccessModal.vue'
 import ProductsTable from '@/components/dashboard/products/ProductsTable.vue'
+import { findOffer } from '@/components/dashboard/products/supplierProducts'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
@@ -41,6 +42,7 @@ import {
  * the Excel file is uploaded here, then followed on the review page.
  */
 const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
 const errorMessage = useApiErrorMessage()
 const SEARCH_DELAY = 300
@@ -105,7 +107,10 @@ async function load(): Promise<void> {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  void reopenAlternatives()
+})
 watch(page, load)
 watch([search, sort], () => {
   if (page.value === 1) {
@@ -183,6 +188,27 @@ function openAlternatives(id: number): void {
   isAlternativesOpen.value = true
 }
 
+/**
+ * Back from adding alternatives (`?alternatives=<offer>`): the panel opens again on that offer,
+ * read by its id since it may be on another page of the list. The query is dropped once read.
+ */
+async function reopenAlternatives(): Promise<void> {
+  const id = Number(route.query.alternatives)
+  if (!Number.isInteger(id) || id <= 0) {
+    return
+  }
+  void router.replace({ query: { ...route.query, alternatives: undefined } })
+  try {
+    const product = await findOffer(id)
+    if (product) {
+      alternativesProduct.value = product
+      isAlternativesOpen.value = true
+    }
+  } catch {
+    // The list still opens; the panel is one click away.
+  }
+}
+
 function addAlternative(method: 'manual' | 'catalog'): void {
   isAlternativesOpen.value = false
   const target = method === 'manual' ? 'dashboard-product-new' : 'dashboard-catalog'
@@ -211,7 +237,7 @@ function onOfferSaved(offer: SupplierOffer, action: keyof typeof OFFER_RESULTS):
   isOfferApplied.value = true
 }
 
-/** Uploading is the import (no preview step): the review page follows it. */
+/** Uploading reads the file only (025 §12): the review page shows its rows, then confirms or discards it. */
 async function onExcelUploaded(file: File): Promise<void> {
   if (isUploading.value) {
     return

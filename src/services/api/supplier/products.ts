@@ -194,6 +194,42 @@ export function createOffer(
   })
 }
 
+/** A catalogue part with the supplier's price and quantity, as a line of a list (025 §13, §14). */
+export interface OfferLine extends OfferInput {
+  part_id: number
+}
+
+/** The most lines `POST supplier/offers/bulk` takes at once. */
+export const BULK_OFFERS_MAX = 50
+
+export type OfferRefusalCode = 'already_offered' | 'part_unavailable'
+
+/** A part the bulk add refused: `offer_id` is the supplier's offer on it (`already_offered`). */
+export interface RefusedOffer {
+  part_id: number
+  code: OfferRefusalCode
+  reason: string
+  offer_id?: number
+}
+
+/** `created` as the list shows them, in the order sent. */
+export interface BulkOffersResult {
+  created: SupplierOffer[]
+  rejected: RefusedOffer[]
+}
+
+/**
+ * Several catalogue parts at once (`POST supplier/offers/bulk`, 025 §13): 1 to 50 different parts.
+ * Each is added on its own, so a refused part never stops the others (`200`, the message says how
+ * many were added); a line in the wrong format refuses them all (`422` on `offers.N.<field>`).
+ */
+export function createOffers(offers: OfferLine[]): Promise<ApiEnvelope<BulkOffersResult>> {
+  return supplierApiEnvelope<BulkOffersResult>('offers/bulk', {
+    method: 'POST',
+    body: { offers },
+  })
+}
+
 export function updateOffer(id: number, input: OfferInput): Promise<ApiEnvelope<SupplierOffer>> {
   return supplierApiEnvelope<SupplierOffer>(`offers/${id}`, { method: 'PUT', body: { ...input } })
 }
@@ -220,6 +256,12 @@ export interface NewPartInput extends OfferInput {
   type: PartType | null
   car_brand_id: number | null
   origin_country_id: number | null
+  /**
+   * One of the supplier's offers: the new part also becomes its alternative, in the same request
+   * (025 §14). Another supplier's offer, a missing one or one with 20 alternatives is a `422` on it,
+   * and nothing is created.
+   */
+  alternative_for?: number
 }
 
 /**
@@ -261,27 +303,60 @@ export function removeDiscount(id: number): Promise<ApiEnvelope<SupplierOffer>> 
   return supplierApiEnvelope<SupplierOffer>(`offers/${id}/discount`, { method: 'DELETE' })
 }
 
-/** The offer's alternatives: catalogue parts, shown to traders with this offer only (C-101). */
-export async function fetchAlternatives(offerId: number): Promise<SupplierPart[]> {
-  const { alternatives } = await supplierApi<{ alternatives: SupplierPart[] }>(
-    `offers/${offerId}/alternatives`,
-  )
+/** The supplier's own offer on an alternative: a paused one stays paused (`is_active: false`). */
+export interface AlternativeOffer {
+  id: number
+  price: string
+  quantity: number | null
+  is_active: boolean
+}
+
+/**
+ * An alternative of an offer (025 §14): a catalogue part (active, or one of the supplier's own
+ * still in review) and the supplier's own offer on it, which carries its price and quantity, or
+ * `null`. Traders see it with this offer only (C-101), once it is on sale.
+ */
+export interface OfferAlternative extends SupplierPart {
+  my_offer: AlternativeOffer | null
+}
+
+/** The most alternatives one offer lists (spec 005 US-5). */
+export const ALTERNATIVES_MAX = 20
+
+interface AlternativesReply {
+  alternatives: OfferAlternative[]
+}
+
+export async function fetchAlternatives(offerId: number): Promise<OfferAlternative[]> {
+  const { alternatives } = await supplierApi<AlternativesReply>(`offers/${offerId}/alternatives`)
   return alternatives
 }
 
 /**
- * Replaces the whole list: up to 20 different active parts, never the offer's own. `422` with
- * `data.part_ids` (the refused ones) changes nothing.
+ * Adds parts to the offer's alternatives with the supplier's price and quantity for each
+ * (`POST supplier/offers/{id}/alternatives`, 025 §14): its offer on each part is created, or its
+ * price and quantity changed (a quantity left out stays, `null` clears it). All or nothing: a part
+ * that cannot be an alternative (the offer's own, another supplier's in review) is a `422` with
+ * `data.part_ids`; going past 20 alternatives is a `422` on `alternatives`. Answers the whole list.
  */
-export async function saveAlternatives(
+export function addAlternatives(
   offerId: number,
-  partIds: number[],
-): Promise<SupplierPart[]> {
-  const { alternatives } = await supplierApi<{ alternatives: SupplierPart[] }>(
-    `offers/${offerId}/alternatives`,
-    { method: 'PUT', body: { part_ids: partIds } },
-  )
-  return alternatives
+  alternatives: OfferLine[],
+): Promise<ApiEnvelope<AlternativesReply>> {
+  return supplierApiEnvelope<AlternativesReply>(`offers/${offerId}/alternatives`, {
+    method: 'POST',
+    body: { alternatives },
+  })
+}
+
+/** Takes one part off the alternatives; the supplier's offer on it stays. Answers the rest. */
+export function removeAlternative(
+  offerId: number,
+  partId: number,
+): Promise<ApiEnvelope<AlternativesReply>> {
+  return supplierApiEnvelope<AlternativesReply>(`offers/${offerId}/alternatives/${partId}`, {
+    method: 'DELETE',
+  })
 }
 
 /** The API's own template (`number, name, type, brand, origin, price, quantity`), read with the token. */
@@ -289,11 +364,25 @@ export function fetchOffersTemplate(): Promise<Blob> {
   return supplierApiBlob('offers/template')
 }
 
-export type ImportStatus = 'queued' | 'processing' | 'completed' | 'failed'
+/**
+ * Where an uploaded file stands (025 §12, C-261). It is read first (`queued` → `processing`) and
+ * waits in `review`: the supplier removes the rows it does not want, then confirms (back to
+ * `queued` → `processing` with `confirmed_at`, then `completed`) or discards it (`discarded`). A
+ * file that cannot be read at all (unreadable, old template, too many rows, no rows) is `failed`.
+ */
+export type ImportStatus = 'queued' | 'processing' | 'review' | 'completed' | 'failed' | 'discarded'
 
-/** Exact counts; `failure` says why a `failed` file was not read at all. */
+/**
+ * Exact counts. In `review`: `rows` read, `valid` + `invalid` still kept (`rows` - `removed`),
+ * `new_parts` the different new numbers among them, `warnings` the kept rows warned about. Once
+ * applied: the kept `rows`, `created`, `updated`, `rejected` (refused rows left in, and rows the
+ * apply refused) and `new_parts`. `failure` says why a `failed` file was not read at all.
+ */
 export interface ImportSummary {
   rows?: number
+  valid?: number
+  invalid?: number
+  removed?: number
   created?: number
   updated?: number
   new_parts?: number
@@ -322,18 +411,76 @@ export interface CatalogImport {
   status: ImportStatus
   status_label: string
   summary: ImportSummary | null
-  /** Up to 500 each, with a single import only. */
+  /** The apply's result, up to 500 each, with a single import only. */
   row_errors?: ImportRowError[]
   row_warnings?: ImportRowWarning[]
+  /** `null` until the supplier confirms the review. */
+  confirmed_at: string | null
+  /** When an unconfirmed review is discarded by itself; `null` outside `review`. */
+  expires_at: string | null
   started_at: string | null
   finished_at: string | null
   created_at: string | null
 }
 
 /**
- * Uploads an `.xlsx` or `.csv` file (up to 10 MB): `202`, `queued`. There is no preview: the file
- * is imported in the background as it is, matched on the part number; a file with a `quantity`
- * column clears the quantity of a blank cell (C-264).
+ * What confirming would do with a valid row: add the number to the catalogue for the admin to
+ * review (`new_part`), add an offer on a catalogue part (`create`) or change the supplier's offer
+ * on it (`update`).
+ */
+export type ImportRowAction = 'new_part' | 'create' | 'update'
+
+/** A row of the file under review, its cells as the file has them. */
+export interface ImportReviewRow {
+  /** The line in the sheet: what removing it sends. */
+  row: number
+  number: string
+  name: string
+  /** As written in the file; `type_label` only when the catalogue knows the type. */
+  type: string | null
+  type_label: string | null
+  brand: string | null
+  origin: string | null
+  /** Riyals before VAT, `null` when unreadable (also on a refused row). */
+  price: string | null
+  quantity: number | null
+  /**
+   * The file has a quantity column: then a blank cell (`quantity: null`) clears the quantity of the
+   * offer an `update` row changes; without it the quantity stays as it is (C-264).
+   */
+  quantity_given: boolean
+  status: 'valid' | 'invalid'
+  /** Why the row is refused. */
+  error: string | null
+  /** The file differs from the catalogue (the catalogue wins), or the number repeats (C-99). */
+  warnings: string[]
+  /** `null` on a refused row. */
+  action: ImportRowAction | null
+}
+
+export interface ImportRowsPage {
+  rows: ImportReviewRow[]
+  meta: PageMeta
+}
+
+export type ImportRowFilter = 'invalid' | 'valid'
+
+export interface ImportRowsQuery {
+  page?: number
+  /** Only the refused rows, or only the valid ones. */
+  filter?: ImportRowFilter | null
+}
+
+/**
+ * Why a review step was refused (`data.code`), besides `403 {terms_version}`: `not_in_review`
+ * (`409`: confirmed, discarded, still being read, or past `expires_at`), `nothing_to_apply` (`422`:
+ * no valid row is left to confirm), `row_not_found` (`404`: no such line, or removed already).
+ */
+export type ImportReviewRefusal = 'not_in_review' | 'nothing_to_apply' | 'row_not_found'
+
+/**
+ * Uploads an `.xlsx`, `.xls` or `.csv` file (up to 10 MB): `202`, `queued`. Nothing is applied:
+ * the file is read, then waits in `review` (or ends `failed`).
  */
 export function uploadOffersFile(file: File): Promise<ApiEnvelope<CatalogImport>> {
   const body = new FormData()
@@ -341,13 +488,50 @@ export function uploadOffersFile(file: File): Promise<ApiEnvelope<CatalogImport>
   return supplierApiEnvelope<CatalogImport>('offers/imports', { method: 'POST', body })
 }
 
-/** `queued` → `processing` → `completed` or `failed`, with the rows refused and warned about. */
+/** The file with its status, counters and, once applied, the rows refused and warned about. */
 export function fetchImport(id: number): Promise<CatalogImport> {
   return supplierApi<CatalogImport>(`offers/imports/${id}`)
 }
 
-export function isImportDone(job: CatalogImport): boolean {
-  return job.status === 'completed' || job.status === 'failed'
+/**
+ * The rows kept in a file under review, 50 a page: the refused ones first, then by line.
+ * `409 not_in_review` outside `review` or past `expires_at`.
+ */
+export function fetchImportRows(
+  id: number,
+  { page = 1, filter = null }: ImportRowsQuery = {},
+): Promise<ImportRowsPage> {
+  return supplierApi<ImportRowsPage>(`offers/imports/${id}/rows`, { query: { filter, page } })
+}
+
+/** Leaves a line out of the review: the file with its new counters. */
+export function removeImportRow(id: number, row: number): Promise<ApiEnvelope<CatalogImport>> {
+  return supplierApiEnvelope<CatalogImport>(`offers/imports/${id}/rows/${row}`, {
+    method: 'DELETE',
+  })
+}
+
+/**
+ * Applies the valid rows kept: `202`, `queued` with `confirmed_at`, then `processing` → `completed`
+ * or `failed`. Every row is checked again while applying, so its `row_errors` are the result.
+ */
+export function confirmImport(id: number): Promise<ApiEnvelope<CatalogImport>> {
+  return supplierApiEnvelope<CatalogImport>(`offers/imports/${id}/confirm`, { method: 'POST' })
+}
+
+/** Drops the review (`discarded`): nothing in the file is applied. Works past `expires_at` too. */
+export function discardImport(id: number): Promise<ApiEnvelope<CatalogImport>> {
+  return supplierApiEnvelope<CatalogImport>(`offers/imports/${id}`, { method: 'DELETE' })
+}
+
+/** Being read or applied: worth asking again in a moment. */
+export function isImportBusy(job: CatalogImport): boolean {
+  return job.status === 'queued' || job.status === 'processing'
+}
+
+/** The offers an applied file added or changed: what «قمت بإضافة» counts (not its `rows`). */
+export function importedCount(job: CatalogImport): number {
+  return (job.summary?.created ?? 0) + (job.summary?.updated ?? 0)
 }
 
 /** A discount as the drawer shows it. */
@@ -373,6 +557,8 @@ export interface SupplierProduct {
   typeLabel: string | null
   brand: string | null
   origin: string | null
+  /** The part's own status: `pending` while a new part waits for the admin (traders see nothing). */
+  partStatus: SupplierPartStatus
   price: number
   /** As the API sends it, for the edit form. */
   priceText: string
@@ -394,6 +580,7 @@ export function toSupplierProduct(offer: SupplierOffer): SupplierProduct {
     typeLabel: offer.part.type_label,
     brand: offer.part.brand,
     origin: offer.part.origin,
+    partStatus: offer.part.status,
     price: amount(offer.price),
     priceText: offer.price,
     quantity: offer.quantity,

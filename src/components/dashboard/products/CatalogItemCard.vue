@@ -10,14 +10,15 @@ import type { CatalogPart } from '@/services/api/supplier/products'
 /**
  * Catalog row (910:16685): checkbox card; once selected, the "سعر القطعة" input appears beside it,
  * with the optional «الكمية المتوفرة» under it, as in the manual add (spec 020: blank = no quantity).
+ * `error` is the API's refusal of this part, under its fields.
  *
  * A part the supplier already offers (`my_offer_id`, `offered`) cannot get a second offer (one per
  * part): its box is locked and a link opens the offer to edit instead (spec 005). Picked as an
- * alternative (`priced` off), a part takes no price: the API keeps the part only (C-101).
+ * alternative it can (025 §14): the price and quantity typed change that offer (`updatesOffer`).
  */
 withDefaults(
-  defineProps<{ entry: CatalogPart; error?: string; offered?: boolean; priced?: boolean }>(),
-  { error: '', offered: false, priced: true },
+  defineProps<{ entry: CatalogPart; error?: string; offered?: boolean; updatesOffer?: boolean }>(),
+  { error: '', offered: false, updatesOffer: false },
 )
 const selected = defineModel<boolean>('selected', { default: false })
 const price = defineModel<string>('price', { default: '0' })
@@ -26,6 +27,7 @@ const { t } = useI18n()
 const checkboxId = useId()
 const priceId = useId()
 const quantityId = useId()
+const errorId = useId()
 
 function onPrice(event: Event): void {
   const target = event.target as HTMLInputElement
@@ -77,13 +79,16 @@ function onQuantity(event: Event): void {
               >{{ t('dashboard.products.editOffer') }}</RouterLink
             >
           </span>
+          <span v-else-if="updatesOffer" class="text-caption text-secondary">
+            {{ t('dashboard.products.alternativeUpdatesOffer') }}
+          </span>
         </span>
         <PartTags v-if="entry.type" :type="entry.type" :country-name="entry.origin" />
       </span>
     </label>
 
     <div
-      v-if="selected && priced"
+      v-if="selected"
       class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-3 md:w-[320px]"
     >
       <label :for="priceId" class="text-body-md text-muted">{{
@@ -95,6 +100,7 @@ function onQuantity(event: Event): void {
         inputmode="decimal"
         dir="ltr"
         :aria-invalid="error ? true : undefined"
+        :aria-describedby="error ? errorId : undefined"
         class="h-12 min-w-0 rounded-xl border bg-surface px-4 py-3 text-body-sm text-ink outline-none focus:border-accent rtl:text-right"
         :class="error ? 'border-error' : 'border-line'"
         @input="onPrice"
@@ -111,6 +117,7 @@ function onQuantity(event: Event): void {
         class="h-12 min-w-0 rounded-xl border border-line bg-surface px-4 py-3 text-body-sm text-ink outline-none placeholder:text-ink/60 focus:border-accent rtl:text-right"
         @input="onQuantity"
       />
+      <p v-if="error" :id="errorId" class="col-span-full text-caption text-error">{{ error }}</p>
     </div>
   </div>
 </template>
