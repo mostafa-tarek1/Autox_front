@@ -12,6 +12,8 @@ import SectionBadge from '../SectionBadge.vue'
 /**
  * The hero (`GET structures/hero`): the admin's badge, title and picture once read, the design's
  * until then. The design has no subtitle or third button, so those fields are not drawn.
+ * «انشاء حساب مورد» opens «تواصل معنا»: the admin creates supplier accounts (C-03), so a supplier
+ * asks for one there (owner's decision, 2026-12-10).
  */
 const { t } = useI18n()
 const hero = useLandingSection('hero')
@@ -45,11 +47,7 @@ const image = computed(() => hero.value?.hero_image || partsBanner)
           {{ t('public.landing.hero.traderSignup') }}
           <ArrowLeftIcon class="size-5 ltr:-scale-x-100" aria-hidden="true" />
         </BaseButton>
-        <BaseButton
-          to="/register?type=supplier"
-          variant="outline"
-          class="border-white bg-white hover:bg-white/90"
-        >
+        <BaseButton to="/contact" variant="outline" class="border-white bg-white hover:bg-white/90">
           {{ t('public.landing.hero.supplierSignup') }}
           <ArrowLeftIcon class="size-5 ltr:-scale-x-100" aria-hidden="true" />
         </BaseButton>

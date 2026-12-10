@@ -64,7 +64,13 @@
       "setDefault": "Set as default address",
       "limitReached": "You have reached the maximum of {max} shipping addresses",
       "delete": "Delete",
-      "deleteAddress": "Delete {name}"
+      "deleteAddress": "Delete {name}",
+      "deleteConfirm": {
+        "title": "Delete the address?",
+        "hint": "The address is deleted for good. This cannot be undone.",
+        "yes": "Yes, delete it",
+        "no": "No"
+      }
     },
     "validation": {
       "required": "This field is required",
@@ -106,7 +112,13 @@
       "rejectedHint": "Edit the account details to send them for review again",
       "reason": "Reason: {reason}",
       "changeRejected": "Edit rejected",
-      "changeRejectedHint": "The account keeps working with its current details; you can edit it again"
+      "changeRejectedHint": "The account keeps working with its current details; you can edit it again",
+      "deleteConfirm": {
+        "title": "Delete the bank account?",
+        "hint": "The account is deleted for good. This cannot be undone.",
+        "yes": "Yes, delete it",
+        "no": "No"
+      }
     },
     "review": {
       "title": "Your new details were sent",
@@ -166,7 +178,13 @@
       "receipt": "Transfer receipt",
       "cancel": "Cancel request",
       "reason": "Rejection reason: {reason}",
-      "transferReference": "Transfer reference:"
+      "transferReference": "Transfer reference:",
+      "cancelConfirm": {
+        "title": "Cancel the withdrawal request?",
+        "hint": "The amount goes back to your balance. This cannot be undone.",
+        "yes": "Yes, cancel it",
+        "no": "No"
+      }
     },
     "statuses": {
       "accepted": "Accepted",

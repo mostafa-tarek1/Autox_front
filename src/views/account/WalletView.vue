@@ -17,6 +17,7 @@ import WithdrawalRequests from '@/components/account/WithdrawalRequests.vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { riyadhDay, useDateTime } from '@/composables/useDateTime'
 import { openProtectedFile } from '@/composables/useProtectedFile'
@@ -34,8 +35,9 @@ import {
 /**
  * «المحفظة» (Figma 588:12932, specs 009 §6 and 012 §1): the balance with what a pending withdrawal
  * holds, the movements (20 per page, newest first, between two days if asked, spec 023 §14), and
- * the withdrawal requests with their status. A pending request can be cancelled: its amount returns
- * to the balance. «تحميل اكسيل» downloads the server's CSV of the same period.
+ * the withdrawal requests with their status. A pending request can be cancelled once the trader
+ * confirms it (decision 4): its amount returns to the balance. «تحميل اكسيل» downloads the server's
+ * CSV of the same period.
  */
 const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
@@ -53,6 +55,17 @@ const error = ref('')
 const withdrawals = ref<Withdrawal[]>([])
 const withdrawalsError = ref('')
 const cancelling = ref<string | null>(null)
+/** The request whose «إلغاء الطلب» was pressed: nothing is cancelled before the trader confirms. */
+const cancelTarget = ref<string | null>(null)
+const cancelError = ref('')
+const isCancelOpen = computed({
+  get: () => cancelTarget.value !== null,
+  set: (open) => {
+    if (!open && !cancelling.value) {
+      cancelTarget.value = null
+    }
+  },
+})
 const opening = ref<string | null>(null)
 
 const breadcrumbs = computed(() => [
@@ -158,20 +171,32 @@ watch(locale, () => {
   void loadWithdrawals()
 })
 
-async function cancel(reference: string): Promise<void> {
-  if (cancelling.value) {
+function askCancel(reference: string): void {
+  cancelError.value = ''
+  cancelTarget.value = reference
+}
+
+/**
+ * Closes on success. A refusal (`409 withdrawal_not_pending` once the admin decided) stays in the
+ * dialog with the API's message, and the requests are read again.
+ */
+async function confirmCancel(): Promise<void> {
+  const reference = cancelTarget.value
+  if (!reference || cancelling.value) {
     return
   }
   cancelling.value = reference
+  cancelError.value = ''
   withdrawalsError.value = ''
   try {
     const reply = await cancelWithdrawal(reference)
     withdrawals.value = withdrawals.value.map((item) =>
       item.reference === reference ? reply.data : item,
     )
+    cancelTarget.value = null
     void loadWallet()
   } catch (caught) {
-    withdrawalsError.value = errorMessage(caught)
+    cancelError.value = errorMessage(caught)
     void loadWithdrawals()
   } finally {
     cancelling.value = null
@@ -286,7 +311,7 @@ async function downloadExcel(): Promise<void> {
         :format-date="formatDateTime"
         :cancelling="cancelling"
         :opening="opening"
-        @cancel="cancel"
+        @cancel="askCancel"
         @receipt="openReceipt"
       />
     </section>
@@ -330,4 +355,15 @@ async function downloadExcel(): Promise<void> {
       </div>
     </section>
   </div>
+
+  <ConfirmDialog
+    v-model:open="isCancelOpen"
+    :title="t('wallet.withdrawals.cancelConfirm.title')"
+    :hint="t('wallet.withdrawals.cancelConfirm.hint')"
+    :confirm-label="t('wallet.withdrawals.cancelConfirm.yes')"
+    :cancel-label="t('wallet.withdrawals.cancelConfirm.no')"
+    :loading="cancelling !== null"
+    :error="cancelError"
+    @confirm="confirmCancel"
+  />
 </template>

@@ -12,6 +12,7 @@ import DefaultChoice from '@/components/account/DefaultChoice.vue'
 import type { TraderAddressValues } from '@/components/account/types'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import {
   addAddress,
@@ -31,7 +32,8 @@ import { useAuthStore } from '@/stores/auth'
  * numbered «العنوان N», with the default marked and «تحديد كعنوان افتراضي» on the others. "اضافة
  * جديد" adds one; the first address becomes the default (the cart also asks for it and saves it
  * here). At the API's `max` adding is disabled and the card says why. «حذف» removes an address
- * (C-283); a deleted default passes to the newest one left. Every call returns the whole list.
+ * (C-283) once the trader confirms it (decision 4); a deleted default passes to the newest one
+ * left. Every call returns the whole list.
  */
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -127,6 +129,42 @@ async function save(values: TraderAddressValues): Promise<void> {
   }
 }
 
+/** The address whose «حذف» was pressed: nothing is deleted before the trader confirms. */
+const deleting = ref<TraderAddress | null>(null)
+const deleteError = ref('')
+const isDeleteOpen = computed({
+  get: () => deleting.value !== null,
+  set: (open) => {
+    if (!open && busyId.value === null) {
+      deleting.value = null
+    }
+  },
+})
+
+function askDelete(address: TraderAddress): void {
+  deleteError.value = ''
+  deleting.value = address
+}
+
+/** Closes on success; a refusal stays in the dialog with the API's message. */
+async function confirmDelete(): Promise<void> {
+  const address = deleting.value
+  if (!address || busyId.value !== null) {
+    return
+  }
+  busyId.value = address.id
+  deleteError.value = ''
+  error.value = ''
+  try {
+    afterChange(await deleteAddress(address.id))
+    deleting.value = null
+  } catch (caught) {
+    deleteError.value = errorMessage(caught)
+  } finally {
+    busyId.value = null
+  }
+}
+
 async function run(id: number, action: (id: number) => Promise<ApiEnvelope<AddressList>>) {
   if (busyId.value !== null) {
     return
@@ -212,7 +250,7 @@ async function run(id: number, action: (id: number) => Promise<ApiEnvelope<Addre
                   name: t('account.addresses.label', { number: index + 1 }),
                 })
               "
-              @click="run(address.id, deleteAddress)"
+              @click="askDelete(address)"
             >
               <DeleteIcon class="size-4" aria-hidden="true" />
               {{ t('account.addresses.delete') }}
@@ -258,4 +296,15 @@ async function run(id: number, action: (id: number) => Promise<ApiEnvelope<Addre
       @save="save"
     />
   </BaseModal>
+
+  <ConfirmDialog
+    v-model:open="isDeleteOpen"
+    :title="t('account.addresses.deleteConfirm.title')"
+    :hint="t('account.addresses.deleteConfirm.hint')"
+    :confirm-label="t('account.addresses.deleteConfirm.yes')"
+    :cancel-label="t('account.addresses.deleteConfirm.no')"
+    :loading="deleting !== null && busyId === deleting.id"
+    :error="deleteError"
+    @confirm="confirmDelete"
+  />
 </template>

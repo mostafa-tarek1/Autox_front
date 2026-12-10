@@ -28,3 +28,22 @@ describe('the landing hero in Urdu', () => {
     wrapper.unmount()
   })
 })
+
+describe('the landing hero buttons', () => {
+  it('sends a supplier to «تواصل معنا»: the admin creates supplier accounts (C-03)', async () => {
+    useFakeApi(() => ({ status: 404 }))
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:any(.*)*', component: defineComponent({ render: () => null }) }],
+    })
+    const wrapper = mount(LandingHero, { global: { plugins: [router, i18n] } })
+    await flushPromises()
+
+    const links = wrapper.findAll('a').map((link) => [link.text(), link.attributes('href')])
+    expect(links).toEqual([
+      ['انشاء حساب تاجر', '/register'],
+      ['انشاء حساب مورد', '/contact'],
+    ])
+    wrapper.unmount()
+  })
+})

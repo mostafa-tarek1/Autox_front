@@ -19,6 +19,7 @@ import { formatIban } from '@/components/account/validators'
 import DashboardDrawer from '@/components/dashboard/shared/DashboardDrawer.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import OtpDialog from '@/components/ui/OtpDialog.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { useLocalizedText } from '@/composables/useLocalizedText'
@@ -43,7 +44,8 @@ import { ApiError, type ApiEnvelope } from '@/services/api/client'
  * account shows «مرفوض» with the admin's reason, and editing it sends it for review again; a
  * rejected edit shows «تم رفض التعديل» with its reason while the account keeps working (spec 022).
  * The default is picked among the approved ones (withdrawals preselect it). At the API's `max`
- * adding is disabled and the card says why. Every add and edit is confirmed with an SMS code.
+ * adding is disabled and the card says why. Every add and edit is confirmed with an SMS code; a
+ * deletion is asked about first (decision 4).
  *
  * `drawer`: the supplier profile adds an account in a side panel that ends on "تم ارسال بيانات
  * الحساب" (Figma "Add Account" 1212:12819); editing stays a dialog there too (1330:14657).
@@ -246,6 +248,42 @@ async function resendCode(): Promise<void> {
   challenge.value = await requestBankAccountCode(props.scope)
 }
 
+/** The account whose «حذف» was pressed: nothing is deleted before the trader confirms. */
+const deleting = ref<ApiBankAccount | null>(null)
+const deleteError = ref('')
+const isDeleteOpen = computed({
+  get: () => deleting.value !== null,
+  set: (open) => {
+    if (!open && busyId.value === null) {
+      deleting.value = null
+    }
+  },
+})
+
+function askDelete(account: ApiBankAccount): void {
+  deleteError.value = ''
+  deleting.value = account
+}
+
+/** Closes on success; a refusal stays in the dialog with the API's message. */
+async function confirmDelete(): Promise<void> {
+  const account = deleting.value
+  if (!account || busyId.value !== null) {
+    return
+  }
+  busyId.value = account.id
+  deleteError.value = ''
+  listError.value = ''
+  try {
+    apply((await deleteBankAccount(props.scope, account.id)).data)
+    deleting.value = null
+  } catch (caught) {
+    deleteError.value = errorMessage(caught)
+  } finally {
+    busyId.value = null
+  }
+}
+
 async function run(
   id: number,
   action: (scope: PayoutScope, id: number) => Promise<ApiEnvelope<BankAccountList>>,
@@ -413,7 +451,7 @@ async function run(
             class="text-error!"
             :aria-label="t('account.bank.deleteAccount', { name: bankName(account.bank_name) })"
             :disabled="busyId !== null"
-            @click="run(account.id, deleteBankAccount)"
+            @click="askDelete(account)"
           >
             <template #icon><DeleteIcon class="size-5" aria-hidden="true" /></template>
             {{ t('account.bank.delete') }}
@@ -498,6 +536,17 @@ async function run(
       />
     </div>
   </DashboardDrawer>
+
+  <ConfirmDialog
+    v-model:open="isDeleteOpen"
+    :title="t('account.bank.deleteConfirm.title')"
+    :hint="t('account.bank.deleteConfirm.hint')"
+    :confirm-label="t('account.bank.deleteConfirm.yes')"
+    :cancel-label="t('account.bank.deleteConfirm.no')"
+    :loading="deleting !== null && busyId === deleting.id"
+    :error="deleteError"
+    @confirm="confirmDelete"
+  />
 
   <OtpDialog
     v-model:open="isOtpOpen"

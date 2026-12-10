@@ -88,8 +88,10 @@ async function fillForm(wrapper: VueWrapper, amount: string) {
   await wrapper.get('input[type="tel"]').setValue('500000000')
   await wrapper.get('input[type="number"]').setValue(amount)
   await wrapper.get('input[type="radio"][value="tabby"]').setValue(true)
-  const boxes = wrapper.findAll('input[type="checkbox"]')
-  await boxes[boxes.length - 1]?.setValue(true)
+  // «معادلة الفاتورة», then the terms.
+  for (const box of wrapper.findAll('input[type="checkbox"]')) {
+    await box.setValue(true)
+  }
 }
 
 describe('«انشاء قسيمة شراء»', () => {
@@ -133,6 +135,23 @@ describe('«انشاء قسيمة شراء»', () => {
       customer_phone: '500000000',
     })
     expect(wrapper.getComponent(VoucherSuccessModal).props('open')).toBe(true)
+  })
+
+  it('creates nothing until «معادلة الفاتورة» is ticked (bug 21)', async () => {
+    const { wrapper, requests } = await mountView(CreateVoucherView, '/vouchers/create', () => ({
+      data: quote('1000'),
+    }))
+    vi.useFakeTimers()
+
+    await fillForm(wrapper, '1000')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+    await wrapper.findAll('input[type="checkbox"]')[0]!.setValue(false)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('يجب تأكيد مراجعة معادلة الفاتورة')
+    expect(requests.map((request) => request.path)).toEqual(['vouchers/quote'])
   })
 
   it('says the limits when the total is outside them, and sends nothing', async () => {

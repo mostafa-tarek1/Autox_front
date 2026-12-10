@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { useFakeApi } from '@/__tests__/support/fakeApi'
+import { useFakeApi, type FakeReply } from '@/__tests__/support/fakeApi'
 import { i18n } from '@/plugins/i18n'
-import type { WalletEntry } from '@/services/api/wallet'
+import type { WalletEntry, Withdrawal } from '@/services/api/wallet'
 import WalletView from '@/views/account/WalletView.vue'
 
 const Page = defineComponent({ render: () => null })
@@ -31,8 +31,14 @@ function entry(id: number, overrides: Partial<WalletEntry> = {}): WalletEntry {
   }
 }
 
-async function mountWallet() {
+async function mountWallet(
+  withdrawals: Withdrawal[] = [],
+  onCancel: () => FakeReply = () => ({ status: 404 }),
+) {
   const server = useFakeApi((request) => {
+    if (request.path.endsWith('/cancel')) {
+      return onCancel()
+    }
     if (request.path.startsWith('wallet?')) {
       return {
         data: {
@@ -61,7 +67,9 @@ async function mountWallet() {
       return { data: 'التاريخ,نوع العملية' }
     }
     if (request.path === 'withdrawals?page=1') {
-      return { data: { withdrawals: [], meta: { current_page: 1, last_page: 1, total: 0 } } }
+      return {
+        data: { withdrawals, meta: { current_page: 1, last_page: 1, total: withdrawals.length } },
+      }
     }
     return { status: 404 }
   })
@@ -109,5 +117,92 @@ describe('wallet', () => {
 
     expect(requests.at(-1)?.path).toBe('wallet/export?from=2026-12-01&to=2026-12-02')
     expect(click).toHaveBeenCalled()
+  })
+})
+
+const PENDING: Withdrawal = {
+  reference: 'WD-2026-0001',
+  amount: '500.00',
+  status: { value: 'pending', label: 'قيد المراجعة' },
+  payout_account: {
+    iban_masked: 'SA03 **** 7519',
+    iban_last4: '7519',
+    account_holder: 'فهد العتيبي',
+    bank_name: 'مصرف الإنماء',
+  },
+  can_cancel: true,
+  decision_reason: null,
+  transfer_reference: null,
+  receipt_url: null,
+  created_at: '2026-12-09T10:00:00+03:00',
+  decided_at: null,
+  cancelled_at: null,
+}
+
+const CANCELLED: Withdrawal = {
+  ...PENDING,
+  status: { value: 'cancelled', label: 'ملغى' },
+  can_cancel: false,
+  cancelled_at: '2026-12-10T10:00:00+03:00',
+}
+
+function dialogButton(label: string): HTMLButtonElement | undefined {
+  return [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+    (button) => button.textContent?.trim() === label,
+  )
+}
+
+async function pressCancel(wrapper: VueWrapper): Promise<void> {
+  const cancel = wrapper.findAll('button').find((button) => button.text() === 'إلغاء الطلب')
+  await cancel!.trigger('click')
+  await flushPromises()
+}
+
+describe('«إلغاء الطلب» on a withdrawal', () => {
+  it('asks first, and leaves the request on «لا»', async () => {
+    const { wrapper, requests } = await mountWallet([PENDING], () => ({ data: CANCELLED }))
+
+    await pressCancel(wrapper)
+
+    expect(document.body.querySelector('[role="dialog"] h2')?.textContent).toBe('إلغاء طلب السحب؟')
+    dialogButton('لا')!.click()
+    await flushPromises()
+
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(requests.some((request) => request.path.endsWith('/cancel'))).toBe(false)
+  })
+
+  it('cancels on «نعم», closes the dialog and reads the balance again', async () => {
+    const { wrapper, requests } = await mountWallet([PENDING], () => ({ data: CANCELLED }))
+    const reads = () => requests.filter((request) => request.path.startsWith('wallet?')).length
+    const before = reads()
+
+    await pressCancel(wrapper)
+    dialogButton('نعم، ألغِ الطلب')!.click()
+    await flushPromises()
+
+    expect(requests.find((request) => request.path.endsWith('/cancel'))).toMatchObject({
+      method: 'POST',
+      path: 'withdrawals/WD-2026-0001/cancel',
+    })
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(wrapper.findAll('button').some((button) => button.text() === 'إلغاء الطلب')).toBe(false)
+    expect(reads()).toBe(before + 1)
+  })
+
+  it("stays open with the API's message once the admin has decided", async () => {
+    const { wrapper } = await mountWallet([PENDING], () => ({
+      status: 409,
+      message: 'لم يعد بالإمكان إلغاء هذا الطلب.',
+      data: { code: 'withdrawal_not_pending' },
+    }))
+
+    await pressCancel(wrapper)
+    dialogButton('نعم، ألغِ الطلب')!.click()
+    await flushPromises()
+
+    expect(document.body.querySelector('[role="dialog"] [role="alert"]')?.textContent).toBe(
+      'لم يعد بالإمكان إلغاء هذا الطلب.',
+    )
   })
 })

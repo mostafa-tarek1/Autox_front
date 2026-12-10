@@ -145,6 +145,7 @@
         "amount": "Enter an amount greater than zero",
         "terms": "You must accept the terms and conditions",
         "provider": "Choose an installment method",
+        "invoiceMatches": "You must confirm the invoice breakdown",
         "limits": "The final amount is outside the gateway limits ({min} to {max} SAR)."
       },
       "installmentMethod": "Choose an installment method",

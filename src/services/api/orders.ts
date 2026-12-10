@@ -219,6 +219,8 @@ export interface ApiReturnRequest {
 /** A return in the trader's list (spec 023 §10): the request with its order, item and part. */
 export interface ApiReturnListEntry extends ApiReturnRequest {
   order_reference: string
+  /** When the order was placed (the orders list's `requested_at`); not sent by every API yet. */
+  order_requested_at?: string | null
   order_item_id: number
   label: string
   part: OrderPart
@@ -471,14 +473,16 @@ function formKey(keys: Readonly<Record<string, string>>, prefix: string, value: 
 export function toReturnRequest(
   request: ApiReturnRequest,
   item: Pick<ShipmentItem, 'part'>,
-  orderReference: string,
+  order: { reference: string; requestedAt?: string | null },
   formatDate: DateFormatter,
 ): ReturnRequest {
   return {
     id: request.reference,
-    orderId: orderReference,
-    orderNumber: orderReference,
-    date: formatDate(request.created_at),
+    orderId: order.reference,
+    orderNumber: order.reference,
+    // «تاريخ الطلب» is the order's date (owner's decision 7); the request's own date stands in
+    // until the API sends the order's.
+    date: formatDate(order.requestedAt ?? request.created_at),
     // The design names all three («تحت المراجعة», «تم الرفض», «تم استرجاع الطلب»).
     status: RETURN_STATUS[request.status.value],
     part: `${item.part.name} · ${item.part.number}`,

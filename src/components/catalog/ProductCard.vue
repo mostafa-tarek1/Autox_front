@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import ArrowDownIcon from '@/assets/icons/arrow-down-01--stroke-standard.svg'
 import DiscountIcon from '@/assets/icons/discount--solid-rounded.svg'
 import HotPriceIcon from '@/assets/icons/hot-price--solid-rounded.svg'
 import TickIcon from '@/assets/icons/tick-02--solid-rounded.svg'
+import AlternativesPopover from '@/components/catalog/AlternativesPopover.vue'
 import PartTags from '@/components/catalog/PartTags.vue'
 import BaseChip from '@/components/ui/BaseChip.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
@@ -17,7 +17,8 @@ import type { Product } from '@/types/catalog'
  * Search result card (Figma "product card" 1024:7577). The supplier shows as «الشركة رقم N» only, and
  * the part as its type with the country of origin next to it.
  * - `default`: white card; the cheapest offer gets an accent outline and, when the part has
- *   alternatives, the collapsible "القطع البديلة" panel below it.
+ *   alternatives, the "القطع البديلة" row whose panel floats over the results below it
+ *   (AlternativesPopover).
  * - `alternative`: a card inside that panel (thin border + soft shadow, whole-riyal price).
  */
 const props = withDefaults(
@@ -33,9 +34,6 @@ const emit = defineEmits<{ 'update:alternativeQuantity': [product: Product, quan
 const quantity = defineModel<number>('quantity', { default: 0 })
 const { t } = useI18n()
 const localized = useLocalizedText()
-
-const panelId = useId()
-const isExpanded = ref(false)
 
 const isAlternative = computed(() => props.variant === 'alternative')
 const alternatives = computed(() => (isAlternative.value ? [] : (props.product.alternatives ?? [])))
@@ -116,35 +114,11 @@ const cardClass = computed(() => {
       </div>
     </div>
 
-    <div
+    <AlternativesPopover
       v-if="alternatives.length"
-      class="flex flex-col rounded-xl border-[0.5px] border-accent/50 bg-surface p-3"
-      :class="isExpanded && 'gap-6'"
+      :label="t('catalog.alternatives.for', { part: product.partNumber })"
     >
-      <button
-        type="button"
-        class="flex w-full items-center gap-2 rounded-lg text-start text-button text-primary transition-colors"
-        :class="isExpanded && 'bg-white p-2'"
-        :aria-expanded="isExpanded"
-        :aria-controls="panelId"
-        @click="isExpanded = !isExpanded"
-      >
-        <span class="flex-1">{{ t('catalog.alternatives.title') }}</span>
-        <span class="sr-only">
-          {{ isExpanded ? t('catalog.alternatives.hide') : t('catalog.alternatives.show') }}
-        </span>
-        <ArrowDownIcon
-          class="size-5 shrink-0 text-ink transition-transform"
-          :class="isExpanded && 'rotate-180'"
-          aria-hidden="true"
-        />
-      </button>
-      <ul
-        v-if="isExpanded"
-        :id="panelId"
-        class="flex flex-col gap-4"
-        :aria-label="t('catalog.alternatives.for', { part: product.partNumber })"
-      >
+      <ul class="flex flex-col gap-4">
         <li v-for="alternative in alternatives" :key="alternative.id">
           <ProductCard
             :product="alternative"
@@ -154,6 +128,6 @@ const cardClass = computed(() => {
           />
         </li>
       </ul>
-    </div>
+    </AlternativesPopover>
   </article>
 </template>

@@ -111,7 +111,7 @@ const limitsError = computed(() => {
   })
 })
 
-const errors = computed<Partial<Record<Field | 'acceptedTerms', string>>>(() => {
+const errors = computed<Partial<Record<Field | 'invoiceMatches' | 'acceptedTerms', string>>>(() => {
   const local = submitted.value
     ? {
         customerName: form.customerName.trim()
@@ -120,6 +120,11 @@ const errors = computed<Partial<Record<Field | 'acceptedTerms', string>>>(() => 
         phone: /^5\d{8}$/.test(form.phone) ? undefined : t('billing.voucherForm.errors.phone'),
         amount: amountValue.value ? undefined : t('billing.voucherForm.errors.amount'),
         provider: form.provider ? undefined : t('billing.voucherForm.errors.provider'),
+        // «معادلة الفاتورة» (spec 013): the trader confirms the amount, the fee and what the
+        // customer pays before the link goes out (owner's decision, bug 21).
+        invoiceMatches: form.invoiceMatches
+          ? undefined
+          : t('billing.voucherForm.errors.invoiceMatches'),
         acceptedTerms: form.acceptedTerms ? undefined : t('billing.voucherForm.errors.terms'),
       }
     : {}
@@ -266,7 +271,7 @@ async function submit(): Promise<void> {
         :error="errors.amount"
         required
       />
-      <CheckboxField v-model="form.invoiceMatches">{{
+      <CheckboxField v-model="form.invoiceMatches" :error="errors.invoiceMatches">{{
         t('billing.voucherForm.invoiceMatches')
       }}</CheckboxField>
       <hr class="my-[11px] border-line" />

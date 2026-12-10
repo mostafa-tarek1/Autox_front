@@ -237,7 +237,7 @@ describe('orders API', () => {
         photos: [],
       }) as ApiReturnRequest
     const part = { part: { id: 12, number: '81110-06A40', name: 'فانوس كامري' } }
-    const shown = (entry: ApiReturnRequest) => toReturnRequest(entry, part, 'X', formatDate)
+    const shown = (entry: ApiReturnRequest) => toReturnRequest(entry, part, { reference: 'X' }, formatDate)
 
     expect(shown(request({ value: 'broken', label: 'مكسورة' }))).toMatchObject({
       reasonKey: 'returns.form.reasons.damaged',
@@ -248,6 +248,34 @@ describe('orders API', () => {
       reasonKey: undefined,
       reason: 'متأخرة',
     })
+  })
+
+  it("dates a return card with its order's date, the request's until the API sends it", () => {
+    const request = {
+      reference: 'HQZMFQ7SVG',
+      type: { value: 'return', label: 'إرجاع' },
+      reason: null,
+      note: null,
+      quantity: 1,
+      status: { value: 'open', label: 'مفتوح' },
+      decision_reason: null,
+      refunded: null,
+      created_at: '2026-11-20T06:31:00.000000Z',
+      decided_at: null,
+      photos: [],
+    } as ApiReturnRequest
+    const part = { part: { id: 12, number: '81110-06A40', name: 'فانوس كامري' } }
+
+    const withOrderDate = toReturnRequest(
+      request,
+      part,
+      { reference: 'X', requestedAt: '2026-11-02T09:00:00.000000Z' },
+      formatDate,
+    )
+    expect(withOrderDate.date).toBe('date:2026-11-02T09:00:00.000000Z')
+    expect(toReturnRequest(request, part, { reference: 'X' }, formatDate).date).toBe(
+      'date:2026-11-20T06:31:00.000000Z',
+    )
   })
 
   it('cancels the chosen items in one request, all or none', async () => {

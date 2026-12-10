@@ -49,7 +49,14 @@ async function loadMore(): Promise<void> {
     }
     loaded.value = [
       ...loaded.value,
-      ...returns.map((entry) => toReturnRequest(entry, entry, entry.order_reference, formatDate)),
+      ...returns.map((entry) =>
+        toReturnRequest(
+          entry,
+          entry,
+          { reference: entry.order_reference, requestedAt: entry.order_requested_at },
+          formatDate,
+        ),
+      ),
     ]
     nextPage.value = meta.current_page < meta.last_page ? meta.current_page + 1 : null
   } catch (caught) {

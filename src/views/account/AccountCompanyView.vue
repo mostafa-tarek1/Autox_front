@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
@@ -16,16 +16,27 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { useDateTime } from '@/composables/useDateTime'
 import { openProtectedFile } from '@/composables/useProtectedFile'
-import { cancelChangeRequest, requestProfileChange } from '@/services/api/account'
+import {
+  cancelChangeRequest,
+  requestDocumentChange,
+  requestProfileChange,
+} from '@/services/api/account'
+import {
+  acceptedExtensions,
+  DEFAULT_REGISTRATION_REQUIREMENTS,
+  fetchRegistrationRequirements,
+  type RegistrationRequirements,
+} from '@/services/api/auth'
 import { ApiError } from '@/services/api/client'
 import { useAuthStore } from '@/stores/auth'
 
 /**
  * «معلومات المؤسسة»: the company details and the documents on file. Changes are a request to the
  * admin (`POST traders/me/change-requests/profile`): nothing changes until it is approved, one
- * request at a time, and a waiting request can be withdrawn.
+ * request at a time, and a waiting request can be withdrawn. A document's pencil picks a file that
+ * goes alone in such a request (the details form has no documents).
  */
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const auth = useAuthStore()
 const errorMessage = useApiErrorMessage()
 const { formatDateTime } = useDateTime()
@@ -91,6 +102,94 @@ async function openDocument(document: { type: string; url?: string | null }): Pr
     openingType.value = null
   }
 }
+
+const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
+/** The document whose pencil was pressed, then the one being sent. */
+const replacingType = ref<string | null>(null)
+const uploadingType = ref<string | null>(null)
+/** The picker offers the API's types; the picked file is checked against the current limits. */
+const accept = acceptedExtensions(DEFAULT_REGISTRATION_REQUIREMENTS.accepted_types).join(',')
+let limits: Promise<RegistrationRequirements> | null = null
+
+/** The size limit is an admin setting: read once, the API's defaults if it cannot be read. */
+function documentLimits(): Promise<RegistrationRequirements> {
+  limits ??= fetchRegistrationRequirements()
+    .then((read) =>
+      read.max_file_kb > 0 && acceptedExtensions(read.accepted_types).length
+        ? read
+        : DEFAULT_REGISTRATION_REQUIREMENTS,
+    )
+    .catch(() => {
+      limits = null
+      return DEFAULT_REGISTRATION_REQUIREMENTS
+    })
+  return limits
+}
+
+/** Why the file cannot go (its type or size), as registration says it; `''` when it can. */
+function fileRefusal(file: File, requirements: RegistrationRequirements): string {
+  const extensions = acceptedExtensions(requirements.accepted_types)
+  const extension = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`
+  if (!extensions.includes(extension)) {
+    const names = [...new Set(extensions.map((name) => name.slice(1)))]
+      .filter((name) => name !== 'jpeg')
+      .map((name) => name.toUpperCase())
+    const types = new Intl.ListFormat(locale.value, { type: 'disjunction' }).format(names)
+    return t('auth.errors.fileType', { types })
+  }
+  if (file.size > requirements.max_file_kb * 1024) {
+    return t('auth.errors.fileSize', {
+      size: Math.round((requirements.max_file_kb / 1024) * 10) / 10,
+    })
+  }
+  return ''
+}
+
+function pickReplacement(document: { type: string }): void {
+  if (uploadingType.value || !fileInput.value) {
+    return
+  }
+  replacingType.value = document.type
+  void documentLimits()
+  fileInput.value.value = ''
+  fileInput.value.click()
+}
+
+/**
+ * Sends the picked file as a change request: the waiting request then shows above the details,
+ * as one sent from the form does. A refusal (`409 change_request_open`, `422` on the file) shows
+ * in the card's error line.
+ */
+async function replaceDocument(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  const type = replacingType.value
+  input.value = ''
+  replacingType.value = null
+  if (!file || !type || uploadingType.value) {
+    return
+  }
+  uploadingType.value = type
+  listError.value = ''
+  try {
+    const refusal = fileRefusal(file, await documentLimits())
+    if (refusal) {
+      listError.value = refusal
+      return
+    }
+    auth.account = (await requestDocumentChange(type, file)).data
+    isSentOpen.value = true
+  } catch (caught) {
+    const fieldError =
+      caught instanceof ApiError
+        ? (caught.fieldErrors[`documents.${type}`]?.[0] ?? caught.fieldErrors.documents?.[0])
+        : undefined
+    listError.value = fieldError ?? errorMessage(caught)
+  } finally {
+    uploadingType.value = null
+  }
+}
+
 const pendingRequests = computed(() => auth.account?.pending_change_requests ?? [])
 
 const FIELDS: Record<string, keyof CompanyFormValues> = {
@@ -217,9 +316,12 @@ async function withdraw(id: number): Promise<void> {
               <span class="flex items-center gap-2 text-primary">
                 <button
                   type="button"
-                  class="transition-opacity hover:opacity-70"
-                  :aria-label="t('account.company.replaceDocument', { name: documentName(document) })"
-                  @click="startEditing"
+                  class="transition-opacity hover:opacity-70 aria-busy:opacity-50"
+                  :aria-label="
+                    t('account.company.replaceDocument', { name: documentName(document) })
+                  "
+                  :aria-busy="uploadingType === document.type || undefined"
+                  @click="pickReplacement(document)"
                 >
                   <EditIcon class="size-4" aria-hidden="true" />
                 </button>
@@ -236,6 +338,13 @@ async function withdraw(id: number): Promise<void> {
               </span>
             </li>
           </ul>
+          <input
+            ref="fileInput"
+            type="file"
+            class="hidden"
+            :accept="accept"
+            @change="replaceDocument"
+          />
         </dd>
       </div>
     </AccountDetailList>

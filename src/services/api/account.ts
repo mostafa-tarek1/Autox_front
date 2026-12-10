@@ -87,16 +87,32 @@ export function verifyPhoneChange(
 }
 
 /**
- * Asks the admin to change the company details (multipart: `organization_name`,
- * `commercial_register`, `vat_number`, `documents[...]`); only what differs is kept. `409
- * change_request_open` (one pending per kind), `422 nothing_to_change`, `409
- * organization_registered`.
+ * Asks the admin to change the company details (multipart, every part optional:
+ * `organization_name`, `commercial_register`, `vat_number`, `unified_number`, `national_address`,
+ * `documents[<type>]`); only what differs is kept. `409 change_request_open` (one pending per
+ * kind), `422 nothing_to_change`, `409 organization_registered`, `422` on a field
+ * (`documents.<type>` for a file).
  */
 export function requestProfileChange(form: FormData): Promise<ApiEnvelope<TraderAccount>> {
   return apiEnvelope<TraderAccount>('traders/me/change-requests/profile', {
     method: 'POST',
     body: form,
   })
+}
+
+/**
+ * One document replaced, as a change request the admin reviews: `documents[<type>]` alone
+ * (`commercial_register`, `vat_certificate`, `national_address`). PDF, JPEG or PNG up to the
+ * registration requirements' `max_file_kb` (an admin setting, 5120 by default), else `422` on
+ * `documents.<type>`. The document on file stays until the request is approved.
+ */
+export function requestDocumentChange(
+  type: string,
+  file: File,
+): Promise<ApiEnvelope<TraderAccount>> {
+  const form = new FormData()
+  form.append(`documents[${type}]`, file)
+  return requestProfileChange(form)
 }
 
 export function cancelChangeRequest(id: number): Promise<ApiEnvelope<TraderAccount>> {
