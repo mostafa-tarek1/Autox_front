@@ -278,8 +278,8 @@ const statusOptions = computed(() =>
         </p>
       </div>
 
-      <!-- Phones: the list has no card, so the pagination follows it. -->
-      <div v-if="lastPage > 1" class="max-w-full self-center overflow-x-auto pb-1 md:hidden">
+      <!-- Below xl the list is cards with no white card around them, so the pagination follows it. -->
+      <div v-if="lastPage > 1" class="max-w-full self-center overflow-x-auto pb-1 xl:hidden">
         <BasePagination v-model="page" :total="lastPage" />
       </div>
     </section>

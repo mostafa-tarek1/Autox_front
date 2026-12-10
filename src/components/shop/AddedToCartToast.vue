@@ -24,7 +24,7 @@ const { isVisible } = useAddedToCartToast()
       <div
         v-if="isVisible"
         role="status"
-        class="fixed inset-x-0 top-6 z-50 mx-auto flex w-[301px] max-w-[calc(100vw-2rem)] items-center gap-3 rounded-2xl bg-white p-4 shadow-[0_4px_16px_rgb(0_0_0/0.16)]"
+        class="fixed inset-x-0 top-6 z-50 mx-auto flex w-[301px] max-w-[calc(100vw-2rem)] items-center gap-3 rounded-2xl bg-white p-4 shadow-soft"
       >
         <span
           class="grid size-[52px] shrink-0 place-items-center rounded-xl bg-surface text-primary"

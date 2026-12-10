@@ -49,26 +49,37 @@ const suggestions = ref<Product[]>([])
 const totalResults = ref(0)
 const lastPage = ref(1)
 const isLoading = ref(false)
+/** Set once a load has answered: the pre-rendered page shows no "nothing found". */
+const hasLoaded = ref(false)
 const loadError = ref('')
 const cart = useCartStore()
 const toast = useAddedToCartToast()
 
-/** A search with no part shows "المنتج غير متوفر حاليا" and the API's suggestions instead. */
-const isUnavailable = computed(
-  () => Boolean(term.value) && !isLoading.value && !loadError.value && !results.value.length,
+const isEmpty = computed(
+  () => hasLoaded.value && !isLoading.value && !loadError.value && !results.value.length,
 )
+/**
+ * A search with no part shows "المنتج غير متوفر حاليا" and the API's suggestions instead. With a
+ * sidebar filter on, the page keeps its sidebar (so the filter can be cleared) and says nothing
+ * matches.
+ */
+const isUnavailable = computed(() => Boolean(term.value) && !brandSelection.value && isEmpty.value)
 
 /**
- * The cart line a card adds to: its offer's line, or for a part-level card (an alternative, a
- * suggestion: the cart adds the part's cheapest offer) a line of the same part.
+ * The cart line a card shows and changes: the line of the offer it adds. A part-level card (an
+ * alternative, a suggestion) adds its part's cheapest offer, which the cart remembers; before it
+ * has added one, the part's line from «المورد 1», the cheapest offer, never another supplier's.
  */
 function lineFor(product: Product | undefined) {
   if (!product) {
     return undefined
   }
-  return product.offerId !== undefined
-    ? cart.lineForOffer(product.offerId)
-    : cart.items.find((item) => item.partNumber === product.partNumber)
+  const offerId = cart.offerOf(product)
+  return offerId !== undefined
+    ? cart.lineForOffer(offerId)
+    : cart.items.find(
+        (item) => item.partNumber === product.partNumber && item.supplierPosition === 1,
+      )
 }
 
 function quantityOf(product: Product | undefined): number {
@@ -120,6 +131,7 @@ async function load(): Promise<void> {
   } finally {
     if (current === request) {
       isLoading.value = false
+      hasLoaded.value = true
     }
   }
 }
@@ -132,8 +144,11 @@ async function loadFilters(): Promise<void> {
   }
 }
 
+/** An empty search clears the term: the page browses the catalog again. */
 function search(value: string): void {
-  remember(value)
+  if (value) {
+    remember(value)
+  }
   term.value = value
   if (page.value === 1) {
     void load()
@@ -236,6 +251,9 @@ watch(locale, () => {
       </p>
       <p v-if="isLoading && !results.length" class="py-12 text-body-md text-secondary" role="status">
         {{ t('catalog.loading') }}
+      </p>
+      <p v-else-if="isEmpty" class="py-12 text-body-md text-secondary" role="status">
+        {{ t('catalog.noResults') }}
       </p>
 
       <ul class="flex w-full flex-col gap-4" :class="isLoading && 'opacity-60'">

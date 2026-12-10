@@ -148,14 +148,33 @@ export const useCartStore = defineStore('cart', () => {
     return offerId === undefined ? undefined : items.value.find((item) => item.offerId === offerId)
   }
 
+  /** The offer each part-level card added, by part id: its part's cheapest offer at the time. */
+  const partOffers = ref<Record<number, number>>({})
+
+  /**
+   * The offer a card adds: its own, or for a part-level card (an alternative, a suggestion) the
+   * one it added last; `undefined` until such a card adds one.
+   */
+  function offerOf(product: Product): number | undefined {
+    if (product.offerId !== undefined) {
+      return product.offerId
+    }
+    return product.partId === undefined ? undefined : partOffers.value[product.partId]
+  }
+
   /**
    * Adds an offer (`POST cart/items`; the same offer again adds to its line). A part-level card
-   * (an alternative) adds its cheapest offer, «المورد 1» on the part's page.
+   * (an alternative) adds its cheapest offer, «المورد 1» on the part's page, and remembers it so
+   * the card shows that line rather than another supplier's line of the same part.
    */
   function add(product: Product, quantity = 1): Promise<boolean> {
     return enqueue(async () => {
       const offerId = product.offerId ?? (await cheapestOffer(product.partId))
-      return addCartItem(offerId, quantity)
+      const next = await addCartItem(offerId, quantity)
+      if (product.offerId === undefined && product.partId !== undefined) {
+        partOffers.value = { ...partOffers.value, [product.partId]: offerId }
+      }
+      return next
     })
   }
 
@@ -244,6 +263,7 @@ export const useCartStore = defineStore('cart', () => {
     stock,
     lineTotal,
     lineForOffer,
+    offerOf,
     add,
     setQuantity,
     remove,

@@ -6,7 +6,10 @@ import CancelCircleIcon from '@/assets/icons/cancel-circle--stroke-standard.svg'
 import SearchSolidIcon from '@/assets/icons/search-01--solid-standard.svg'
 import BaseButton from '@/components/ui/BaseButton.vue'
 
-/** Home search card (Figma "search" 753:9137): heading, part-number search and recent searches. */
+/**
+ * Home search card (Figma "search" 753:9137): heading, part-number search and recent searches.
+ * Searching with an empty box emits an empty term: the page goes back to browsing.
+ */
 defineProps<{ recent: string[] }>()
 const emit = defineEmits<{
   search: [term: string]
@@ -23,10 +26,7 @@ function searchRecent(item: string): void {
 }
 
 function submit(): void {
-  const value = term.value.trim()
-  if (value) {
-    emit('search', value)
-  }
+  emit('search', term.value.trim())
 }
 </script>
 

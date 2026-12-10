@@ -74,6 +74,12 @@ const orderStyles: Record<OrderStatus, ChipStyle> = {
     text: 'text-ink',
     iconColor: 'text-orange',
   },
+  // Not in the design: the API's label in a plain grey pill.
+  other: {
+    surface: 'bg-secondary/10',
+    text: 'text-secondary',
+    iconColor: '',
+  },
 }
 
 const returnStyles: Record<ReturnStatus, ChipStyle> = {

@@ -61,7 +61,7 @@ const payTarget = computed(() =>
       class="flex flex-col gap-4 rounded-lg bg-surface px-4 py-3 lg:flex-row lg:items-center lg:justify-between"
     >
       <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <OrderStatusChip :status="entry.status" />
+        <OrderStatusChip :status="entry.status" :label="entry.statusLabel" />
         <OrderMeta
           v-if="entry.paymentDeadline"
           :icon="PaymentIcon"

@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent } from 'vue'
 
 import { useFakeApi } from '@/__tests__/support/fakeApi'
-import { resetPublicContacts, toSocialLinks, usePublicContacts } from '@/composables/usePublicContacts'
+import {
+  resetPublicContacts,
+  toSocialLinks,
+  usePublicContacts,
+  whatsappLink,
+} from '@/composables/usePublicContacts'
 
 const mounted: VueWrapper[] = []
 afterEach(() => {
@@ -12,6 +17,12 @@ afterEach(() => {
 })
 
 describe('the public contacts', () => {
+  it('links a WhatsApp chat with the country code, however the admin typed the number', () => {
+    expect(whatsappLink('+966 55 123 4567')).toBe('https://wa.me/966551234567')
+    expect(whatsappLink('00966551234567')).toBe('https://wa.me/966551234567')
+    expect(whatsappLink('0551234567')).toBe('https://wa.me/966551234567')
+  })
+
   it("finds the design's network by the icon name or the address, and drops the others", () => {
     expect(
       toSocialLinks([

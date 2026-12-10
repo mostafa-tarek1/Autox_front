@@ -7,6 +7,7 @@ import { useRouter } from 'vue-router'
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import InfoIcon from '@/assets/icons/information-circle--solid-rounded.svg'
 import CartIcon from '@/assets/icons/shopping-cart-01--duotone-rounded.svg'
+import { orderLink } from '@/components/orders/orderLink'
 import CartSupplierGroup from '@/components/shop/CartSupplierGroup.vue'
 import CheckoutLayout from '@/components/shop/CheckoutLayout.vue'
 import DeliveryAddressCard from '@/components/shop/DeliveryAddressCard.vue'
@@ -26,6 +27,8 @@ const auth = useAuthStore()
 
 const showAddressError = ref(false)
 const isSentDialogOpen = ref(false)
+/** Reference of the order the availability request created: «متابعة حالة الطلب» opens it. */
+const sentOrderId = ref('')
 const isPartialDialogOpen = ref(false)
 /** Set when a purchase was refused because the stock changed; the cart shows the new state. */
 const isStockChanged = ref(false)
@@ -49,23 +52,17 @@ const actionLabel = computed(() => {
 })
 
 /**
- * Blocked while a line is no longer available (the cart says so and the button is disabled).
- * Needs a saved delivery address first (the card asks for it when there is none), then (C-253):
+ * Blocked while a line is no longer available (the cart says so and the button is disabled), then
+ * (C-253):
  * - Everything in stock: the order is created at once, then paid.
  * - Nothing in stock: the lines go to their suppliers to confirm availability; each answers in the
  *   orders list, where the buyer pays the confirmed parts.
  * - A mix: a notice that the unconfirmed parts stay in the cart, then the in-stock ones become an
  *   order that is paid; the rest wait in the cart for their availability request.
+ * Only buying needs a saved delivery address (C-159), see `buyInStock`.
  */
 async function submit(): Promise<void> {
   if (isBlocked.value || isSubmitting.value) {
-    return
-  }
-  const account = auth.account ?? (await auth.loadAccount().catch(() => null))
-  if (account && !account.address_complete) {
-    showAddressError.value = true
-    await nextTick()
-    document.getElementById('delivery-address')?.scrollIntoView({ behavior: 'smooth' })
     return
   }
   if (stock.value === 'all') {
@@ -77,11 +74,27 @@ async function submit(): Promise<void> {
   }
 }
 
+/**
+ * False, with the address card's error in view, while the account has no delivery address: the
+ * card asks for it there.
+ */
+async function hasAddress(): Promise<boolean> {
+  const account = auth.account ?? (await auth.loadAccount().catch(() => null))
+  if (!account || account.address_complete) {
+    return true
+  }
+  showAddressError.value = true
+  await nextTick()
+  document.getElementById('delivery-address')?.scrollIntoView({ behavior: 'smooth' })
+  return false
+}
+
 async function sendAvailabilityRequest(): Promise<void> {
   isSubmitting.value = true
   actionError.value = ''
   try {
     const result = await cart.requestAvailability()
+    sentOrderId.value = result.status === 'sent' ? result.orderId : ''
     isSentDialogOpen.value = result.status === 'sent'
     actionError.value = result.status === 'failed' ? result.message || t('errors.generic') : ''
   } finally {
@@ -90,11 +103,15 @@ async function sendAvailabilityRequest(): Promise<void> {
 }
 
 /**
- * Creates the order from the in-stock lines (`POST cart/purchases`) and opens its payment. If the
- * stock changed meanwhile nothing is bought: the cart shows which lines now need confirmation. If
- * a line became unavailable nothing is bought either: it is marked and blocks the cart.
+ * Creates the order from the in-stock lines (`POST cart/purchases`) and opens its payment, once
+ * the account has a delivery address. If the stock changed meanwhile nothing is bought: the cart
+ * shows which lines now need confirmation. If a line became unavailable nothing is bought either:
+ * it is marked and blocks the cart.
  */
 async function buyInStock(): Promise<void> {
+  if (!(await hasAddress())) {
+    return
+  }
   isSubmitting.value = true
   actionError.value = ''
   try {
@@ -116,9 +133,10 @@ function continueToPayment(): void {
   void buyInStock()
 }
 
+/** «متابعة حالة الطلب»: the order the request created, or the orders list without its number. */
 function trackOrder(): void {
   isSentDialogOpen.value = false
-  router.push({ name: 'orders' })
+  void router.push(sentOrderId.value ? orderLink(sentOrderId.value) : { name: 'orders' })
 }
 </script>
 

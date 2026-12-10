@@ -20,6 +20,7 @@ import {
   cancelOrderItems,
   collectOrders,
   fetchOrder,
+  isReference,
   orderOf,
   toOrderRequest,
   type Order,
@@ -31,7 +32,8 @@ import { mapWithLimit } from '@/services/api/types'
  * The trader's orders (Figma 653:15290): open ones under «الطلبات الحالية», closed ones under
  * «الطلبات المنتهية», newest first, each with its items per supplier («المورد N»). More are read
  * on demand. `?order=` shows that one order on its own tab, its number in the search box: the
- * design's «تفاصيل الطلب» (there is no order page).
+ * design's «تفاصيل الطلب» (there is no order page). The API has no search: the box filters the
+ * orders read so far, and a whole reference typed in it is shown as `?order=` shows it.
  */
 const ORDERS_PER_LOAD = 10
 
@@ -52,14 +54,18 @@ const isLoading = ref(true)
 const error = ref('')
 const search = ref('')
 const isPolicyOpen = ref(false)
+/** The order whose card opened the return policy: its shipments carry the policy's text. */
+const policyOrder = ref('')
+
+/** The number searched for: «#7KQ2 M9XH4P» is «7KQ2M9XH4P». */
+const term = computed(() => search.value.replace(/[#\s]/g, '').toUpperCase())
 
 /** An order whose items were all deleted («حذف الطلب») has nothing left to show. */
-const orders = computed(() => {
-  const term = search.value.trim().toUpperCase()
-  return loaded.value.filter(
-    (order) => order.sellers.length > 0 && (!term || order.number.includes(term)),
-  )
-})
+const orders = computed(() =>
+  loaded.value.filter(
+    (order) => order.sellers.length > 0 && (!term.value || order.number.includes(term.value)),
+  ),
+)
 
 let generation = 0
 
@@ -109,7 +115,10 @@ async function loadFocused(reference: string): Promise<void> {
   isLoading.value = true
   error.value = ''
   nextPage.value = null
-  search.value = reference
+  // A reference typed in the box stays as typed («#…»).
+  if (term.value !== reference.toUpperCase()) {
+    search.value = reference
+  }
   try {
     const order = focusedOrder?.reference === reference ? focusedOrder : await fetchOrder(reference)
     if (current !== generation) {
@@ -205,12 +214,25 @@ async function confirmCancel(): Promise<void> {
   }
 }
 
-/** Typing another number leaves the one order for the whole list, filtered as usual. */
-watch(search, (term) => {
-  if (focused.value && term.trim().toUpperCase() !== focused.value.toUpperCase()) {
+/**
+ * A whole reference is read on its own (`?order=`), whatever page it is on and on its own tab;
+ * typing another number leaves the one order for the whole list, filtered as usual.
+ */
+watch(term, (typed) => {
+  if (typed === focused.value.toUpperCase()) {
+    return
+  }
+  if (isReference(typed)) {
+    void router.replace({ query: { ...route.query, order: typed } })
+  } else if (focused.value) {
     void router.replace({ query: { ...route.query, order: undefined } })
   }
 })
+
+function showPolicy(order: string): void {
+  policyOrder.value = order
+  isPolicyOpen.value = true
+}
 
 onMounted(reload)
 watch([tab, focused], reload)
@@ -243,7 +265,7 @@ watch(locale, reload)
           :invoice-loading="invoice.loadingFor.value === order.id"
           :cancelling-seller="isCancelling ? cancelTarget?.seller.id : undefined"
           @invoice="invoice.open(order.id)"
-          @show-policy="isPolicyOpen = true"
+          @show-policy="showPolicy(order.id)"
           @cancel-seller="(seller, name) => askCancel(order, seller, name)"
         />
       </li>
@@ -256,16 +278,17 @@ watch(locale, reload)
       {{ t('orders.loading') }}
     </p>
     <p v-else-if="!error" class="rounded-3xl bg-white p-10 text-center text-body-md text-secondary">
-      {{ t('orders.empty') }}
+      {{ term ? t('orders.empty') : t('orders.none') }}
     </p>
-    <div v-if="nextPage !== null && (orders.length || error)" class="flex justify-center">
+    <!-- Older orders stay reachable while none of those read so far matches the search. -->
+    <div v-if="nextPage !== null && (loaded.length || error)" class="flex justify-center">
       <BaseButton variant="outline" :loading="isLoading" @click="loadMore">
         {{ error ? t('shop.payment.retry') : t('orders.loadMore') }}
       </BaseButton>
     </div>
   </div>
 
-  <ReturnPolicyDialog v-model:open="isPolicyOpen" />
+  <ReturnPolicyDialog v-model:open="isPolicyOpen" :order="policyOrder" />
   <OrderCancelDialog
     v-model:open="isCancelOpen"
     :seller="cancelTarget?.name ?? ''"

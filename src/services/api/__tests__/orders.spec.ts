@@ -5,12 +5,15 @@ import { orderItem } from '@/__tests__/support/payments'
 import {
   cancelOrderItems,
   collectOrders,
+  isReference,
   openReturn,
   orderOf,
   partDetails,
   sellerStatus,
+  toReturnRequest,
   toSellerOrders,
   withIssue,
+  type ApiReturnRequest,
   type Order,
   type OrderItem,
   type OrderListEntry,
@@ -144,6 +147,29 @@ describe('orders API', () => {
     )
     expect(sellerStatus([{ status: 'paid' }, { status: 'lapsed' }])).toBe('paid')
     expect(sellerStatus([{ status: 'unavailable' }])).toBe('quantityUnavailable')
+    expect(sellerStatus([{ status: 'unavailable' }, { status: 'lapsed' }])).toBe(
+      'quantityUnavailable',
+    )
+    // «سقط التأكيد» is not «الكمية غير متوفرة»: the design has no state for it.
+    expect(sellerStatus([{ status: 'lapsed' }, { status: 'lapsed' }])).toBe('other')
+  })
+
+  it("shows a supplier whose items all lapsed with the API's label, and its whole amount", () => {
+    const lapsed = (id: number, total: number) => ({
+      ...item(id, 'المورد 1', 'lapsed', total),
+      status_label: 'سقط التأكيد',
+    })
+    const [group, other] = toSellerOrders(
+      order([lapsed(1, 50), lapsed(2, 70), item(3, 'المورد 2', 'unavailable', 30)]),
+      formatDate,
+    )
+
+    expect(group).toMatchObject({ status: 'other', statusLabel: 'سقط التأكيد', total: 120 })
+    expect(other).toMatchObject({
+      status: 'quantityUnavailable',
+      statusLabel: undefined,
+      total: 30,
+    })
   })
 
   it('groups items by «المورد N» in number order, without dropped items in the total', () => {
@@ -185,6 +211,43 @@ describe('orders API', () => {
     expect(groups[0]).toMatchObject({ cancellable: [1, 2], total: 120 })
     expect(groups[0]?.items.map((line) => line.id)).toEqual(['1', '2', '3'])
     expect(groups[1]?.cancellable).toEqual([])
+  })
+
+  it('knows a whole reference from part of one', () => {
+    expect(isReference('7KQ2M9XH4P')).toBe(true)
+    expect(isReference('7KQ2M9XH4')).toBe(false)
+    expect(isReference('7kq2m9xh4p')).toBe(false)
+    // 0, 1, I, L and O are not in the alphabet.
+    expect(isReference('7KQ2M9XH40')).toBe(false)
+  })
+
+  it("names a return's reason in the form's words, and keeps the API's for one it does not know", () => {
+    const request = (reason: ApiReturnRequest['reason'], type = 'return') =>
+      ({
+        reference: 'HQZMFQ7SVG',
+        type: { value: type, label: type === 'return' ? 'إرجاع' : 'لم تصل' },
+        reason,
+        note: null,
+        quantity: 1,
+        status: { value: 'open', label: 'مفتوح' },
+        decision_reason: null,
+        refunded: null,
+        created_at: '2026-11-20T06:31:00.000000Z',
+        decided_at: null,
+        photos: [],
+      }) as ApiReturnRequest
+    const part = { part: { id: 12, number: '81110-06A40', name: 'فانوس كامري' } }
+    const shown = (entry: ApiReturnRequest) => toReturnRequest(entry, part, 'X', formatDate)
+
+    expect(shown(request({ value: 'broken', label: 'مكسورة' }))).toMatchObject({
+      reasonKey: 'returns.form.reasons.damaged',
+      reason: 'مكسورة',
+    })
+    expect(shown(request(null, 'not_received')).reasonKey).toBe('returns.form.types.notReceived')
+    expect(shown(request({ value: 'late' as never, label: 'متأخرة' }))).toMatchObject({
+      reasonKey: undefined,
+      reason: 'متأخرة',
+    })
   })
 
   it('cancels the chosen items in one request, all or none', async () => {

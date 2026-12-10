@@ -16,7 +16,8 @@ import BrandThumb from './BrandThumb.vue'
 /**
  * Mini cart opened from the navbar cart button (Figma "cart" 173:1645).
  * The navbar is shared, so it is mounted there by the layout owner. A line that can no longer be
- * ordered shows "غير متاحة" in place of its price; it is removed from the cart page.
+ * ordered shows "غير متاحة" in place of its price; it is removed from the cart page. The minus at
+ * 1 takes an available line out (quantity 0), as on the cart page.
  */
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
@@ -80,7 +81,6 @@ const { items } = storeToRefs(cart)
             <PriceTag tone="ink" size="md" :amount="item.unitPrice" class="whitespace-nowrap" />
             <QuantityStepper
               variant="surface"
-              :min="1"
               :model-value="item.quantity"
               size="sm"
               @update:model-value="cart.setQuantity(item.id, $event)"

@@ -108,8 +108,8 @@ export interface Payment {
   redirect_url?: string
   /** The rate the fee was worked out at, `"0"` for transfers and the wallet (spec 023 §4). */
   fee_percent?: string
-  /** Bank transfer only, always in AutoX's name. */
-  bank?: TransferBank
+  /** Bank transfer only, always in AutoX's name; `null` while the platform's account is not set. */
+  bank?: TransferBank | null
   receipts?: TransferReceipt[]
   shortfall_deadline_at?: string | null
   /** Bank transfer in `short` only (`total - received`). */

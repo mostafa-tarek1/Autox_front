@@ -47,18 +47,40 @@ const accounts = ref<BankAccountChoice[]>([])
 const isLoading = ref(true)
 const loadError = ref('')
 
-/** A positive amount within the balance, and at least the minimum the API takes. */
+/** Above zero but under the smallest amount the API takes (`min_withdrawal`). */
+function isBelowMinimum(value: string): boolean {
+  const requested = Number(value)
+  return requested > 0 && requested < minimum.value
+}
+
+/** A positive amount, at least the minimum, and within the balance. */
 const withdrawableAmount: Validator = (value) => {
   const requested = Number(value)
-  if (!(requested > 0) || requested < minimum.value) {
+  if (!(requested > 0)) {
     return { key: 'wallet.withdrawForm.amountInvalid' }
+  }
+  if (isBelowMinimum(value)) {
+    return { key: 'wallet.withdrawForm.amountBelowMinimum', params: { min: minimum.value } }
   }
   return requested > balance.value ? { key: 'wallet.withdrawForm.amountTooHigh' } : null
 }
 
-const { values, errors, check } = useFormValidation(
+const validation = useFormValidation(
   { amount: '', bankAccountId: '' },
   { amount: [required, withdrawableAmount], bankAccountId: [required] },
+)
+const { values, check } = validation
+
+/** The minimum is written as the page writes money («1,000»): validator params are plain numbers. */
+const errors = computed(() =>
+  validation.errors.value.amount && isBelowMinimum(values.amount)
+    ? {
+        ...validation.errors.value,
+        amount: t('wallet.withdrawForm.amountBelowMinimum', {
+          min: minimum.value.toLocaleString('en-US', { maximumFractionDigits: 2 }),
+        }),
+      }
+    : validation.errors.value,
 )
 
 onMounted(async () => {

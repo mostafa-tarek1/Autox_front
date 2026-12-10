@@ -1,4 +1,4 @@
-import { createI18n } from 'vue-i18n'
+import { createI18n, type PluralizationRule } from 'vue-i18n'
 
 import arCommon from '@/locales/ar/common.json'
 
@@ -67,6 +67,23 @@ export function readStoredLocale(): AppLocale {
   }
 }
 
+const arabicCategories = new Intl.PluralRules('ar')
+/** The forms of an Arabic plural message; any other count (0, 11–99, 100 up) takes the last. */
+const ARABIC_FORMS: readonly Intl.LDMLPluralRule[] = ['one', 'two', 'few']
+
+/**
+ * Arabic counts (CLDR) by their last two digits: «قطعة واحدة | قطعتان | {count} قطع | {count}
+ * قطعة» is 1, 2, 3–10 (and 103…) and the rest. A message with another number of forms keeps
+ * vue-i18n's rule. Call it with the count: `t(key, count)` or `t(key, { count })`.
+ */
+const arabicPlural: PluralizationRule = (choice, choicesLength, orgRule) => {
+  if (choicesLength !== ARABIC_FORMS.length + 1) {
+    return orgRule ? orgRule(choice, choicesLength) : 0
+  }
+  const index = ARABIC_FORMS.indexOf(arabicCategories.select(Math.abs(choice)))
+  return index >= 0 ? index : ARABIC_FORMS.length
+}
+
 export const i18n = createI18n({
   legacy: false,
   /**
@@ -76,6 +93,8 @@ export const i18n = createI18n({
   locale: DEFAULT_LOCALE,
   fallbackLocale: DEFAULT_LOCALE,
   messages: loadMessages() as Record<AppLocale, MessageSchema>,
+  // English and Urdu: vue-i18n's own singular | plural.
+  pluralRules: { ar: arabicPlural },
 })
 
 let storedLocaleApplied = false

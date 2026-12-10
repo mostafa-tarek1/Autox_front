@@ -29,7 +29,8 @@ import { amount } from '@/services/api/types'
  * A bank transfer payment (`?payment=REFERENCE`, spec 009 §5): AutoX's account, the amount, the
  * payment code for the transfer note and the deadline, then the receipt. After a short transfer
  * (`short`) the same page asks for the rest («اعادة الدفع»). Once the receipt is in, or when the
- * payment no longer takes one, the payment's own page follows it.
+ * payment no longer takes one, the payment's own page follows it. A payment the API sends without
+ * AutoX's account (`bank: null`) says so instead of the form.
  */
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -190,6 +191,14 @@ watch(locale, () => {
         :field-errors="fieldErrors"
         @submit="upload"
       />
+      <p
+        v-else
+        class="flex items-center gap-2 rounded-xl bg-error/10 p-3 text-body-md text-ink"
+        role="alert"
+      >
+        <AlertIcon class="size-5 shrink-0 text-error" aria-hidden="true" />
+        {{ t('shop.bankTransfer.noBank') }}
+      </p>
     </template>
     <ShopCard v-else body-class="flex flex-col items-center gap-4 px-6 py-12 text-center">
       <p v-if="state === 'loading'" class="text-body-md text-secondary" role="status">

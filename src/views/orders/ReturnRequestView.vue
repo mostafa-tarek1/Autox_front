@@ -21,6 +21,7 @@ import {
   fetchShipments,
   openReturn,
   partDetails,
+  RETURN_REASON_KEYS,
   type OrderShipments,
   type ReturnReason,
   type ReturnType,
@@ -32,12 +33,9 @@ import { amount } from '@/services/api/types'
  * the API says can be returned now are offered, up to what is left to refund. A return needs a
  * reason and photos; «other» needs a note. `?type=not_received` opens the report.
  */
-const REASONS: Array<{ value: ReturnReason; key: string }> = [
-  { value: 'broken', key: 'damaged' },
-  { value: 'wrong_part', key: 'wrongPart' },
-  { value: 'not_as_described', key: 'notAsDescribed' },
-  { value: 'other', key: 'other' },
-]
+const REASONS = Object.entries(RETURN_REASON_KEYS) as Array<[ReturnReason, string]>
+/** What the API takes when it does not say (spec 011): the drop area's own default too. */
+const DEFAULT_TYPES = ['png', 'jpg', 'jpeg', 'pdf']
 
 const props = defineProps<{ id: string }>()
 const { t, locale } = useI18n()
@@ -64,8 +62,17 @@ const serverError = ref('')
 const fieldErrors = ref<Record<string, string[]>>({})
 
 const limits = computed(() => shipments.value?.photo_limits ?? { count: 3, kb: 5120, types: [] })
-const accept = computed(() =>
-  limits.value.types.length ? limits.value.types.map((ext) => `.${ext}`).join(',') : undefined,
+const types = computed(() => (limits.value.types.length ? limits.value.types : DEFAULT_TYPES))
+const accept = computed(() => types.value.map((ext) => `.${ext}`).join(','))
+/** The drop area's hint: «JPG أو PNG أو PDF · 1 من 3». */
+const photosHint = computed(() =>
+  t('returns.form.photosCount', {
+    types: new Intl.ListFormat(locale.value, { type: 'disjunction' }).format(
+      types.value.map((ext) => ext.toUpperCase()),
+    ),
+    count: photos.value.length,
+    max: limits.value.count,
+  }),
 )
 const isReturn = computed(() => type.value === 'return')
 const typeOptions = computed(() => [
@@ -73,7 +80,7 @@ const typeOptions = computed(() => [
   { value: 'not_received' as const, label: t('returns.form.types.notReceived') },
 ])
 const reasonOptions = computed(() =>
-  REASONS.map(({ value, key }) => ({ value, label: t(`returns.form.reasons.${key}`) })),
+  REASONS.map(([value, key]) => ({ value, label: t(`returns.form.reasons.${key}`) })),
 )
 
 async function load(): Promise<void> {
@@ -259,7 +266,7 @@ async function submit(): Promise<void> {
                 ? t('returns.form.photos', { max: limits.count })
                 : t('returns.form.photosOptional', { max: limits.count })
             "
-            :hint="t('returns.form.photosCount', { count: photos.length, max: limits.count })"
+            :hint="photosHint"
             :error="photoError"
             :accept="accept"
             :max-size-mb="limits.kb / 1024"

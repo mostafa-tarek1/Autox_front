@@ -75,16 +75,32 @@ export function usePublicContacts() {
     contacts.value = await loadContacts()
   })
 
-  function field(name: 'phone' | 'email'): string {
+  function field(name: 'phone' | 'email' | 'whatsapp'): string {
     const { contact, footer } = contacts.value
     return contact?.[name]?.trim() || footer?.[name]?.trim() || ''
   }
 
   const phone = computed(() => field('phone'))
   const email = computed(() => field('email'))
+  const whatsapp = computed(() => field('whatsapp'))
   const phoneHref = computed(() => `tel:${phone.value.replace(/[^\d+]/g, '')}`)
+  const whatsappHref = computed(() => whatsappLink(whatsapp.value))
   const socials = computed(() => toSocialLinks(contacts.value.footer?.social_links))
   const vatNumber = computed(() => contacts.value.footer?.vat_number?.trim() ?? '')
 
-  return { phone, phoneHref, email, socials, vatNumber }
+  return { phone, phoneHref, email, whatsapp, whatsappHref, socials, vatNumber }
+}
+
+/**
+ * A WhatsApp chat link (`https://wa.me/<international number>`). The admin may type the number
+ * as `+966…`, `00966…` or a Saudi local `05…`: wa.me takes the country code without `+` or `00`.
+ */
+export function whatsappLink(number: string): string {
+  let digits = number.replace(/\D/g, '')
+  if (digits.startsWith('00')) {
+    digits = digits.slice(2)
+  } else if (/^05\d{8}$/.test(digits)) {
+    digits = `966${digits.slice(1)}`
+  }
+  return `https://wa.me/${digits}`
 }

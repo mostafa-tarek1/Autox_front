@@ -187,6 +187,21 @@ describe('cart store', () => {
     ])
   })
 
+  it('remembers the offer a part-level card added, so the card finds that line', async () => {
+    useCartServer([], (request) =>
+      request.path === 'catalog/parts/9'
+        ? { data: { part: {}, offers: [{ id: 91 }, { id: 92 }] } }
+        : undefined,
+    )
+    const cart = useCartStore()
+    const partCard: Product = { ...product, id: 'part-9', offerId: undefined, partId: 9 }
+
+    expect(cart.offerOf(product)).toBe(70)
+    expect(cart.offerOf(partCard)).toBeUndefined()
+    await cart.add(partCard)
+    expect(cart.offerOf(partCard)).toBe(91)
+  })
+
   it('keeps the server message when a change is refused, and shows the cart as it is', async () => {
     useCartServer([line(1, 'المورد 1', 100, 1)], (request) =>
       request.method === 'POST' && request.path === 'cart/items'

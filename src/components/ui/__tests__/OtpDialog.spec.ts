@@ -59,6 +59,17 @@ describe('OTP dialog', () => {
     expect(wrapper.emitted('confirmed')).toBeUndefined()
   })
 
+  it('centres the title and the subtitle, as the trader and supplier designs do', async () => {
+    await mountDialog(vi.fn<(code: string) => Promise<void>>())
+
+    const title = document.body.querySelector('[role="dialog"] h2')!
+    const subtitle = document.body.querySelector('[role="dialog"] form > p')!
+    expect(title.textContent?.trim()).toBe('ادخال كود OTP')
+    // Even padding on both sides: the close button's space would push the title off-centre.
+    expect([...title.classList]).toEqual(expect.arrayContaining(['text-center', 'px-10']))
+    expect(subtitle.classList).toContain('text-center')
+  })
+
   it('counts down to the time the server takes another code', async () => {
     const resend = vi.fn<() => Promise<void>>().mockResolvedValue()
     mount(OtpDialog, {

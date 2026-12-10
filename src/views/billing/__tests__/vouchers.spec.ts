@@ -315,6 +315,19 @@ describe('«قسائم الشراء»', () => {
     expect(requests.filter((request) => request.path.includes('search=0500&'))).toEqual([])
   })
 
+  it('pages the cards wherever they show (below xl), not on phones only', async () => {
+    const { wrapper } = await mountTransactions()
+
+    const cards = wrapper.get('ul.xl\\:hidden')
+    expect(cards.findAll('li')).toHaveLength(2)
+    const pagers = wrapper.findAllComponents({ name: 'BasePagination' })
+    expect(pagers).toHaveLength(2)
+    const [inTable, underCards] = pagers.map((pager) => pager.element.parentElement!)
+    expect(inTable!.closest('.xl\\:block')).not.toBeNull()
+    expect(underCards!.classList).toContain('xl:hidden')
+    expect(underCards!.className).not.toMatch(/\b(sm|md|lg):hidden\b/)
+  })
+
   it('downloads the CSV of the same filters', async () => {
     const { wrapper, requests } = await mountTransactions()
     const createObjectURL = vi.fn<() => string>(() => 'blob:vouchers')

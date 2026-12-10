@@ -12,6 +12,7 @@ import type { CarBrand, CatalogFilter, PartType } from '@/types/catalog'
 /**
  * Sidebar filter of the search results: a car brand, then within it a type ("أصلي / تجاري") and a
  * country of origin, each optional and combined (`car_brand_id`, `part_type`, `origin_country_id`).
+ * Picking a brand filters by it alone and opens its options; picking it again clears the filter.
  * Picking an option again clears it.
  */
 const props = defineProps<{ brands: CarBrand[] }>()
@@ -32,8 +33,28 @@ const filteredBrands = computed(() => {
     : props.brands
 })
 
-function toggle(brandId: string): void {
-  expandedId.value = expandedId.value === brandId ? null : brandId
+function pickBrand(brandId: string): void {
+  if (isBrandActive(brandId)) {
+    selection.value = null
+    expandedId.value = null
+    return
+  }
+  selection.value = { brandId, partType: null, countryId: null }
+  expandedId.value = brandId
+}
+
+function isBrandActive(brandId: string): boolean {
+  return selection.value?.brandId === brandId
+}
+
+/** A picked brand takes the options' active look: a thin accent border. */
+function brandClasses(brandId: string): string {
+  if (isBrandActive(brandId)) {
+    return 'rounded-xl border-[0.5px] border-accent bg-surface'
+  }
+  return expandedId.value === brandId
+    ? 'border-b-[0.6px] border-transparent bg-surface'
+    : 'border-b-[0.6px] border-line hover:border-transparent'
 }
 
 function current(brandId: string): CatalogFilter {
@@ -99,10 +120,11 @@ const option =
         <li v-for="brand in filteredBrands" :key="brand.id">
           <button
             type="button"
-            class="group flex h-[64.6px] w-full items-center justify-between gap-3.5 border-b-[0.6px] border-line px-2 py-3 transition-colors hover:border-transparent hover:bg-surface"
-            :class="expandedId === brand.id && 'border-transparent bg-surface'"
+            class="group flex h-[64.6px] w-full items-center justify-between gap-3.5 px-2 py-3 transition-colors hover:bg-surface"
+            :class="brandClasses(brand.id)"
             :aria-expanded="expandedId === brand.id"
-            @click="toggle(brand.id)"
+            :aria-pressed="isBrandActive(brand.id)"
+            @click="pickBrand(brand.id)"
           >
             <span class="flex items-center gap-2">
               <span
@@ -119,7 +141,11 @@ const option =
               </span>
               <span
                 class="text-body-md transition-colors group-hover:text-primary"
-                :class="expandedId === brand.id ? 'text-primary' : 'text-secondary'"
+                :class="
+                  expandedId === brand.id || isBrandActive(brand.id)
+                    ? 'text-primary'
+                    : 'text-secondary'
+                "
                 >{{ localized(brand.name) }}</span
               >
             </span>

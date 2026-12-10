@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 
 import ArrowLeftIcon from '@/assets/icons/arrow-left-01--stroke-standard.svg'
 import UserIcon from '@/assets/icons/user--duotone-rounded.svg'
@@ -12,13 +12,23 @@ defineProps<{ activeSection: string }>()
 const { t } = useI18n()
 const isMenuOpen = ref(false)
 
-/** In-page anchors of the landing page, in navbar order (start → end). */
+/** The landing page's sections, in navbar order (start → end). */
 const links = [
   { id: 'top', key: 'home' },
   { id: 'about', key: 'about' },
   { id: 'features', key: 'features' },
   { id: 'testimonials', key: 'testimonials' },
 ] as const
+
+/**
+ * In-page anchors on the landing page; the header is also the guests' on the contact, terms and
+ * privacy pages, where each link opens the landing page at its section.
+ */
+const route = useRoute()
+const onLanding = computed(() => route.name === 'landing')
+function sectionTarget(id: string) {
+  return onLanding.value ? { href: `#${id}` } : { to: { name: 'landing', hash: `#${id}` } }
+}
 </script>
 
 <template>
@@ -31,14 +41,15 @@ const links = [
       <nav :aria-label="t('nav.mainMenu')" class="hidden lg:block">
         <ul class="flex items-center gap-2">
           <li v-for="link in links" :key="link.id">
-            <a
-              :href="`#${link.id}`"
+            <component
+              :is="onLanding ? 'a' : RouterLink"
+              v-bind="sectionTarget(link.id)"
               class="block p-2 text-button transition-colors hover:text-primary"
               :class="activeSection === link.id ? 'text-primary' : 'text-secondary'"
               :aria-current="activeSection === link.id ? 'true' : undefined"
             >
               {{ t(`public.landing.nav.${link.key}`) }}
-            </a>
+            </component>
           </li>
         </ul>
       </nav>
@@ -82,14 +93,15 @@ const links = [
     >
       <ul class="page-container flex flex-col py-2">
         <li v-for="link in links" :key="link.id">
-          <a
-            :href="`#${link.id}`"
+          <component
+            :is="onLanding ? 'a' : RouterLink"
+            v-bind="sectionTarget(link.id)"
             class="block rounded-lg p-3 text-button"
             :class="activeSection === link.id ? 'bg-surface text-primary' : 'text-secondary'"
             @click="isMenuOpen = false"
           >
             {{ t(`public.landing.nav.${link.key}`) }}
-          </a>
+          </component>
         </li>
         <li class="p-3 sm:hidden"><LanguageSwitcher align="start" placement="top" /></li>
       </ul>

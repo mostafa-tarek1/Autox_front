@@ -141,13 +141,13 @@ async function requestAgain(): Promise<void> {
     v-model:open="open"
     tone="surface"
     panel-class="max-w-[582px] px-5 py-14 sm:px-10"
-    title-class="mb-4 text-h2"
+    title-class="mb-4 px-10 text-center text-h2"
     close-class="top-4 start-4"
     :dismissible="!isSubmitting"
     :title="props.title ?? t('otp.title')"
   >
     <form class="flex flex-col gap-8" novalidate @submit.prevent="submit">
-      <p class="text-body-sm text-ink">
+      <p class="text-center text-body-sm text-ink">
         <bdi>{{ subtitleText }}</bdi>
       </p>
       <div class="flex flex-col items-center gap-8">

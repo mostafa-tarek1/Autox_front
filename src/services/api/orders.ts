@@ -93,6 +93,14 @@ export interface OrderCheckout {
   blockers: Array<{ code: 'no_available_items' | 'address_incomplete'; message: string }>
 }
 
+/** The references' alphabet (spec 011): digits and capitals without 0, 1, I, L and O. */
+const REFERENCE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{10}$/
+
+/** A whole order (or return) reference, in capitals: another one is a `404` from its route. */
+export function isReference(value: string): boolean {
+  return REFERENCE.test(value)
+}
+
 export function fetchOrder(reference: string): Promise<Order> {
   return api<Order>(`orders/${encodeURIComponent(reference)}`)
 }
@@ -179,6 +187,20 @@ export type ShipmentStage =
   'in_transit' | 'received' | 'settled' | 'cancelled' | 'on_hold' | 'refunded'
 export type ReturnType = 'return' | 'not_received'
 export type ReturnReason = 'broken' | 'wrong_part' | 'not_as_described' | 'other'
+
+/** The return form's wording of each reason (`returns.form.reasons.<key>`): the design's. */
+export const RETURN_REASON_KEYS: Readonly<Record<ReturnReason, string>> = {
+  broken: 'damaged',
+  wrong_part: 'wrongPart',
+  not_as_described: 'notAsDescribed',
+  other: 'other',
+}
+
+/** The return form's wording of each type (`returns.form.types.<key>`). */
+const RETURN_TYPE_KEYS: Readonly<Record<ReturnType, string>> = {
+  return: 'return',
+  not_received: 'notReceived',
+}
 
 export interface ApiReturnRequest {
   reference: string
@@ -318,7 +340,8 @@ function isDropped(item: OrderItem): boolean {
 
 /**
  * One supplier's items, as the orders list shows them: what the trader can do next decides the
- * status, payable items first.
+ * status, payable items first. Items that lapsed only («سقط التأكيد») have no design state:
+ * `other`, shown with the API's label.
  */
 export function sellerStatus(items: Array<Pick<OrderItem, 'status'>>): UiOrderStatus {
   const has = (status: OrderItemStatus) => items.some((item) => item.status === status)
@@ -334,7 +357,7 @@ export function sellerStatus(items: Array<Pick<OrderItem, 'status'>>): UiOrderSt
   if (has('paid')) {
     return 'paid'
   }
-  return 'quantityUnavailable'
+  return has('unavailable') ? 'quantityUnavailable' : 'other'
 }
 
 /**
@@ -382,7 +405,8 @@ export function withIssue(
 /**
  * `formatDeadline` gives each seller's payment deadline; `issue`, the latest payment's trouble.
  * Items the trader cancelled are gone, as the design's «حذف الطلب» removes them; a seller left
- * with none is not shown.
+ * with none is not shown. Dropped items leave the total, unless all of them were dropped: the
+ * design then still shows the group's amount.
  */
 export function toSellerOrders(
   order: Order,
@@ -395,15 +419,16 @@ export function toSellerOrders(
       .filter((item) => item.status === 'available' && item.payment_deadline_at)
       .map((item) => item.payment_deadline_at as string)
       .sort()
+    const payable = items.filter((item) => !isDropped(item))
+    const status = sellerStatus(items)
     return {
       id: `${order.reference}:${label}`,
       seller: label,
       position: supplierNumber(label),
-      ...withIssue(sellerStatus(items), items, issue),
+      ...withIssue(status, items, issue),
+      statusLabel: status === 'other' ? items[0]?.status_label : undefined,
       total: roundMoney(
-        items
-          .filter((item) => !isDropped(item))
-          .reduce((sum, item) => sum + amount(item.line_total), 0),
+        (payable.length ? payable : items).reduce((sum, item) => sum + amount(item.line_total), 0),
       ),
       paymentDeadline: deadlines[0] ? formatDeadline(deadlines[0]) : undefined,
       cancellable: items.filter((item) => item.can_cancel).map((item) => item.id),
@@ -438,6 +463,11 @@ const RETURN_STATUS: Record<ApiReturnRequest['status']['value'], ReturnRequest['
   rejected: 'rejected',
 }
 
+/** `<prefix>.<key>` of `value`, when `keys` has one. */
+function formKey(keys: Readonly<Record<string, string>>, prefix: string, value: string) {
+  return Object.hasOwn(keys, value) ? `${prefix}.${keys[value]}` : undefined
+}
+
 export function toReturnRequest(
   request: ApiReturnRequest,
   item: Pick<ShipmentItem, 'part'>,
@@ -452,6 +482,10 @@ export function toReturnRequest(
     // The design names all three («تحت المراجعة», «تم الرفض», «تم استرجاع الطلب»).
     status: RETURN_STATUS[request.status.value],
     part: `${item.part.name} · ${item.part.number}`,
+    // The form's wording, as the trader picked it; without a reason («لم تصل»), the type's.
+    reasonKey: request.reason
+      ? formKey(RETURN_REASON_KEYS, 'returns.form.reasons', request.reason.value)
+      : formKey(RETURN_TYPE_KEYS, 'returns.form.types', request.type.value),
     reason: request.reason?.label ?? request.type.label,
     notes: request.note ?? '',
     rejectionReason: request.decision_reason ?? undefined,

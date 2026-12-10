@@ -28,4 +28,16 @@ describe('CartItemCard', () => {
     expect(line.text()).not.toContain('غير متاحة')
     expect(line.find('[role="group"]').exists()).toBe(true)
   })
+
+  it('takes an available line out from the minus at 1 (quantity 0)', async () => {
+    const line = mount(CartItemCard, {
+      props: { item: { ...initialCartItems[0]!, available: true, inStock: true, quantity: 1 } },
+      global: { plugins: [i18n] },
+    })
+    const minus = line.get('[role="group"] button')
+
+    expect(minus.attributes('disabled')).toBeUndefined()
+    await minus.trigger('click')
+    expect(line.emitted('update:quantity')).toEqual([[0]])
+  })
 })

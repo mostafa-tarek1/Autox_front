@@ -185,3 +185,118 @@ describe('«حذف الطلب» on a seller', () => {
     expect(bins(wrapper)).toEqual([])
   })
 })
+
+/** Ten open orders, with more on a second page. */
+function firstOfTwoPages(request: RecordedRequest): FakeReply {
+  const orders = Array.from({ length: 10 }, (_, index) => order(`7KQ2M9XH${index}A`, 'open'))
+  return request.path.startsWith('orders?')
+    ? { data: { orders, meta: { current_page: 1, last_page: 2, total: 20 } } }
+    : { status: 404 }
+}
+
+function loadMoreButton(wrapper: VueWrapper) {
+  return wrapper.findAll('button').find((button) => button.text() === 'عرض المزيد')
+}
+
+describe('searching the orders', () => {
+  it('reads a whole reference typed with «#» and shows it on its own tab, whatever page it is on', async () => {
+    const { wrapper, router, requests } = await mountOrders('/orders')
+
+    await wrapper.get('input[type="search"]').setValue('#hkg997x32v ')
+    await flushPromises()
+    await flushPromises()
+
+    expect(router.currentRoute.value.query).toEqual({ order: 'HKG997X32V', tab: 'previous' })
+    expect(requests.map((request) => request.path)).toContain('orders/HKG997X32V')
+    expect(orderNumbers(wrapper)).toEqual(['HKG997X32V'])
+    // The box keeps what was typed.
+    expect(wrapper.get<HTMLInputElement>('input[type="search"]').element.value).toBe('#hkg997x32v ')
+  })
+
+  it('keeps «عرض المزيد» while older orders remain, even when none read so far matches', async () => {
+    const { wrapper } = await mountOrders('/orders', firstOfTwoPages)
+    expect(orderNumbers(wrapper)).toHaveLength(10)
+
+    await wrapper.get('input[type="search"]').setValue('#WW7')
+
+    expect(orderNumbers(wrapper)).toEqual([])
+    expect(wrapper.text()).toContain('لا توجد طلبات مطابقة')
+    expect(loadMoreButton(wrapper)).toBeDefined()
+
+    // A «#» and spaces are not part of the number.
+    await wrapper.get('input[type="search"]').setValue('# 7KQ2M9XH3')
+    expect(orderNumbers(wrapper)).toEqual(['7KQ2M9XH3A'])
+  })
+
+  it('says there are no orders, not that none match, while nothing is searched', async () => {
+    const { wrapper } = await mountOrders('/orders', () => listOf())
+
+    expect(wrapper.text()).toContain('لا توجد طلبات')
+    expect(wrapper.text()).not.toContain('لا توجد طلبات مطابقة')
+    expect(loadMoreButton(wrapper)).toBeUndefined()
+
+    await wrapper.get('input[type="search"]').setValue('WW7')
+    expect(wrapper.text()).toContain('لا توجد طلبات مطابقة')
+  })
+})
+
+describe('a supplier whose items all lapsed', () => {
+  it("shows the API's label, not «الكمية غير متوفرة», and the group's amount", async () => {
+    const lapsed = order('HKG997X32V', 'closed')
+    lapsed.items = [{ ...orderItem(1, 115, 1), status: 'lapsed', status_label: 'سقط التأكيد' }]
+    const { wrapper } = await mountOrders('/orders?tab=previous', () => listOf(lapsed))
+
+    const card = wrapper.get('article').text()
+    expect(card).not.toContain('الكمية غير متوفرة')
+    expect(card).toMatch(/سقط التأكيد.*الاجمالي:\s*115/s)
+    expect(card).toContain('قطعة واحدة')
+  })
+})
+
+describe('«عرض سياسة استرجاع المنتجات»', () => {
+  function policyServer(policy: FakeReply) {
+    return (request: RecordedRequest): FakeReply =>
+      request.path === 'orders/WW77832EV5/shipments'
+        ? policy
+        : listOf(order('WW77832EV5', 'closed'))
+  }
+
+  async function openPolicy(wrapper: VueWrapper): Promise<HTMLElement> {
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'عرض سياسة استرجاع المنتجات')!
+      .trigger('click')
+    await flushPromises()
+    return document.body.querySelector<HTMLElement>('[role="dialog"]')!
+  }
+
+  it("shows the admin's policy from the order's shipments, line by line", async () => {
+    const { wrapper, requests } = await mountOrders(
+      '/orders?tab=previous',
+      policyServer({
+        data: {
+          order_reference: 'WW77832EV5',
+          return_policy: 'يحق لك طلب الإرجاع خلال 7 أيام من الاستلام.\nأرفق صورًا واضحة.',
+          photo_limits: { count: 3, kb: 5120, types: ['jpg', 'png', 'pdf'] },
+          items: [],
+        },
+      }),
+    )
+
+    const dialog = await openPolicy(wrapper)
+
+    expect(requests.at(-1)?.path).toBe('orders/WW77832EV5/shipments')
+    const text = dialog.querySelector('p.whitespace-pre-line')
+    expect(text?.textContent).toBe('يحق لك طلب الإرجاع خلال 7 أيام من الاستلام.\nأرفق صورًا واضحة.')
+    expect(dialog.textContent).not.toContain('شروط قبول طلب الاسترجاع')
+  })
+
+  it('falls back to the fixed text, its points bulleted, when the API has none', async () => {
+    const { wrapper } = await mountOrders('/orders?tab=previous', policyServer({ status: 500 }))
+
+    const dialog = await openPolicy(wrapper)
+
+    expect(dialog.textContent).toContain('شروط قبول طلب الاسترجاع')
+    expect(dialog.querySelector('ul')?.className).toBe('list-disc ps-5')
+  })
+})

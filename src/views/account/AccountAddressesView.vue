@@ -254,7 +254,7 @@ async function run(id: number, action: (id: number) => Promise<ApiEnvelope<Addre
       :address="formAddress"
       :cities="cities"
       :saving="isSaving"
-      :submit-label="editedAddress ? t('account.save') : t('account.addresses.submitAdd')"
+      :submit-label="editedAddress ? t('account.edit') : t('account.addresses.submitAdd')"
       @save="save"
     />
   </BaseModal>

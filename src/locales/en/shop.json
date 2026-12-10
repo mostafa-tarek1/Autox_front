@@ -110,7 +110,8 @@
       "sent": "Sent successfully",
       "paymentReference": "Payment code",
       "payBefore": "Upload the receipt before",
-      "noPayment": "Choose bank transfer on the payment page first."
+      "noPayment": "Choose bank transfer on the payment page first.",
+      "noBank": "The bank account details are not available right now. Try again later or choose another payment method."
     },
     "address": {
       "city": "City",

@@ -47,11 +47,13 @@ const { t } = useI18n()
     <dl class="grid grid-cols-1 gap-8 rounded-2xl border border-line p-3 sm:grid-cols-2">
       <div class="flex flex-col gap-2">
         <dt class="text-h4 text-ink">{{ t('returns.reason') }}</dt>
-        <dd class="text-body-md text-secondary">{{ request.reason }}</dd>
+        <dd class="text-body-md text-secondary">
+          {{ request.reasonKey ? t(request.reasonKey) : request.reason }}
+        </dd>
       </div>
       <div class="flex flex-col gap-2">
         <dt class="text-h4 text-ink">{{ t('returns.notes') }}</dt>
-        <dd class="text-body-md text-secondary">{{ request.notes }}</dd>
+        <dd class="text-body-md text-secondary">{{ request.notes.trim() || '—' }}</dd>
       </div>
     </dl>
 

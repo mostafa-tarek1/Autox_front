@@ -1,19 +1,25 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CallingIcon from '@/assets/icons/calling--stroke-rounded.svg'
 import SupportIcon from '@/assets/icons/customer-service-02--solid-standard.svg'
 import WhatsappIcon from '@/assets/icons/whatsapp--stroke-rounded.svg'
+import { usePublicContacts } from '@/composables/usePublicContacts'
 
 const { t } = useI18n()
 const isOpen = ref(false)
 
-/** Placeholder contact details until the backend settings are wired. */
-const actions = [
-  { key: 'call', href: 'tel:+966500000000', icon: CallingIcon },
-  { key: 'whatsapp', href: 'https://wa.me/966500000000', icon: WhatsappIcon },
-] as const
+/**
+ * The admin's phone and WhatsApp numbers (`GET structures/contact`, the footer's standing in for
+ * an empty one), read once mounted with the footer's: the server render has none, and an action
+ * waits for its value.
+ */
+const { phone, phoneHref, whatsapp, whatsappHref } = usePublicContacts()
+const actions = computed(() => [
+  ...(phone.value ? [{ key: 'call', href: phoneHref.value, icon: CallingIcon }] : []),
+  ...(whatsapp.value ? [{ key: 'whatsapp', href: whatsappHref.value, icon: WhatsappIcon }] : []),
+])
 
 /** The design expands the button on hover; touch screens keep the tap toggle. */
 function openOnHover(event: PointerEvent): void {
@@ -36,7 +42,7 @@ function closeOnHover(event: PointerEvent): void {
 
 <template>
   <div
-    class="fixed right-4 bottom-6 z-30 flex flex-col items-center gap-2 xl:right-8"
+    class="fixed start-4 bottom-6 z-30 flex flex-col items-center gap-2 xl:start-8"
     @pointerenter="openOnHover"
     @pointerleave="closeOnHover"
   >

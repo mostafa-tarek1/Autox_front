@@ -23,6 +23,7 @@
     },
     "search": "Search orders",
     "empty": "No matching orders",
+    "none": "No orders",
     "meta": {
       "seller": "Seller:",
       "orderNumber": "Order no.:",
@@ -30,7 +31,7 @@
       "total": "Total:",
       "paymentDeadline": "Pay by:"
     },
-    "pieces": "{count} pcs",
+    "pieces": "{count} pc | {count} pcs",
     "actions": {
       "invoice": "Invoice",
       "cancel": "Cancel order",
@@ -64,6 +65,7 @@
     "returnPolicy": {
       "open": "View the product return policy",
       "title": "Suppliers’ product return policy",
+      "loading": "Loading the return policy…",
       "sections": [
         {
           "title": "1. When a return is accepted",
@@ -114,6 +116,7 @@
     "rejectionReason": "Rejection reason",
     "photos": "Order photos",
     "photoAlt": "Order photo {index}",
+    "photoFailed": "The photo could not be loaded",
     "empty": "No return requests",
     "form": {
       "intro": "Please fill in the details below to return the order",
@@ -134,7 +137,7 @@
         "other": "Other reason"
       },
       "photoRequired": "Attach at least one photo",
-      "photosCount": "PNG or JPG · {count} of {max}",
+      "photosCount": "{types} · {count} of {max}",
       "photosFull": "You attached {max} photos, the maximum",
       "removePhoto": "Remove {name}",
       "oneItemHint": "Each return request is for one part; send another request to return another part",

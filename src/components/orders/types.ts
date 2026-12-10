@@ -12,6 +12,8 @@ export type OrderStatus =
   /** The transfer was less than the order total; the buyer pays again. */
   | 'paymentIncomplete'
   | 'paid'
+  /** A state the design does not draw (items that lapsed): the API's label, in a grey pill. */
+  | 'other'
 
 export type ReturnStatus = 'underReview' | 'rejected' | 'refunded'
 
@@ -42,6 +44,8 @@ export interface SellerOrder {
   /** The N of the API's «المورد N»: shown as the design's «الشركة رقم N». */
   position?: number
   status: OrderStatus
+  /** The API's wording of an `other` status. */
+  statusLabel?: string
   total: number
   /** `awaitingPayment`: time the confirmed stock is held until ("موعد الدفع ينتهي في"). */
   paymentDeadline?: string
@@ -70,6 +74,8 @@ export interface ReturnRequest {
   statusLabel?: string
   /** The returned part: name and number. */
   part?: string
+  /** The return form's wording of the reason (an i18n key); `reason`, the API's, when it has none. */
+  reasonKey?: string
   reason: string
   notes: string
   rejectionReason?: string

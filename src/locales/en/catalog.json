@@ -38,7 +38,8 @@
       "hide": "Hide alternative parts",
       "for": "Alternatives for {part}"
     },
-    "loading": "Loading parts…"
+    "loading": "Loading parts…",
+    "noResults": "No matching parts"
   },
   "offers": {
     "heroTitle": "Don't miss the savings. Our offers stand out!",

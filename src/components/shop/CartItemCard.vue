@@ -15,7 +15,8 @@ import type { CartAvailability, CartItem } from './types'
  * follows the quantity: "متوفر في المخزن" while the supplier's quantity covers it, otherwise
  * "يحتاج لتأكيد التوفر". The trader never sees how many the supplier holds (C-263). A line whose
  * offer was stopped or deleted reads "غير متاحة": the API sends no price for it, so the price and
- * quantity give way to a delete button, the only way past the blocked cart.
+ * quantity give way to a delete button, the only way past the blocked cart. On any other line the
+ * minus stays active at 1 and takes the line out (quantity 0), as on the search cards.
  */
 const props = defineProps<{ item: CartItem }>()
 const emit = defineEmits<{ 'update:quantity': [value: number]; remove: [] }>()
@@ -78,7 +79,6 @@ const chipClasses: Record<CartAvailability, string> = {
         v-model="quantity"
         variant="surface"
         size="sm"
-        :min="1"
         :label="t('catalog.quantityFor', { part: item.partNumber })"
       />
     </div>
