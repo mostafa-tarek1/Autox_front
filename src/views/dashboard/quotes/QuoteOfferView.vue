@@ -3,7 +3,7 @@ import BackLogoHeader from '@/components/dashboard/layout/BackLogoHeader.vue'
 import DashboardFooter from '@/components/dashboard/layout/DashboardFooter.vue'
 import SupplierLinkGate from '@/components/dashboard/links/SupplierLinkGate.vue'
 import { useSupplierLink } from '@/components/dashboard/links/useSupplierLink'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
@@ -57,7 +57,7 @@ import {
  * goes with it, so the page has no «رجوع» and its dialog only closes.
  */
 const props = defineProps<{ linkToken?: string }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
 const route = useRoute()
 const isLink = computed(() => Boolean(props.linkToken))
@@ -190,14 +190,35 @@ function opened(): void {
   void load()
 }
 
-/** The request read again after a refusal: its state changed, the price typed stays. */
+/**
+ * The request read again after a refusal (its state changed) or in another language: the price
+ * typed stays. An answer that came meanwhile (the offer sent, declined or withdrawn) is newer: it
+ * stays too.
+ */
 async function refresh(): Promise<void> {
+  const shown = rfq.value
   try {
-    rfq.value = (await source.read()) ?? rfq.value
+    const read = await source.read()
+    if (read && rfq.value === shown) {
+      rfq.value = read
+    }
   } catch {
-    // The refusal already shown says what happened.
+    // The refusal already shown says what happened; a new language keeps the request as read.
   }
 }
+
+/**
+ * The API's labels (the parts' names, types and origins) come in the UI language: read the request
+ * again when it changes, as after a refusal, so the prices typed stay. A read that failed is tried
+ * again. The first read, still on its way while the page hydrates, already asked in the stored one.
+ */
+watch(locale, () => {
+  if (rfq.value) {
+    void refresh()
+  } else if (loadError.value) {
+    void load()
+  }
+})
 
 /** A part's price of one piece in halalas, or `null` while it is not a valid amount. */
 function unitHalalas(item: SupplierQuoteItem): number | null {

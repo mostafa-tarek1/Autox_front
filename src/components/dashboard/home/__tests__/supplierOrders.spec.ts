@@ -9,6 +9,7 @@ import {
   requestDetails,
   shipmentDetails,
 } from '@/components/dashboard/home/supplierOrders'
+import { i18n } from '@/plugins/i18n'
 import type {
   AvailabilityRequest,
   AvailabilityRequestSummary,
@@ -178,6 +179,22 @@ describe('the home orders', () => {
       expect.objectContaining({ id: 2, statusLabel: 'ملغى' }),
     ])
     expect(details.customer?.address).toBe('حي تجريبي، الرياض')
+  })
+
+  it("joins the shipping address with the UI language's comma", () => {
+    const read = shipment(['received'], 'received')
+    const english = {
+      ...read,
+      shipping: { ...read.shipping, address: 'Test district', city: 'Riyadh' },
+    }
+
+    i18n.global.locale.value = 'en'
+    try {
+      expect(shipmentDetails(english).customer?.address).toBe('Test district, Riyadh')
+    } finally {
+      i18n.global.locale.value = 'ar'
+    }
+    expect(shipmentDetails(read, 'ur').customer?.address).toBe('حي تجريبي، الرياض')
   })
 
   it("details a request's items with their part and the supplier's line price", () => {

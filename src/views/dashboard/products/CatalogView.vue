@@ -48,7 +48,7 @@ import {
  *
  * The page is pre-rendered without its query: it reads it once mounted.
  */
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const errorMessage = useApiErrorMessage()
@@ -141,18 +141,25 @@ async function load(): Promise<void> {
   }
 }
 
+let baseRun = 0
+
 async function loadBaseOffer(id: number): Promise<void> {
+  const run = ++baseRun
   try {
     const offer = await findOffer(id)
+    if (run !== baseRun) {
+      return
+    }
     baseOffer.value = offer
-    if (!offer) {
-      baseError.value = t('dashboard.products.offerMissing')
-    } else if (selection[offer.partId]) {
+    baseError.value = offer ? '' : t('dashboard.products.offerMissing')
+    if (offer && selection[offer.partId]) {
       // Picked before it was known to be the offer's own part, which is now hidden.
       selection[offer.partId]!.selected = false
     }
   } catch (caught) {
-    baseError.value = errorMessage(caught)
+    if (run === baseRun) {
+      baseError.value = errorMessage(caught)
+    }
   }
 }
 
@@ -181,6 +188,18 @@ watch(query, (value) => {
   }, SEARCH_DELAY)
 })
 onBeforeUnmount(() => clearTimeout(searchTimer))
+
+/**
+ * The API's labels (the parts' names and countries) come in the UI language: read the page again
+ * when it changes, with its search, order and page, and the offer gaining alternatives. The picks,
+ * prices and quantities are kept by part.
+ */
+watch(locale, () => {
+  void load()
+  if (alternativeFor.value) {
+    void loadBaseOffer(alternativeFor.value)
+  }
+})
 
 const picked = computed(() => Object.values(selection).filter((pick) => pick.selected))
 

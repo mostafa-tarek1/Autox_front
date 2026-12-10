@@ -53,7 +53,14 @@ const unavailable = ref(false)
 const pin = ref('')
 const code = ref('')
 const newPin = ref('')
-const error = ref('')
+/** The refusal shown: the app's own copy by key, so it follows the language, or the server's text. */
+const failure = ref<{ key: string } | { text: string } | null>(null)
+const error = computed(() => {
+  if (failure.value === null) {
+    return ''
+  }
+  return 'key' in failure.value ? t(failure.value.key) : failure.value.text
+})
 const isSubmitting = ref(false)
 
 const isComplete = computed(() =>
@@ -67,18 +74,18 @@ const canSubmit = computed(() => isComplete.value && !isChecking.value && !unava
 async function check(): Promise<void> {
   isChecking.value = true
   unavailable.value = false
-  error.value = ''
+  failure.value = null
   mode.value = 'enter'
   if (!props.link) {
     unavailable.value = true
-    error.value = t('dashboard.pin.invalidLink')
+    failure.value = { key: 'dashboard.pin.invalidLink' }
     isChecking.value = false
     return
   }
   try {
     await apply(await fetchLinkGate(props.link))
   } catch (caught) {
-    error.value = errorMessage(caught)
+    failure.value = { text: errorMessage(caught) }
   } finally {
     isChecking.value = false
   }
@@ -117,7 +124,7 @@ async function apply(gate: LinkGate): Promise<void> {
       return
     default:
       unavailable.value = true
-      error.value = gate.message
+      failure.value = { text: gate.message }
   }
 }
 
@@ -139,7 +146,7 @@ async function sendCode(): Promise<void> {
       await apply(refused)
       return
     }
-    error.value = errorMessage(caught)
+    failure.value = { text: errorMessage(caught) }
   }
 }
 
@@ -149,7 +156,7 @@ function openTarget(): void {
 
 function clearError(): void {
   if (!unavailable.value) {
-    error.value = ''
+    failure.value = null
   }
 }
 
@@ -177,7 +184,7 @@ async function refuse(caught: unknown): Promise<void> {
     if (caught.code === 'pin_already_set') {
       // Another link picked the PIN meanwhile: that one opens this link too.
       mode.value = 'enter'
-      error.value = t('dashboard.pin.alreadySet')
+      failure.value = { key: 'dashboard.pin.alreadySet' }
       return
     }
     const refused = refusal(caught)
@@ -186,12 +193,13 @@ async function refuse(caught: unknown): Promise<void> {
       return
     }
     if (caught.status === 400) {
-      error.value =
-        mode.value === 'choose' ? t('dashboard.pin.wrongCode') : t('dashboard.pin.wrong')
+      failure.value = {
+        key: mode.value === 'choose' ? 'dashboard.pin.wrongCode' : 'dashboard.pin.wrong',
+      }
       return
     }
   }
-  error.value = errorMessage(caught)
+  failure.value = { text: errorMessage(caught) }
 }
 </script>
 

@@ -340,6 +340,50 @@ describe('supplier profile', () => {
     )
   })
 
+  it('reads the change requests again in a new language, leaving an open form as typed', async () => {
+    const english: SupplierChangeRequest = {
+      ...sentRequest,
+      kind_label: 'Profile change',
+      status_label: 'Awaiting review',
+      changes: [{ ...sentRequest.changes[0]!, label: 'Contact name' }],
+    }
+    const { wrapper, requests } = await mountProfile((request) =>
+      request.path.startsWith('supplier/change-requests?')
+        ? {
+            data: {
+              change_requests: [
+                request.headers.get('Accept-Language') === 'en' ? english : sentRequest,
+              ],
+              meta: { current_page: 1, last_page: 1, total: 1 },
+            },
+          }
+        : reply(request),
+    )
+    const dialog = await openEdit(wrapper, 'personal-title')
+    const [name] = [...dialog.querySelectorAll('input')]
+    await type(name!, 'مورد جديد')
+
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+    try {
+      const reads = (path: string) =>
+        requests
+          .filter((request) => request.path.startsWith(path))
+          .map((request) => request.headers.get('Accept-Language'))
+      expect(reads('supplier/change-requests?')).toEqual(['ar', 'en'])
+      // The details the form started from are not read again.
+      expect(reads('supplier/me')).toEqual(['ar'])
+      const history = card(wrapper, 'change-requests-title').text()
+      expect(history).toContain('Contact name')
+      expect(history).toContain('Awaiting review')
+      expect(name!.isConnected).toBe(true)
+      expect(name!.value).toBe('مورد جديد')
+    } finally {
+      i18n.global.locale.value = 'ar'
+      await flushPromises()
+    }
+  })
+
   it('withdraws a waiting phone change, and lists why a request was refused', async () => {
     let withdrawn = false
     const refused: SupplierChangeRequest = {

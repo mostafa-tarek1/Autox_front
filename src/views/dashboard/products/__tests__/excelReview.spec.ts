@@ -23,6 +23,8 @@ const IMPORT = 'supplier/offers/imports/7'
 
 afterEach(() => {
   mounted.splice(0).forEach((wrapper) => wrapper.unmount())
+  // A language switch is undone once nothing watches it, even when its test failed midway.
+  i18n.global.locale.value = 'ar'
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -223,6 +225,40 @@ describe('«مراجعة نتائج Excel»', () => {
     ])
     expect(wrapper.text()).toContain('يوجد خطأ في الصفوف رقم 3')
     expect(wrapper.text()).not.toContain('AB-1')
+  })
+
+  it('reads the file and the rows under review again in the new language, on the same page', async () => {
+    const { wrapper, requests } = await mountReview((request) => {
+      const en = request.headers.get('Accept-Language') === 'en'
+      if (request.path.startsWith(`${IMPORT}/rows`)) {
+        const page = Number(request.url.searchParams.get('page'))
+        return {
+          data: {
+            rows: [row(page === 2 ? 60 : 2, { type_label: en ? 'Original' : 'أصلي' })],
+            meta: { current_page: page, last_page: 2, total: 51 },
+          },
+        }
+      }
+      return { data: importAt('review', reviewSummary({ valid: 51, invalid: 0 })) }
+    })
+    wrapper.getComponent(BasePagination).vm.$emit('update:modelValue', 2)
+    await flushPromises()
+    expect(wrapper.get('li').text()).toContain('أصلي')
+
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+
+    expect(
+      requests.map((request) => [request.path, request.headers.get('Accept-Language')]),
+    ).toEqual([
+      [IMPORT, 'ar'],
+      [`${IMPORT}/rows?page=1`, 'ar'],
+      [`${IMPORT}/rows?page=2`, 'ar'],
+      [IMPORT, 'en'],
+      [`${IMPORT}/rows?page=2`, 'en'],
+    ])
+    expect(wrapper.get('li').text()).toContain('81110-06A60')
+    expect(wrapper.get('li').text()).toContain('Original')
   })
 
   it('goes back a page when the last rows of the page were removed', async () => {

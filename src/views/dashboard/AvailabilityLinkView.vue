@@ -34,7 +34,7 @@ import { amount } from '@/services/api/types'
  * The answer is for every part at once, final, and the trader hears of it at once. The link's
  * access token opens this request only, not the dashboard.
  */
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
 const { link, needsPin, hasAccess, call } = useSupplierLink('availability')
 
@@ -56,8 +56,11 @@ const isResultOpen = computed({
   },
 })
 
+/** A part read again (in another language) keeps its answer; a new one starts available. */
 watch(request, (current) => {
-  choices.value = Object.fromEntries((current?.items ?? []).map((item) => [item.id, true]))
+  choices.value = Object.fromEntries(
+    (current?.items ?? []).map((item) => [item.id, choices.value[item.id] ?? true]),
+  )
 })
 
 async function load(): Promise<void> {
@@ -86,6 +89,35 @@ function opened(): void {
   needsPin.value = false
   void load()
 }
+
+/**
+ * The request read again for its labels; the one shown stays if the read fails, or if the answer
+ * was sent meanwhile (the reply is newer).
+ */
+async function relabel(): Promise<void> {
+  const shown = request.value
+  try {
+    const read = await call(fetchLinkedAvailability)
+    if (read && request.value === shown) {
+      request.value = read
+    }
+  } catch {
+    // Nothing changed for the supplier: the request stays as it was read.
+  }
+}
+
+/**
+ * The API's labels (the parts' names, types and origins, the request's and the parts' states) come
+ * in the UI language: read the request again when it changes. The answers not sent yet stay. A
+ * read that failed is tried again.
+ */
+watch(locale, () => {
+  if (request.value) {
+    void relabel()
+  } else if (loadError.value) {
+    void load()
+  }
+})
 
 /** A request changed under the supplier: answered from the dashboard, or its deadline passed. */
 const STALE_CODES = ['closed', 'deadline_passed', 'incomplete']

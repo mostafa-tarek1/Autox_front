@@ -63,7 +63,7 @@ const props = withDefaults(
   },
 )
 const emit = defineEmits<{ submit: [draft: ProductDraft]; retryFilters: [] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const LOOKUP_DELAY = 400
 const API_NAME = 'name:'
 
@@ -157,6 +157,39 @@ watch(catalogPart, (part, previous) => {
     form.name = typedName
     form.countryId = typeof form.countryId === 'number' ? form.countryId : null
     form.brandId = typeof form.brandId === 'number' ? form.brandId : null
+  }
+})
+
+/**
+ * The same offer read again by the page (in another language): the fields it locks take its labels.
+ * The price and quantity typed stay.
+ */
+watch(
+  () => props.initial,
+  (offer, previous) => {
+    if (offer && previous && offer.id === previous.id) {
+      form.name = offer.name
+      form.type = offer.type
+      form.countryId = choiceFor(props.filters?.origin_countries, offer.origin)
+      form.brandId = choiceFor(props.filters?.car_brands, offer.brand)
+    }
+  },
+)
+
+/** A catalogue part found by its number is looked up again in a new language, for its labels. */
+watch(locale, async () => {
+  if (props.edit || !catalogPart.value) {
+    return
+  }
+  clearTimeout(lookupTimer)
+  const run = ++lookupRun
+  try {
+    const part = await findCatalogPart(form.partNumber)
+    if (run === lookupRun && part) {
+      catalogPart.value = part
+    }
+  } catch {
+    // The part keeps the labels it shows.
   }
 })
 

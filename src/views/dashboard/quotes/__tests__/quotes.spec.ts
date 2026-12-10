@@ -574,6 +574,37 @@ describe('the request on the pricing page', () => {
     ])
   })
 
+  it('reads the request again in a new language, keeping the prices typed', async () => {
+    const english: SupplierRfqItem = {
+      ...lamp,
+      part_name: 'Camry headlight',
+      type_label: 'Original',
+      origin: 'Japan',
+    }
+    const { wrapper, requests } = await mountView(QuoteOfferView, path, (request) => ({
+      data: detail({
+        items: [request.headers.get('Accept-Language') === 'en' ? english : lamp, pads],
+        items_count: 2,
+      }),
+    }))
+    await priceInputs(wrapper)[0]!.setValue('432.17')
+
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+    try {
+      expect(requests.map((request) => request.headers.get('Accept-Language'))).toEqual([
+        'ar',
+        'en',
+      ])
+      expect(wrapper.text()).toContain('Camry headlight')
+      expect(details(wrapper)).toEqual(['81110-06A40 · Original · Japan', '04465-06080'])
+      expect((offerInput(wrapper).element as HTMLInputElement).value).toBe('432.17')
+    } finally {
+      i18n.global.locale.value = 'ar'
+      await flushPromises()
+    }
+  })
+
   it('reads the same request from the WhatsApp link, priced a piece at a time', async () => {
     const token = 'b'.repeat(64)
     saveLinkAccess(

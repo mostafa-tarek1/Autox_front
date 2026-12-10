@@ -32,7 +32,7 @@ import ProductSummaryCard from './ProductSummaryCard.vue'
 const props = defineProps<{ product: SupplierProduct | null }>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ addAlternative: [method: 'manual' | 'catalog'] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
 
 const alternatives = ref<OfferAlternative[]>([])
@@ -107,6 +107,16 @@ watch(open, (isOpen) => {
     return
   }
   if (props.product) {
+    void load(props.product.id)
+  }
+})
+
+/**
+ * The API's labels (the parts' names and countries) come in the UI language: an open panel reads
+ * the alternatives again when it changes. The page reads the main part again.
+ */
+watch(locale, () => {
+  if (open.value && props.product) {
     void load(props.product.id)
   }
 })

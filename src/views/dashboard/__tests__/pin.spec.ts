@@ -288,6 +288,14 @@ describe('WhatsApp link pages', () => {
     expect(missing.wrapper.find('[role="alert"]').text()).toBe(
       'الرابط غير صالح، افتحه من رسالة واتساب مرة أخرى',
     )
+
+    // The stored language is applied after the first render: the reason follows it.
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+    expect(missing.wrapper.find('[role="alert"]').text()).toBe(
+      'This link is not valid; open it again from the WhatsApp message',
+    )
+    i18n.global.locale.value = 'ar'
   })
 
   it('sends the PIN screen of a link on to its page', async () => {
@@ -358,6 +366,47 @@ describe('WhatsApp link pages', () => {
       .findAll('p')
       .find((line) => line.text().includes('الاجمالي:'))
     expect(total?.text()).toContain('530')
+  })
+
+  it('reads the request again in a new language, keeping the answers not sent yet', async () => {
+    saveLinkAccess(
+      { kind: 'availability', token: TOKEN },
+      { access_token: 'access-5', expires_at: FAR },
+    )
+    const [lamp, pads] = availability().items
+    const english = availability({
+      items: [
+        { ...lamp!, part: { ...lamp!.part, name: 'Camry headlight', origin: 'Japan' } },
+        pads!,
+      ],
+    })
+    const { wrapper, requests } = await open(`/availability/${TOKEN}`, (request) => ({
+      data: request.headers.get('Accept-Language') === 'en' ? english : availability(),
+    }))
+    await wrapper.findAll('[role="switch"]')[1]!.trigger('click')
+
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+    try {
+      expect(
+        requests.map((request) => [request.path, request.headers.get('Accept-Language')]),
+      ).toEqual([
+        [`availability/${TOKEN}`, 'ar'],
+        [`availability/${TOKEN}`, 'en'],
+      ])
+      const [row] = wrapper
+        .get('form')
+        .findAll('li')
+        .map((line) => line.text())
+      expect(row).toContain('Camry headlight')
+      expect(row).toContain('Japan')
+      expect(
+        wrapper.findAll('[role="switch"]').map((toggle) => toggle.attributes('aria-checked')),
+      ).toEqual(['true', 'false'])
+    } finally {
+      i18n.global.locale.value = 'ar'
+      await flushPromises()
+    }
   })
 
   it('asks for the PIN again once the link token lapses', async () => {

@@ -43,7 +43,7 @@ import { amount } from '@/services/api/types'
  * unconfirmed review is discarded by itself at `expires_at`, after which the API refuses every
  * step (`409 not_in_review`).
  */
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const errorMessage = useApiErrorMessage()
@@ -196,6 +196,18 @@ async function loadRows(): Promise<void> {
 }
 
 watch(rowsPage, () => void loadRows())
+
+/**
+ * The API's labels (the file's status, the rows' types, the reasons and warnings) come in the UI
+ * language: read the file again when it changes, and the rows of the page under review.
+ */
+watch(locale, () => {
+  const wasInReview = phase.value === 'review'
+  void load()
+  if (wasInReview) {
+    void loadRows()
+  }
+})
 
 function isRefusal(caught: unknown, code: ImportReviewRefusal): boolean {
   return caught instanceof ApiError && caught.code === code

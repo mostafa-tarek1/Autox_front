@@ -88,13 +88,6 @@ async function loadFilters(): Promise<void> {
   }
 }
 
-/** Their names come in the UI language. */
-watch(locale, () => {
-  if (editId.value === null && (filters.value || filtersFailed.value)) {
-    void loadFilters()
-  }
-})
-
 let generation = 0
 
 async function readQuery(): Promise<void> {
@@ -137,6 +130,36 @@ watch(
     }
   },
 )
+
+/** The offer on screen read again for its labels; the form takes them and keeps what was typed. */
+async function relabelOffer(id: number): Promise<void> {
+  const current = generation
+  try {
+    const offer = await findOffer(id)
+    if (current === generation && offer && editing.value?.id === offer.id) {
+      editing.value = offer
+    }
+  } catch {
+    // The form keeps the labels it shows.
+  }
+}
+
+/**
+ * The API's labels come in the UI language. The lists are read again once asked for, also while a
+ * read is on its way (its answer, in the old language, is dropped); the form keeps the ids picked.
+ * An offer to edit still on its way (or not read) is read again: the form is not shown yet. One on
+ * screen is read again for its labels only.
+ */
+watch(locale, () => {
+  if (filtersRun > 0) {
+    void loadFilters()
+  }
+  if (editId.value !== null && (state.value === 'loading' || state.value === 'error')) {
+    void readQuery()
+  } else if (state.value === 'form' && editing.value) {
+    void relabelOffer(editing.value.id)
+  }
+})
 
 const title = computed(() => {
   if (editId.value !== null) {

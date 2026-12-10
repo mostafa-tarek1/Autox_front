@@ -1,7 +1,7 @@
 import { defineNuxtPlugin, useRuntimeConfig } from 'nuxt/app'
 import type { Router } from 'vue-router'
 
-import { i18n } from '@/plugins/i18n'
+import { requestLocale } from '@/plugins/i18n'
 import { accountStatusRoute, authRedirect, supplierAuthRedirect } from '@/router/authGuard'
 import { supplierSessionHooks } from '@/router/supplierSession'
 import { configureApi } from '@/services/api/client'
@@ -26,7 +26,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   configureApi({
     baseURL: useRuntimeConfig().public.apiBase,
     getToken: () => readStoredToken(),
-    getLocale: () => i18n.global.locale.value,
+    getLocale: () => requestLocale(),
     renewToken: (stale) => auth.renew(stale),
     onUnauthorized: () => {
       auth.clear()

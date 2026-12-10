@@ -2,7 +2,7 @@ import { provideSSRWidth } from '@vueuse/core'
 import { defineNuxtPlugin } from 'nuxt/app'
 import { nextTick } from 'vue'
 
-import { i18n, readStoredLocale } from '@/plugins/i18n'
+import { applyStoredLocale, i18n } from '@/plugins/i18n'
 
 /**
  * Installs vue-i18n and the server-render defaults:
@@ -22,7 +22,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         return
       }
       restored = true
-      i18n.global.locale.value = readStoredLocale()
+      applyStoredLocale()
       await nextTick()
       document.documentElement.removeAttribute('data-locale-pending')
     })

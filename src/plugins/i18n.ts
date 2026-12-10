@@ -77,3 +77,23 @@ export const i18n = createI18n({
   fallbackLocale: DEFAULT_LOCALE,
   messages: loadMessages() as Record<AppLocale, MessageSchema>,
 })
+
+let storedLocaleApplied = false
+
+/**
+ * The language API requests go out in. In the browser, a request sent before the stored locale is
+ * applied (the page is still hydrating its Arabic first render) already uses the stored one, so an
+ * English or Urdu visitor does not get Arabic labels from it.
+ */
+export function requestLocale(): AppLocale {
+  if (!storedLocaleApplied && typeof window !== 'undefined') {
+    return readStoredLocale()
+  }
+  return i18n.global.locale.value as AppLocale
+}
+
+/** Switches to the stored locale once the pre-rendered page is hydrated (src/nuxt/plugins/i18n.ts). */
+export function applyStoredLocale(): void {
+  i18n.global.locale.value = readStoredLocale()
+  storedLocaleApplied = true
+}

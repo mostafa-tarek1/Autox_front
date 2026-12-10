@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
@@ -61,6 +61,11 @@ async function load(more = false): Promise<void> {
 
 onMounted(() => load())
 defineExpose({ reload: () => load() })
+/**
+ * The API's labels (each request's kind, state, fields and documents) come in the UI language:
+ * read the list again from its first page when it changes. The cards' forms are not touched.
+ */
+watch(locale, () => load())
 
 /** «السجل التجاري والسجل الضريبي», in the UI language. */
 function listNames(names: string[]): string {

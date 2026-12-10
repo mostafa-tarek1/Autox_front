@@ -12,6 +12,7 @@ import type {
   ShipmentStage,
   ShipmentSummary,
 } from '@/services/api/supplier/shipments'
+import { i18n, type AppLocale } from '@/plugins/i18n'
 import { amount, type PageMeta } from '@/services/api/types'
 import type { PartType } from '@/types/catalog'
 
@@ -255,7 +256,14 @@ export function requestDetails(request: AvailabilityRequest, now: Date): Supplie
 /** Items not to ship (cancelled, on hold) or taken back (refunded) show their stage. */
 const FLAGGED_STAGES: readonly ShipmentStage[] = ['cancelled', 'on_hold', 'refunded']
 
-export function shipmentDetails(shipment: Shipment): SupplierOrderDetails {
+/** Between an address's parts: the Arabic comma in Arabic and Urdu, the Latin one in English. */
+const ADDRESS_SEPARATORS: Readonly<Record<AppLocale, string>> = { ar: '، ', en: ', ', ur: '، ' }
+
+/** `locale`: the language the address is shown in, the UI's by default (the API's labels' too). */
+export function shipmentDetails(
+  shipment: Shipment,
+  locale = i18n.global.locale.value as AppLocale,
+): SupplierOrderDetails {
   const { shipping } = shipment
   return {
     ...fromShipment(shipment),
@@ -269,7 +277,7 @@ export function shipmentDetails(shipment: Shipment): SupplierOrderDetails {
     customer: {
       name: shipping.trader_name,
       phone: shipping.phone,
-      address: [shipping.address, shipping.city].filter(Boolean).join('، '),
+      address: [shipping.address, shipping.city].filter(Boolean).join(ADDRESS_SEPARATORS[locale]),
     },
     canReply: false,
     replyBy: null,

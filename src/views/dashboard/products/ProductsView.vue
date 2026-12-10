@@ -41,7 +41,7 @@ import {
  * The switch pauses or resumes an offer, the trash deletes it, «اضافة عرض» sets its discount and
  * the Excel file is uploaded here, then followed on the review page.
  */
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const errorMessage = useApiErrorMessage()
@@ -109,7 +109,7 @@ async function load(): Promise<void> {
 
 onMounted(() => {
   void load()
-  void reopenAlternatives()
+  reopenAlternatives()
 })
 watch(page, load)
 watch([search, sort], () => {
@@ -183,31 +183,66 @@ async function confirmDelete(): Promise<void> {
   }
 }
 
+/** Reads of the alternatives panel's offer: only the latest one is shown. */
+let alternativesRun = 0
+/** The offer the panel opens on once it is read, back from adding alternatives. */
+let reopenId: number | null = null
+
 function openAlternatives(id: number): void {
+  alternativesRun++
+  reopenId = null
   alternativesProduct.value = rows.value.find((row) => row.id === id) ?? null
   isAlternativesOpen.value = true
 }
 
 /**
- * Back from adding alternatives (`?alternatives=<offer>`): the panel opens again on that offer,
- * read by its id since it may be on another page of the list. The query is dropped once read.
+ * The panel's offer read by its id, since it may be on another page of the list: to open the panel
+ * on it (`reopenId`), or again in a new language while the panel shows it.
  */
-async function reopenAlternatives(): Promise<void> {
+async function readAlternativesProduct(id: number): Promise<void> {
+  const run = ++alternativesRun
+  try {
+    const product = await findOffer(id)
+    const shown =
+      reopenId === id || (isAlternativesOpen.value && alternativesProduct.value?.id === id)
+    if (run === alternativesRun && product && shown) {
+      alternativesProduct.value = product
+      isAlternativesOpen.value = true
+    }
+  } catch {
+    // The panel keeps the part it shows; back from adding, it is one click away.
+  } finally {
+    if (run === alternativesRun) {
+      reopenId = null
+    }
+  }
+}
+
+/**
+ * Back from adding alternatives (`?alternatives=<offer>`): the panel opens again on that offer.
+ * The query is dropped once read.
+ */
+function reopenAlternatives(): void {
   const id = Number(route.query.alternatives)
   if (!Number.isInteger(id) || id <= 0) {
     return
   }
   void router.replace({ query: { ...route.query, alternatives: undefined } })
-  try {
-    const product = await findOffer(id)
-    if (product) {
-      alternativesProduct.value = product
-      isAlternativesOpen.value = true
-    }
-  } catch {
-    // The list still opens; the panel is one click away.
-  }
+  reopenId = id
+  void readAlternativesProduct(id)
 }
+
+/**
+ * The API's labels (the parts' names, types and countries) come in the UI language: read the page
+ * again when it changes, with its search, order and page, and the part the alternatives panel shows.
+ */
+watch(locale, () => {
+  void load()
+  const id = reopenId ?? (isAlternativesOpen.value ? alternativesProduct.value?.id : undefined)
+  if (id) {
+    void readAlternativesProduct(id)
+  }
+})
 
 function addAlternative(method: 'manual' | 'catalog'): void {
   isAlternativesOpen.value = false

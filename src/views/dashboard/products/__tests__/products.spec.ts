@@ -29,6 +29,8 @@ const SUPPLIER = { supplier: { getToken: () => 'supplier-token' } }
 
 afterEach(() => {
   mounted.splice(0).forEach((wrapper) => wrapper.unmount())
+  // A language switch is undone once nothing watches it, even when its test failed midway.
+  i18n.global.locale.value = 'ar'
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -52,7 +54,7 @@ function makeRouter(): Router {
 async function mountView(
   component: Component,
   path: string,
-  handler: (request: RecordedRequest) => FakeReply,
+  handler: (request: RecordedRequest) => FakeReply | Promise<FakeReply>,
 ) {
   const server = useFakeApi(handler, SUPPLIER)
   const router = makeRouter()
@@ -334,6 +336,53 @@ describe('«قطع الغيار»', () => {
     expect(drawer.get('[role="status"]').text()).toBe(
       'تمت إزالة البديل، وعرضك على هذه القطعة باقٍ كما هو.',
     )
+  })
+
+  it('reads the page and the part the panel shows again in the new language', async () => {
+    /** The offer with its part's name and country in the request's language. */
+    const named = (id: number, request: RecordedRequest) =>
+      request.headers.get('Accept-Language') === 'en'
+        ? offer(id, { part: part(id + 10, { name: 'Front left spark plug', origin: 'Japan' }) })
+        : offer(id)
+    const { wrapper, requests } = await mountView(
+      ProductsView,
+      '/dashboard/products?alternatives=7',
+      (request) => {
+        if (request.path.startsWith('supplier/offers?')) {
+          return { data: { offers: [named(1, request), named(2, request)], meta: page(2, 3) } }
+        }
+        if (request.path === 'supplier/offers/7') {
+          return { data: named(7, request) }
+        }
+        return request.path === 'supplier/offers/7/alternatives'
+          ? { data: { alternatives: [] } }
+          : { status: 404 }
+      },
+    )
+    await buttonWith(wrapper, '2').trigger('click')
+    await flushPromises()
+
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+
+    expect(
+      requests
+        .filter((request) => !request.path.endsWith('/alternatives'))
+        .map((request) => [request.path, request.headers.get('Accept-Language')]),
+    ).toEqual([
+      ['supplier/offers?page=1', 'ar'],
+      ['supplier/offers/7', 'ar'],
+      ['supplier/offers?page=2', 'ar'],
+      // The same page, and the part in the panel.
+      ['supplier/offers?page=2', 'en'],
+      ['supplier/offers/7', 'en'],
+    ])
+    expect(wrapper.get('ul').text()).toContain('Front left spark plug')
+    expect(wrapper.get('ul').text()).not.toContain('شمعة أمامية يسار')
+    const drawer = wrapper.getComponent(AlternativesDrawer)
+    expect(drawer.props('open')).toBe(true)
+    expect(drawer.get('article').text()).toContain('Front left spark plug')
+    expect(drawer.get('article').text()).toContain('Japan')
   })
 
   it('uploads the Excel file, then follows it on the review page', async () => {
@@ -762,6 +811,49 @@ describe('«اضافة قطع غيار» from the catalogue', () => {
     expect(router.currentRoute.value.fullPath).toBe('/dashboard/products?alternatives=5')
   })
 
+  it('reads the parts and the offer again in the new language, keeping the picks and the page', async () => {
+    const english = (entry: CatalogPart): CatalogPart => ({
+      ...entry,
+      name: 'Front left spark plug',
+      origin: 'Japan',
+    })
+    const { wrapper, requests } = await mountView(
+      CatalogView,
+      '/dashboard/products/catalog?alternativeFor=5',
+      (request) => {
+        const en = request.headers.get('Accept-Language') === 'en'
+        if (request.path.startsWith('supplier/catalog/parts')) {
+          return { data: { parts: en ? parts.map(english) : parts, meta: page(3, 2) } }
+        }
+        return request.path === 'supplier/offers/5'
+          ? { data: offer(5, { part: part(2, { name: en ? 'Headlamp' : 'فانوس امامي' }) }) }
+          : { status: 404 }
+      },
+    )
+    await buttonWith(wrapper, '2').trigger('click')
+    await flushPromises()
+    await pick(wrapper, [0], ['70'])
+
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+
+    expect(
+      requests.map((request) => [request.path, request.headers.get('Accept-Language')]),
+    ).toEqual([
+      ['supplier/catalog/parts?page=1', 'ar'],
+      ['supplier/offers/5', 'ar'],
+      ['supplier/catalog/parts?page=2', 'ar'],
+      ['supplier/catalog/parts?page=2', 'en'],
+      ['supplier/offers/5', 'en'],
+    ])
+    expect(wrapper.get('h1').text()).toContain('Headlamp')
+    const card = wrapper.findAll('li')[0]!
+    expect(card.text()).toContain('Front left spark plug')
+    expect(card.text()).toContain('Japan')
+    expect((card.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(true)
+    expect((card.get('input[inputmode="decimal"]').element as HTMLInputElement).value).toBe('70')
+  })
+
   it('asks for a price for each alternative', async () => {
     const { wrapper, requests } = await mountView(
       CatalogView,
@@ -907,6 +999,161 @@ describe('«اضافة قطعة جديدة»', () => {
       'supplier/catalog/filters',
       'supplier/catalog/filters',
     ])
+  })
+
+  it('reads the lists again in the new language, also while they are on their way', async () => {
+    const english = {
+      part_types: [
+        { value: 'original', label: 'Original' },
+        { value: 'aftermarket', label: 'Aftermarket' },
+      ],
+      car_brands: [
+        { id: 1, name: 'Toyota', logo: null },
+        { id: 2, name: 'Kia', logo: null },
+      ],
+      origin_countries: [
+        { id: 3, name: 'Japan' },
+        { id: 4, name: 'Taiwan' },
+      ],
+    }
+    let answerFirst = () => {}
+    const firstHeld = new Promise<void>((resolve) => (answerFirst = resolve))
+    let reads = 0
+    const { wrapper, requests } = await mountView(
+      ProductNewView,
+      '/dashboard/products/new',
+      async (request) => {
+        if (request.path !== 'supplier/catalog/filters') {
+          return { status: 404 }
+        }
+        // The first read, in Arabic, answers only after the switch to English.
+        if (++reads === 1) {
+          await firstHeld
+        }
+        return { data: request.headers.get('Accept-Language') === 'en' ? english : filters }
+      },
+    )
+    await wrapper.findAll('input')[1]!.setValue('رفرف أمامي')
+    const countries = () =>
+      wrapper
+        .findAll('select')[1]!
+        .findAll('option')
+        .slice(1)
+        .map((option) => option.text())
+
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+    answerFirst()
+    await flushPromises()
+
+    expect(countries()).toEqual(['Japan', 'Taiwan'])
+    await wrapper.findAll('select')[1]!.setValue(4)
+
+    i18n.global.locale.value = 'ar'
+    await flushPromises()
+
+    expect(
+      requests.map((request) => [request.path, request.headers.get('Accept-Language')]),
+    ).toEqual([
+      ['supplier/catalog/filters', 'ar'],
+      ['supplier/catalog/filters', 'en'],
+      ['supplier/catalog/filters', 'ar'],
+    ])
+    expect(countries()).toEqual(['اليابان', 'تايوان'])
+    // What was typed and picked stays.
+    expect((wrapper.findAll('select')[1]!.element as HTMLSelectElement).value).toBe('4')
+    expect((wrapper.findAll('input')[1]!.element as HTMLInputElement).value).toBe('رفرف أمامي')
+  })
+
+  it('reads an offer to edit again in the new language while it is on its way', async () => {
+    let answerFirst = () => {}
+    const firstHeld = new Promise<void>((resolve) => (answerFirst = resolve))
+    let reads = 0
+    const { wrapper, requests } = await mountView(
+      ProductNewView,
+      '/dashboard/products/new?id=77',
+      async (request) => {
+        // The first read, in Arabic, answers only after the switch to English.
+        if (++reads === 1) {
+          await firstHeld
+        }
+        return request.headers.get('Accept-Language') === 'en'
+          ? { data: offer(77, { part: part(87, { name: 'Front left spark plug' }) }) }
+          : { data: offer(77) }
+      },
+    )
+
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+    answerFirst()
+    await flushPromises()
+
+    expect(
+      requests.map((request) => [request.path, request.headers.get('Accept-Language')]),
+    ).toEqual([
+      ['supplier/offers/77', 'ar'],
+      ['supplier/offers/77', 'en'],
+    ])
+    expect((wrapper.findAll('input')[1]!.element as HTMLInputElement).value).toBe(
+      'Front left spark plug',
+    )
+  })
+
+  it('takes the new language for an offer on screen, keeping the price typed', async () => {
+    const { wrapper, requests } = await mountView(
+      ProductNewView,
+      '/dashboard/products/new?id=77',
+      (request) =>
+        request.headers.get('Accept-Language') === 'en'
+          ? { data: offer(77, { part: part(87, { name: 'Front left spark plug' }) }) }
+          : { data: offer(77) },
+    )
+    await wrapper.get('input[inputmode="decimal"]').setValue('120')
+
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+
+    expect(requests.map((request) => request.path)).toEqual([
+      'supplier/offers/77',
+      'supplier/offers/77',
+    ])
+    expect((wrapper.findAll('input')[1]!.element as HTMLInputElement).value).toBe(
+      'Front left spark plug',
+    )
+    expect((wrapper.get('input[inputmode="decimal"]').element as HTMLInputElement).value).toBe(
+      '120',
+    )
+  })
+
+  it('looks the catalogue part of the typed number up again in the new language', async () => {
+    const { wrapper } = await mountView(ProductNewView, '/dashboard/products/new', (request) => {
+      const english = request.headers.get('Accept-Language') === 'en'
+      if (request.path === 'supplier/catalog/filters') {
+        return { data: filters }
+      }
+      return {
+        data: {
+          parts: [
+            english ? { ...catalogPart(12), name: 'Front left spark plug' } : catalogPart(12),
+          ],
+          meta: page(1),
+        },
+      }
+    })
+    vi.useFakeTimers()
+    await wrapper.findAll('input')[0]!.setValue('8111006a12')
+    vi.advanceTimersByTime(400)
+    await flushPromises()
+    expect((wrapper.findAll('input')[1]!.element as HTMLInputElement).value).toBe(
+      'شمعة أمامية يسار',
+    )
+
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+
+    expect((wrapper.findAll('input')[1]!.element as HTMLInputElement).value).toBe(
+      'Front left spark plug',
+    )
   })
 
   it('offers on the catalogue part with the typed number, without its brand or country', async () => {
