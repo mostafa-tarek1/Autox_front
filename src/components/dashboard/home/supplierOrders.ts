@@ -103,10 +103,10 @@ export interface SupplierOrderDetails extends SupplierOrder {
 type StatusFields = Pick<SupplierOrder, 'status' | 'statusLabel'>
 
 /**
- * awaiting_reply → «بانتظار ردك»; replied with an item available → «بانتظار الدفع» until the
- * payment deadline; expired or called off by the trader → «تم الالغاء». A reply with nothing
- * available, or one whose deadline passed (paid or lapsed: the list does not say), keeps the
- * API's label.
+ * awaiting_reply → «بانتظار ردك»; replied and still payable → «بانتظار الدفع» (the API's
+ * `awaiting_payment`; an older server's list has only the payment deadline to go by); expired or
+ * called off by the trader → «تم الالغاء». Any other reply (nothing available, paid, lapsed or
+ * called off by the supplier) keeps the API's label.
  */
 function requestStatus(request: AvailabilityRequestSummary, now: Date): StatusFields {
   const label = request.status_label
@@ -115,7 +115,9 @@ function requestStatus(request: AvailabilityRequestSummary, now: Date): StatusFi
       return { status: 'awaitingResponse', statusLabel: label }
     case 'replied': {
       const deadline = request.payment_deadline_at ? new Date(request.payment_deadline_at) : null
-      return deadline && deadline.getTime() > now.getTime()
+      const awaitingPayment =
+        request.awaiting_payment ?? (deadline !== null && deadline.getTime() > now.getTime())
+      return awaitingPayment
         ? { status: 'awaitingPayment', statusLabel: label }
         : { status: null, statusLabel: label }
     }
@@ -234,14 +236,15 @@ export function requestItem(item: AvailabilityRequestItem): SupplierOrderItem {
 const PAYABLE_ITEMS: readonly AvailabilityItemStatus[] = ['available', 'paying']
 
 /**
- * The order the drawer shows. Its parts tell what the list cannot: once none is left to pay for
- * (the supplier called it off and they lapsed, 025 §15), it is no longer «بانتظار الدفع» even
- * though the payment deadline has not passed; the API's label then.
+ * The order the drawer shows. Without the API's `awaiting_payment` (an older server), its parts
+ * tell what the deadline cannot: once none is left to pay for (the supplier called it off and they
+ * lapsed, 025 §15), it is no longer «بانتظار الدفع»; the API's label then.
  */
 export function requestDetails(request: AvailabilityRequest, now: Date): SupplierOrderDetails {
   const order = fromRequest(request, now)
   const nothingToPay =
     order.status === 'awaitingPayment' &&
+    request.awaiting_payment === undefined &&
     !request.items.some((item) => PAYABLE_ITEMS.includes(item.status))
   return {
     ...order,

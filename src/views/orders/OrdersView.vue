@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -32,8 +32,9 @@ import { mapWithLimit } from '@/services/api/types'
  * The trader's orders (Figma 653:15290): open ones under «الطلبات الحالية», closed ones under
  * «الطلبات المنتهية», newest first, each with its items per supplier («المورد N»). More are read
  * on demand. `?order=` shows that one order on its own tab, its number in the search box: the
- * design's «تفاصيل الطلب» (there is no order page). The API has no search: the box filters the
- * orders read so far, and a whole reference typed in it is shown as `?order=` shows it.
+ * design's «تفاصيل الطلب» (there is no order page). The box searches all the trader's orders on
+ * the tab (`search`, part of a number), and a whole reference typed in it is shown as `?order=`
+ * shows it, on its own tab.
  */
 const ORDERS_PER_LOAD = 10
 
@@ -61,11 +62,13 @@ const policyOrder = ref('')
 const term = computed(() => search.value.replace(/[#\s]/g, '').toUpperCase())
 
 /** An order whose items were all deleted («حذف الطلب») has nothing left to show. */
-const orders = computed(() =>
-  loaded.value.filter(
-    (order) => order.sellers.length > 0 && (!term.value || order.number.includes(term.value)),
-  ),
-)
+const orders = computed(() => loaded.value.filter((order) => order.sellers.length > 0))
+
+/** What the list was last read for: the server finds the orders matching it. */
+const searched = ref('')
+/** How long typing must pause before the list is searched again. */
+const SEARCH_DELAY_MS = 300
+let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 let generation = 0
 
@@ -83,6 +86,7 @@ async function loadMore(): Promise<void> {
       ORDERS_PER_LOAD,
       (entry) => entry.status === wantedStatus,
       wantedStatus,
+      searched.value || undefined,
     )
     const details = await mapWithLimit(entries, 5, async (entry) => toRequest(await orderOf(entry)))
     if (current !== generation) {
@@ -149,7 +153,9 @@ async function loadFocused(reference: string): Promise<void> {
 }
 
 function reload(): void {
+  clearTimeout(searchTimer)
   loaded.value = []
+  searched.value = focused.value ? '' : term.value
   if (focused.value) {
     void loadFocused(focused.value)
     return
@@ -216,18 +222,24 @@ async function confirmCancel(): Promise<void> {
 
 /**
  * A whole reference is read on its own (`?order=`), whatever page it is on and on its own tab;
- * typing another number leaves the one order for the whole list, filtered as usual.
+ * typing another number leaves the one order for the list of the orders matching it, read again
+ * once typing pauses.
  */
 watch(term, (typed) => {
-  if (typed === focused.value.toUpperCase()) {
+  // The number `loadFocused` put in the box.
+  if (focused.value && typed === focused.value.toUpperCase()) {
     return
   }
+  clearTimeout(searchTimer)
   if (isReference(typed)) {
     void router.replace({ query: { ...route.query, order: typed } })
   } else if (focused.value) {
     void router.replace({ query: { ...route.query, order: undefined } })
+  } else if (typed !== searched.value) {
+    searchTimer = setTimeout(reload, SEARCH_DELAY_MS)
   }
 })
+onBeforeUnmount(() => clearTimeout(searchTimer))
 
 function showPolicy(order: string): void {
   policyOrder.value = order
@@ -280,7 +292,6 @@ watch(locale, reload)
     <p v-else-if="!error" class="rounded-3xl bg-white p-10 text-center text-body-md text-secondary">
       {{ term ? t('orders.empty') : t('orders.none') }}
     </p>
-    <!-- Older orders stay reachable while none of those read so far matches the search. -->
     <div v-if="nextPage !== null && (loaded.length || error)" class="flex justify-center">
       <BaseButton variant="outline" :loading="isLoading" @click="loadMore">
         {{ error ? t('shop.payment.retry') : t('orders.loadMore') }}

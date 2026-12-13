@@ -131,6 +131,26 @@ describe('the home orders', () => {
     expect(states.every((row) => !row.cancellable)).toBe(true)
   })
 
+  it("waits for payment by the API's `awaiting_payment`, not the deadline (025 §15)", () => {
+    const replied = (awaiting_payment: boolean, payment_deadline_at: string) =>
+      fromRequest(
+        request({
+          status: 'replied',
+          status_label: 'ردّ المورد',
+          awaiting_payment,
+          payment_deadline_at,
+        }),
+        NOW,
+      )
+
+    // Called off by the supplier: still `replied`, the deadline still ahead.
+    expect(replied(false, '2099-01-01T00:00:00.000000Z')).toMatchObject({
+      status: null,
+      statusLabel: 'ردّ المورد',
+    })
+    expect(replied(true, '2099-01-01T00:00:00.000000Z').status).toBe('awaitingPayment')
+  })
+
   it("dates a request by its arrival and totals it at the supplier's price (025 §6)", () => {
     expect(fromRequest(request({}), NOW)).toMatchObject({
       date: '2026-12-09T08:00:00.000000Z',

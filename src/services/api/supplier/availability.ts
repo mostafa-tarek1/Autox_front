@@ -62,6 +62,12 @@ export interface AvailabilityRequestSummary {
   replied_at: string | null
   /** Once replied with an item available: until when the trader may pay. */
   payment_deadline_at: string | null
+  /**
+   * «بانتظار الدفع» (025 §15): replied, before the payment deadline, with an item still
+   * `available` or `paying`. A supplier's cancel keeps `replied` and the deadline, so the deadline
+   * alone cannot tell. In the list, the detail and the WhatsApp link; an older server omits it.
+   */
+  awaiting_payment?: boolean
   can_reply: boolean
   /**
    * The supplier may still call off its part before payment (025 §15): the button shows by it, never

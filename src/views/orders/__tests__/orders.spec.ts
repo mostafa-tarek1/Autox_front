@@ -92,7 +92,7 @@ describe('«تفاصيل الطلب» in the orders list', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.query).toEqual({ tab: 'previous' })
-    expect(requests.at(-1)?.path).toBe('orders?page=1&status=closed')
+    expect(requests.at(-1)?.path).toBe('orders?page=1&status=closed&search=WW7')
     expect(orderNumbers(wrapper)).toEqual(['WW77832EV5'])
   })
 })
@@ -119,10 +119,14 @@ describe('«حذف الطلب» on a seller', () => {
   it("cancels the seller's unpaid items once asked, and leaves the paid ones", async () => {
     const cancelled = openOrder()
     cancelled.items = cancelled.items.map((item) =>
-      item.can_cancel ? { ...item, status: 'cancelled', status_label: 'ألغاه التاجر', can_cancel: false } : item,
+      item.can_cancel
+        ? { ...item, status: 'cancelled', status_label: 'ألغاه التاجر', can_cancel: false }
+        : item,
     )
     const { wrapper, requests } = await mountOrders('/orders', (request) =>
-      request.method === 'POST' ? { message: 'تم إلغاء القطع.', data: cancelled } : listOf(openOrder()),
+      request.method === 'POST'
+        ? { message: 'تم إلغاء القطع.', data: cancelled }
+        : listOf(openOrder()),
     )
 
     expect(bins(wrapper).map((bin) => bin.attributes('aria-label'))).toEqual([
@@ -213,19 +217,45 @@ describe('searching the orders', () => {
     expect(wrapper.get<HTMLInputElement>('input[type="search"]').element.value).toBe('#hkg997x32v ')
   })
 
-  it('keeps «عرض المزيد» while older orders remain, even when none read so far matches', async () => {
-    const { wrapper } = await mountOrders('/orders', firstOfTwoPages)
+  it('searches all the orders on the tab through the API once typing pauses', async () => {
+    const { wrapper, requests } = await mountOrders('/orders', (request) => {
+      if (!request.path.startsWith('orders?')) {
+        return { status: 404 }
+      }
+      const search = request.url.searchParams.get('search')
+      if (!search) {
+        return firstOfTwoPages(request)
+      }
+      // The server drops «#» and spaces and ignores case; the box's text goes as typed.
+      return {
+        data: {
+          orders: [order('WW77832EV5', 'open')],
+          meta: { current_page: 1, last_page: 1, total: 1 },
+        },
+      }
+    })
     expect(orderNumbers(wrapper)).toHaveLength(10)
-
-    await wrapper.get('input[type="search"]').setValue('#WW7')
-
-    expect(orderNumbers(wrapper)).toEqual([])
-    expect(wrapper.text()).toContain('لا توجد طلبات مطابقة')
     expect(loadMoreButton(wrapper)).toBeDefined()
+    vi.useFakeTimers()
 
-    // A «#» and spaces are not part of the number.
-    await wrapper.get('input[type="search"]').setValue('# 7KQ2M9XH3')
-    expect(orderNumbers(wrapper)).toEqual(['7KQ2M9XH3A'])
+    await wrapper.get('input[type="search"]').setValue('#w')
+    await wrapper.get('input[type="search"]').setValue('#ww7 ')
+    vi.advanceTimersByTime(300)
+    vi.useRealTimers()
+    await flushPromises()
+
+    const searches = requests.map((request) => request.url.searchParams.get('search'))
+    expect(searches).toEqual([null, 'WW7'])
+    expect(orderNumbers(wrapper)).toEqual(['WW77832EV5'])
+    expect(loadMoreButton(wrapper)).toBeUndefined()
+
+    // Clearing the box reads the whole tab again.
+    vi.useFakeTimers()
+    await wrapper.get('input[type="search"]').setValue('')
+    vi.advanceTimersByTime(300)
+    vi.useRealTimers()
+    await flushPromises()
+    expect(orderNumbers(wrapper)).toHaveLength(10)
   })
 
   it('says there are no orders, not that none match, while nothing is searched', async () => {

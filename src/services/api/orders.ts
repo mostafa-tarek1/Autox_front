@@ -140,18 +140,32 @@ export interface OrderListEntry {
 
 /** 20 per page, newest first. There is no status filter. */
 /** `status` keeps only the open or the closed orders (spec 023 §2); without it, all of them. */
+/** The longest `search` the API takes (spec 023 §2); a longer one is a `422`. */
+export const ORDER_SEARCH_MAX = 30
+
+/**
+ * A page of the trader's orders. `search` is part of an order number: the server drops «#» and
+ * spaces and ignores case (spec 023 §2), so the box's text can go as typed.
+ */
 export function fetchOrders(
   page = 1,
   status?: Order['status'],
+  search?: string,
 ): Promise<{ orders: OrderListEntry[]; meta: PageMeta }> {
   return api<{ orders: OrderListEntry[]; meta: PageMeta }>('orders', {
-    query: status ? { page, status } : { page },
+    query: {
+      page,
+      ...(status ? { status } : {}),
+      ...(search ? { search: search.slice(0, ORDER_SEARCH_MAX) } : {}),
+    },
   })
 }
 
 /** The order behind a list entry: the list's own items when it sends them, else it is read. */
 export function orderOf(entry: OrderListEntry): Promise<Order> {
-  return entry.items ? Promise.resolve({ ...entry, items: entry.items }) : fetchOrder(entry.reference)
+  return entry.items
+    ? Promise.resolve({ ...entry, items: entry.items })
+    : fetchOrder(entry.reference)
 }
 
 /**
@@ -164,11 +178,12 @@ export async function collectOrders(
   wanted: number,
   match: (entry: OrderListEntry) => boolean,
   status?: Order['status'],
+  search?: string,
 ): Promise<{ entries: OrderListEntry[]; nextPage: number | null }> {
   const entries: OrderListEntry[] = []
   let current = page
   for (;;) {
-    const { orders, meta } = await fetchOrders(current, status)
+    const { orders, meta } = await fetchOrders(current, status, search)
     entries.push(...orders.filter(match))
     const nextPage = meta.current_page < meta.last_page ? meta.current_page + 1 : null
     if (entries.length >= wanted || nextPage === null) {
@@ -227,9 +242,7 @@ export interface ApiReturnListEntry extends ApiReturnRequest {
 }
 
 /** Every return request of the trader, from all orders, newest first, 20 per page. */
-export function fetchReturns(
-  page = 1,
-): Promise<{ returns: ApiReturnListEntry[]; meta: PageMeta }> {
+export function fetchReturns(page = 1): Promise<{ returns: ApiReturnListEntry[]; meta: PageMeta }> {
   return api<{ returns: ApiReturnListEntry[]; meta: PageMeta }>('returns', { query: { page } })
 }
 

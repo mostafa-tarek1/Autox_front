@@ -131,6 +131,24 @@ describe('notifications', () => {
     expect(toNotificationItem(withData('withdrawal_executed', {}), at).amount).toBeUndefined()
   })
 
+  it("shows a quote's first offer total in place of its text (spec 023 §22)", () => {
+    const at = (value: string) => value
+    const offer = (data: Record<string, string>): ApiNotification => ({
+      ...notification(51, 'rfq_first_offer'),
+      title: 'تم تقديم عرض سعر',
+      body: 'وصل أول عرض سعر لطلبك رقم Q7 بإجمالي 115.00 ريال.',
+      data: { event: 'rfq_first_offer', ...data },
+    })
+
+    const item = toNotificationItem(offer({ amount: '115.00' }), at)
+    expect(item).toMatchObject({ kind: 'quoteOffer', amount: 115 })
+    expect(item.note).toBeUndefined()
+    // A message sent before the amount was in its data keeps its text.
+    const older = toNotificationItem(offer({}), at)
+    expect(older.amount).toBeUndefined()
+    expect(older.body).toContain('Q7')
+  })
+
   it('reads nothing when every one is already read', async () => {
     const { requests } = useFakeApi(() => ({
       data: {

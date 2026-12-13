@@ -13,7 +13,8 @@ import type { PageMeta } from '@/services/api/types'
  *
  * A withdrawal's message carries its figures in `data` too (spec 025 §2, both inboxes):
  * `withdrawal_executed` `amount` + `reference`, `withdrawal_rejected` `amount` + `reason`,
- * `supplier_withdrawals_held` `reason`.
+ * `supplier_withdrawals_held` `reason`. The trader's `rfq_first_offer` carries the first offer's
+ * total, VAT included, as `amount` (spec 023 §22).
  */
 export interface ApiNotification {
   id: number
@@ -23,7 +24,7 @@ export interface ApiNotification {
   type_label: string
   data: {
     event?: string
-    /** A withdrawal's amount, SAR with 2 decimals (`"150.00"`). */
+    /** A withdrawal's or a first offer's amount, SAR with 2 decimals (`"150.00"`). */
     amount?: string
     reference?: string
     reason?: string
@@ -102,16 +103,21 @@ export function supplierNotificationKind(event: string | undefined): Notificatio
   return 'availabilityConfirmed'
 }
 
-/** The withdrawal events whose amount the design shows under the title, and what goes under it. */
-const WITHDRAWAL_NOTES: Record<string, 'reference' | 'reason'> = {
+/**
+ * The events whose amount the design shows under the title instead of the text, and what goes
+ * under the amount: a withdrawal's reference or reason, nothing under a first offer's total.
+ */
+const AMOUNT_NOTES: Record<string, 'reference' | 'reason' | null> = {
   withdrawal_executed: 'reference',
   withdrawal_rejected: 'reason',
+  rfq_first_offer: null,
 }
 
 /**
  * A notification as the bell's menu shows it: the server's own title and text. A withdrawal
  * executed or refused shows its amount instead of the text (Figma 1008:10947), with its reference
- * or the reason under it; without an amount, the text as usual.
+ * or the reason under it, and a quote's first offer its total («200 ﷼», the trader's bell frame);
+ * without an amount, the text as usual.
  */
 export function toNotificationItem(
   notification: ApiNotification,
@@ -126,12 +132,12 @@ export function toNotificationItem(
     body: notification.body,
     time: formatTime(notification.sent_at ?? notification.created_at),
   }
-  const noteKind = event ? WITHDRAWAL_NOTES[event] : undefined
+  const noteKind = event && Object.hasOwn(AMOUNT_NOTES, event) ? AMOUNT_NOTES[event] : undefined
   const figure = notification.data?.amount
   const amount = figure ? Number(figure) : Number.NaN
-  if (!noteKind || !Number.isFinite(amount)) {
+  if (noteKind === undefined || !Number.isFinite(amount)) {
     return item
   }
-  const note = notification.data?.[noteKind]?.trim()
-  return { ...item, amount, ...(note ? { note: { kind: noteKind, text: note } } : {}) }
+  const note = noteKind ? notification.data?.[noteKind]?.trim() : undefined
+  return { ...item, amount, ...(noteKind && note ? { note: { kind: noteKind, text: note } } : {}) }
 }
