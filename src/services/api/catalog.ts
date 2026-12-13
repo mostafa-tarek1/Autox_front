@@ -44,6 +44,11 @@ export interface PartSummary extends PartInfo {
   offers_count: number
   has_stock: boolean
   has_discount: boolean
+  /**
+   * The part's offers as its page lists them (spec 023, front bug 31): sent with `parts[]` of a
+   * search, not with `suggestions` or an offer's `alternatives`, nor by an older server.
+   */
+  offers?: CatalogOffer[]
 }
 
 export interface CatalogOffer {
@@ -115,7 +120,9 @@ export function fetchOffers(query: { search?: string; page?: number }): Promise<
  * (spec 023 §12). A server without them gets every type and country, without counts.
  */
 export function filtersToBrands(filters: CatalogFilters): CarBrand[] {
-  const countryNames = new Map(filters.origin_countries.map((country) => [country.id, country.name]))
+  const countryNames = new Map(
+    filters.origin_countries.map((country) => [country.id, country.name]),
+  )
   const allTypes = filters.part_types.map((type) => ({ type: type.value }))
   const allCountries = filters.origin_countries.map((country) => ({
     countryId: String(country.id),
@@ -209,31 +216,35 @@ export function partToProduct(part: PartSummary): Product {
 }
 
 /**
- * A page of search results as offer cards: each part's offers are read from its page (the search
- * gives the parts only), a few parts at a time.
+ * A page of search results as offer cards, one per offer. The search sends each part's offers
+ * (bug 31); a part without them (an older server) has them read from its page, a few at a time.
  */
 export async function loadResultCards(parts: PartSummary[], concurrency = 5): Promise<Product[]> {
-  const details = Array.from<PartDetail | null>({ length: parts.length }).fill(null)
+  const details = new Map<number, PartDetail | null>()
+  const missing = parts.filter((part) => !part.offers)
   let next = 0
   async function worker(): Promise<void> {
-    while (next < parts.length) {
-      const index = next++
-      const part = parts[index]
+    while (next < missing.length) {
+      const part = missing[next++]
       if (!part) {
         continue
       }
       try {
-        details[index] = await fetchPart(part.id)
+        details.set(part.id, await fetchPart(part.id))
       } catch {
-        details[index] = null
+        details.set(part.id, null)
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(concurrency, parts.length) }, worker))
-  return details.flatMap((detail, index) => {
-    const part = parts[index]
+  await Promise.all(Array.from({ length: Math.min(concurrency, missing.length) }, worker))
+  return parts.flatMap((part) => {
+    if (part.offers) {
+      const offers = part.offers
+      return offers.map((offer) => offerToProduct(part, offer, offers.length))
+    }
+    const detail = details.get(part.id)
     if (!detail) {
-      return part ? [partToProduct(part)] : []
+      return [partToProduct(part)]
     }
     return detail.offers.map((offer) => offerToProduct(detail.part, offer, detail.offers.length))
   })

@@ -3,9 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { useFakeApi } from '@/__tests__/support/fakeApi'
 import {
   filtersToBrands,
+  loadResultCards,
   searchParts,
   SORT_PARAM,
   type CatalogFilters,
+  type CatalogOffer,
+  type PartInfo,
+  type PartSummary,
 } from '@/services/api/catalog'
 
 const lists: Omit<CatalogFilters, 'car_brands'> = {
@@ -20,7 +24,7 @@ const lists: Omit<CatalogFilters, 'car_brands'> = {
 }
 
 describe('catalog API', () => {
-  it("gives each brand its logo, its parts count and the types and countries it has parts in", () => {
+  it('gives each brand its logo, its parts count and the types and countries it has parts in', () => {
     const [toyota] = filtersToBrands({
       ...lists,
       car_brands: [
@@ -71,6 +75,66 @@ describe('catalog API', () => {
     await searchParts({ search: 'فلتر', sort: SORT_PARAM.mostRequested, page: 1 })
 
     expect(requests[0]?.url.searchParams.get('sort')).toBe('popular')
-    expect(SORT_PARAM).toEqual({ priceAsc: 'price', mostRequested: 'popular', originalOnly: 'original' })
+    expect(SORT_PARAM).toEqual({
+      priceAsc: 'price',
+      mostRequested: 'popular',
+      originalOnly: 'original',
+    })
+  })
+
+  describe('result cards', () => {
+    const money = (total: number) => ({ before_vat: '0.00', vat: '0.00', total: total.toFixed(2) })
+    const info = (id: number): PartInfo => ({
+      id,
+      number: `P-${id}`,
+      name: `قطعة ${id}`,
+      type: 'original',
+      type_label: 'أصلي',
+      brand: 'تويوتا',
+      brand_logo: null,
+      origin: 'اليابان',
+    })
+    const offer = (id: number, position: number): CatalogOffer => ({
+      id,
+      label: `المورد ${position}`,
+      position,
+      price: money(100 * position),
+      in_stock: true,
+      discounted: false,
+      alternatives: [],
+    })
+    const part = (id: number, offers?: CatalogOffer[]): PartSummary => ({
+      ...info(id),
+      lowest_price: money(100),
+      offers_count: offers?.length ?? 1,
+      has_stock: true,
+      has_discount: false,
+      ...(offers ? { offers } : {}),
+    })
+
+    it("builds one card per offer from the search's own offers, with no request (bug 31)", async () => {
+      const { requests } = useFakeApi(() => ({ status: 500 }))
+
+      const cards = await loadResultCards([part(1, [offer(11, 1), offer(12, 2)]), part(2, [])])
+
+      expect(requests).toEqual([])
+      expect(cards.map((card) => [card.partId, card.offerId, card.supplierPosition])).toEqual([
+        [1, 11, 1],
+        [1, 12, 2],
+      ])
+    })
+
+    it("reads a part's page only when the search sent no offers (an older server)", async () => {
+      const { requests } = useFakeApi((request) =>
+        request.path === 'catalog/parts/2'
+          ? { data: { part: info(2), offers: [offer(21, 1)] } }
+          : { status: 404 },
+      )
+
+      const cards = await loadResultCards([part(1, [offer(11, 1)]), part(2)])
+
+      expect(requests.map((request) => request.path)).toEqual(['catalog/parts/2'])
+      expect(cards.map((card) => card.offerId)).toEqual([11, 21])
+    })
   })
 })
