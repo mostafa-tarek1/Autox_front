@@ -53,6 +53,28 @@ export function accountStatusRoute(status: TraderAccountStatus): RouteLocationRa
 }
 
 /**
+ * Where a signed-in trader goes instead of a platform page (`meta.signedIn: 'trader'`) while the
+ * account is not approved: its status screen, before the page opens, so it never shows for a
+ * moment (spec 003 FR-001). `known` is the status read last: only «approved» is taken as it is;
+ * any other is read again (`load`, `GET traders/me`), since the admin may have approved it since.
+ * A failed read lets the page open, and its calls' 403 decides.
+ */
+export async function approvalRedirect(
+  to: Pick<RouteLocationNormalized, 'meta'>,
+  known: TraderAccountStatus | undefined,
+  load: () => Promise<TraderAccountStatus>,
+): Promise<RouteLocationRaw | null> {
+  if (to.meta.signedIn !== 'trader' || known === 'approved') {
+    return null
+  }
+  try {
+    return accountStatusRoute(await load())
+  } catch {
+    return null
+  }
+}
+
+/**
  * The page to return to after sign-in, from `?redirect=`. Only a path inside the app is accepted
  * (`/payments/X4TE3RD8KD`), never another site (`//evil.test`, `https://…`).
  */

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { accountStatusRoute, authRedirect, safeRedirect } from '@/router/authGuard'
+import {
+  accountStatusRoute,
+  approvalRedirect,
+  authRedirect,
+  safeRedirect,
+} from '@/router/authGuard'
 import { createAppRouter } from '@/router'
+import type { TraderAccountStatus } from '@/services/api/client'
 
 async function resolve(path: string) {
   const router = createAppRouter()
@@ -50,5 +56,36 @@ describe('auth guard', () => {
     expect(accountStatusRoute('unverified')).toEqual({ name: 'pending-approval' })
     expect(accountStatusRoute('rejected')).toEqual({ name: 'account-rejected' })
     expect(accountStatusRoute('suspended')).toEqual({ name: 'account-suspended' })
+  })
+
+  it('keeps a trader under review or rejected off the platform pages, reading the status again', async () => {
+    const platform = { meta: { signedIn: 'trader' as const } }
+    const reads: string[] = []
+    const read = (status: TraderAccountStatus) => async () => {
+      reads.push(status)
+      return status
+    }
+
+    // Known as under review: read again, still under review → its screen, not the page.
+    expect(await approvalRedirect(platform, 'under_review', read('under_review'))).toEqual({
+      name: 'pending-approval',
+    })
+    // Approved since: the page opens.
+    expect(await approvalRedirect(platform, 'under_review', read('approved'))).toBeNull()
+    expect(await approvalRedirect(platform, undefined, read('rejected'))).toEqual({
+      name: 'account-rejected',
+    })
+    expect(reads).toEqual(['under_review', 'approved', 'rejected'])
+
+    // Known as approved: no read. A page for guests or anyone: no read either.
+    expect(await approvalRedirect(platform, 'approved', read('rejected'))).toBeNull()
+    expect(await approvalRedirect({ meta: {} }, undefined, read('rejected'))).toBeNull()
+    expect(reads).toHaveLength(3)
+
+    // The read failed (offline): the page opens and its calls' 403 decides.
+    const failed = async (): Promise<TraderAccountStatus> => {
+      throw new Error('offline')
+    }
+    expect(await approvalRedirect(platform, undefined, failed)).toBeNull()
   })
 })
