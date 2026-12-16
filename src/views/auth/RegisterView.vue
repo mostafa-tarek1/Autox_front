@@ -500,7 +500,7 @@ function onRefused(error: unknown): void {
         <p
           v-for="message in documentMessages"
           :key="message"
-          class="text-caption text-white"
+          class="text-caption text-error"
           role="alert"
         >
           {{ message }}
