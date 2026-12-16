@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useId, type Component } from 'vue'
 
+import { onlyDigits } from './digits'
 import FormField from './FormField.vue'
 
 const props = withDefaults(
@@ -24,6 +25,12 @@ const props = withDefaults(
      * label style; the design uses it on some fields (e.g. "فهد العتيبي", "0", the IBAN mask).
      */
     samplePlaceholder?: boolean
+    /**
+     * A number field (commercial register, VAT, unified number): only digits are kept, at most
+     * this many, and Arabic digits become Latin ones. The box shows the same as the value, even
+     * when a typed letter leaves the value unchanged.
+     */
+    digits?: number
   }>(),
   { type: 'text', rows: 4 },
 )
@@ -32,6 +39,12 @@ defineOptions({ inheritAttrs: false })
 
 const value = defineModel<string>({ default: '' })
 const id = useId()
+
+function onDigitsInput(event: Event): void {
+  const input = event.target as HTMLInputElement
+  value.value = onlyDigits(input.value, props.digits)
+  input.value = value.value
+}
 
 const placeholderClass = computed(() =>
   props.samplePlaceholder
@@ -66,6 +79,24 @@ const placeholderClass = computed(() =>
         v-bind="$attrs"
         class="min-w-0 flex-1 resize-none bg-transparent text-body-md font-normal text-ink outline-none"
         :class="placeholderClass"
+      />
+      <input
+        v-else-if="digits"
+        :id="id"
+        :value="value"
+        type="text"
+        inputmode="numeric"
+        :placeholder="placeholder"
+        :required="required"
+        :disabled="disabled"
+        :autocomplete="autocomplete"
+        :dir="dir"
+        :aria-invalid="error ? true : undefined"
+        :aria-describedby="error ? `${id}-error` : hint ? `${id}-hint` : undefined"
+        v-bind="$attrs"
+        class="min-w-0 flex-1 bg-transparent text-body-md font-normal text-ink outline-none"
+        :class="placeholderClass"
+        @input="onDigitsInput"
       />
       <input
         v-else

@@ -56,6 +56,26 @@ async function send(wrapper: VueWrapper) {
 beforeEach(() => localStorage.clear())
 afterEach(unmountAll)
 
+describe('register number fields', () => {
+  it('takes digits only in the unified number, the commercial register and the VAT number', async () => {
+    useRegisterServer(() => ({ status: 500 }))
+    const { wrapper } = await mountAt(RegisterView, '/register')
+
+    const typed: Array<[string, string, string]> = [
+      ['الرقم الموحد', '7a1#2-3 ٤٥٦٧٨٩', '7123456789'],
+      ['رقم السجل التجاري', 'CR 9874563210 9', '9874563210'],
+      ['الرقم الضريبي', '3125412541254130000', '312541254125413'],
+    ]
+    const shown: Array<[string, string]> = []
+    for (const [label, text] of typed) {
+      const input = inputLabelled(wrapper, label)
+      await input.setValue(text)
+      shown.push([label, input.element.value])
+    }
+    expect(shown).toEqual(typed.map(([label, , kept]) => [label, kept]))
+  })
+})
+
 describe('register sign-in line', () => {
   it('sends a trader who already has an account to sign in', async () => {
     const { wrapper } = await mountAt(RegisterView, '/register')
@@ -90,7 +110,7 @@ describe('registration', () => {
       email: 'fahad@example.test',
       organization_name: 'مؤسسة النور لقطع الغيار',
       unified_number: '7001234567',
-      commercial_register: '1010-123 456',
+      commercial_register: '1010123456',
       vat_number: '300000000000003',
       'documents[commercial_register]': 'cr.pdf',
       'documents[vat_certificate]': 'vat.pdf',

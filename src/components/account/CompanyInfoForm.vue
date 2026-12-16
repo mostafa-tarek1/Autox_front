@@ -82,7 +82,7 @@ function submit(): void {
         :label="t('account.company.commercialRegister')"
         :icon="LegalIcon"
         :error="errors.commercialRegister ?? serverErrors?.commercialRegister"
-        inputmode="numeric"
+        :digits="10"
         dir="ltr"
         class="rtl:text-right"
       />
@@ -93,7 +93,7 @@ function submit(): void {
         :hint="taxLocked && !readonly ? t('account.company.taxLockedHint') : undefined"
         :icon="LegalIcon"
         :error="errors.taxNumber ?? serverErrors?.taxNumber"
-        inputmode="numeric"
+        :digits="15"
         dir="ltr"
         class="rtl:text-right"
       />
@@ -112,7 +112,7 @@ function submit(): void {
         :label="t('account.company.unifiedNumber')"
         :icon="FileIcon"
         :error="errors.unifiedNumber ?? serverErrors?.unifiedNumber"
-        inputmode="numeric"
+        :digits="10"
         dir="ltr"
         class="rtl:text-right"
       />

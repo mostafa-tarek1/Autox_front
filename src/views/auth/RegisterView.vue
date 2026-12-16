@@ -286,11 +286,6 @@ function onDocumentPicked(type: string, file: File | null): void {
   delete serverErrors[`documents.${type}`]
 }
 
-/** Digits only, at most 15. */
-function onVatInput(value: string): void {
-  form.vat_number = value.replace(/\D/g, '').slice(0, 15)
-}
-
 function application(): TraderApplication {
   const attached = Object.fromEntries(
     Object.entries(documents).filter((entry): entry is [string, File] =>
@@ -447,7 +442,7 @@ function onRefused(error: unknown): void {
           v-model="form.unified_number"
           dir="ltr"
           class="rtl:text-right"
-          inputmode="numeric"
+          :digits="10"
           :label="t('auth.fields.unifiedNumber')"
           :placeholder="t('auth.placeholders.unifiedNumber')"
           :icon="FileIcon"
@@ -457,22 +452,21 @@ function onRefused(error: unknown): void {
           v-model="form.commercial_register"
           dir="ltr"
           class="rtl:text-right"
-          inputmode="numeric"
+          :digits="10"
           :label="t('auth.fields.commercialRegister')"
           :placeholder="t('auth.placeholders.commercialRegister')"
           :icon="FileIcon"
           :error="errors.commercial_register"
         />
         <TextField
-          :model-value="form.vat_number"
+          v-model="form.vat_number"
           dir="ltr"
           class="rtl:text-right"
-          inputmode="numeric"
+          :digits="15"
           :label="t('auth.fields.vatNumber')"
           :placeholder="t('auth.placeholders.vatNumber')"
           :icon="FileIcon"
           :error="errors.vat_number"
-          @update:model-value="onVatInput"
         />
       </div>
 
