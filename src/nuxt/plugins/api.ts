@@ -8,8 +8,10 @@ import {
   authRedirect,
   supplierAuthRedirect,
 } from '@/router/authGuard'
+import { watchAccount } from '@/router/accountWatch'
 import { supplierSessionHooks } from '@/router/supplierSession'
 import { configureApi } from '@/services/api/client'
+import { fetchSupplierMe } from '@/services/api/supplier/account'
 import { readStoredToken, useAuthStore } from '@/stores/auth'
 import { readStoredSupplierToken, useSupplierSessionStore } from '@/stores/supplierSession'
 
@@ -23,7 +25,8 @@ import { readStoredSupplierToken, useSupplierSessionStore } from '@/stores/suppl
  * happen. A signed-in trader whose account is not approved (under review, rejected) goes to its
  * status screen before a platform page opens (`approvalRedirect`). A session that is over (a 401
  * past renewal: revoked, or two weeks since the code sign-in) or an account that lost its approval
- * (403) is handled here too.
+ * (403) is handled here too, and checked again when the person comes back to the tab
+ * (`watchAccount`): an account suspended while its page stayed open leaves it then.
  */
 export default defineNuxtPlugin((nuxtApp) => {
   const router = nuxtApp.$router as Router
@@ -77,6 +80,24 @@ export default defineNuxtPlugin((nuxtApp) => {
         return account.status
       })) ?? true
     )
+  })
+
+  // Back on the tab: is the account still allowed on the page it shows? Suspension revokes the
+  // tokens, so the read fails and the session hooks above send the person on.
+  watchAccount(async () => {
+    const page = router.currentRoute.value
+    if (page.meta.signedIn === 'trader' && readStoredToken()) {
+      const { status } = await auth.loadAccount()
+      const target = accountStatusRoute(status)
+      if (target) {
+        if (status === 'suspended') {
+          auth.clear()
+        }
+        await router.replace(target)
+      }
+    } else if (page.meta.signedIn === 'supplier' && readStoredSupplierToken()) {
+      await fetchSupplierMe()
+    }
   })
 
   nuxtApp.hook('app:mounted', () => {
