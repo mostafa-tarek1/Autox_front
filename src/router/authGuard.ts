@@ -1,6 +1,7 @@
 import type { RouteLocationNormalized, RouteLocationRaw } from 'vue-router'
 
 import type { TraderAccountStatus } from '@/services/api/client'
+import type { SupplierMe } from '@/services/api/supplier/account'
 
 /**
  * Where a visitor goes instead of a page that needs a signed-in trader (`meta.signedIn`): the site
@@ -32,6 +33,31 @@ export function supplierAuthRedirect(
     return null
   }
   return { name: 'supplier-login', query: { redirect: to.fullPath } }
+}
+
+/**
+ * Where a signed-in supplier goes instead of any other dashboard page until it accepts the terms in
+ * force: the terms page, right after the sign-in (C-89), then back (`?redirect=`). `known` is what
+ * `GET supplier/me` said last: only an acceptance is taken as it is. With no terms published there
+ * is nothing to accept, so the page opens; so it does when the read fails, and its calls' 403
+ * decides.
+ */
+export async function supplierTermsRedirect(
+  to: Pick<RouteLocationNormalized, 'name' | 'fullPath' | 'meta'>,
+  known: SupplierMe['terms'] | undefined,
+  load: () => Promise<SupplierMe['terms']>,
+): Promise<RouteLocationRaw | null> {
+  if (to.meta.signedIn !== 'supplier' || to.name === 'dashboard-terms' || known?.accepted) {
+    return null
+  }
+  try {
+    const terms = await load()
+    return terms.accepted || terms.current_version === null
+      ? null
+      : { name: 'dashboard-terms', query: { redirect: to.fullPath } }
+  } catch {
+    return null
+  }
 }
 
 /**

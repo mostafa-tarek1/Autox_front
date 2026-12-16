@@ -130,6 +130,13 @@ export const useSupplierSessionStore = defineStore('supplierSession', () => {
     }
   }
 
+  /** A call was refused until `version` of the terms is accepted: what was read before is old. */
+  function markTermsRequired(version: number | null): void {
+    if (me.value) {
+      me.value = { ...me.value, terms: { current_version: version, accepted: false } }
+    }
+  }
+
   /** The session ends here whatever the server answers (expired, suspended, offline). */
   async function signOut(): Promise<void> {
     const stored = readStoredSupplierToken()
@@ -154,6 +161,7 @@ export const useSupplierSessionStore = defineStore('supplierSession', () => {
     renew,
     loadMe,
     markTermsAccepted,
+    markTermsRequired,
     signOut,
   }
 })

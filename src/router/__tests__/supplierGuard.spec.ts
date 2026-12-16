@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useFakeApi, type FakeReply } from '@/__tests__/support/fakeApi'
 import { createAppRouter } from '@/router'
-import { authRedirect, safeSupplierRedirect, supplierAuthRedirect } from '@/router/authGuard'
+import {
+  authRedirect,
+  safeSupplierRedirect,
+  supplierAuthRedirect,
+  supplierTermsRedirect,
+} from '@/router/authGuard'
 import { supplierSessionHooks } from '@/router/supplierSession'
 import { supplierApi } from '@/services/api/supplier/client'
 import { SUPPLIER_TOKEN_STORAGE_KEY, useSupplierSessionStore } from '@/stores/supplierSession'
@@ -86,6 +91,59 @@ describe('supplier guard', () => {
   })
 })
 
+describe('terms before the dashboard (C-89)', () => {
+  const waiting = { current_version: 3, accepted: false }
+  const accepted = { current_version: 3, accepted: true }
+
+  it('opens only the terms page until the supplier accepts, then back to the page', async () => {
+    const load = vi.fn<() => Promise<typeof waiting>>(async () => waiting)
+    const closed: Record<string, unknown> = {}
+    const pages = [
+      '/dashboard',
+      '/dashboard/products/new',
+      '/dashboard/balance',
+      '/dashboard/profile',
+      '/dashboard?shipment=12',
+    ]
+    for (const path of pages) {
+      closed[path] = await supplierTermsRedirect(await resolve(path), undefined, load)
+    }
+
+    expect(closed).toEqual(
+      Object.fromEntries(
+        pages.map((path) => [path, { name: 'dashboard-terms', query: { redirect: path } }]),
+      ),
+    )
+    expect(await supplierTermsRedirect(await resolve('/dashboard/terms'), waiting, load)).toBeNull()
+  })
+
+  it('reads the account again until the terms are accepted, and not after', async () => {
+    const page = await resolve('/dashboard/products')
+    const load = vi.fn<() => Promise<typeof accepted>>(async () => accepted)
+
+    // Accepted since, on another device: the page opens.
+    expect(await supplierTermsRedirect(page, waiting, load)).toBeNull()
+    expect(load).toHaveBeenCalledTimes(1)
+
+    expect(await supplierTermsRedirect(page, accepted, load)).toBeNull()
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the other pages alone, and opens when there is nothing to accept', async () => {
+    const load = vi.fn<() => Promise<typeof waiting>>(async () => waiting)
+    for (const path of ['/cart', '/dashboard/login', '/availability/token-1', '/rfq/token-1']) {
+      await supplierTermsRedirect(await resolve(path), undefined, load)
+    }
+    expect(load).not.toHaveBeenCalled()
+
+    const page = await resolve('/dashboard')
+    const nonePublished = async () => ({ current_version: null, accepted: false })
+    const offline = async () => Promise.reject(new Error('offline'))
+    expect(await supplierTermsRedirect(page, undefined, nonePublished)).toBeNull()
+    expect(await supplierTermsRedirect(page, undefined, offline)).toBeNull()
+  })
+})
+
 describe("the supplier session's hooks", () => {
   beforeEach(() => {
     localStorage.clear()
@@ -142,6 +200,7 @@ describe("the supplier session's hooks", () => {
     })
 
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('dashboard-terms'))
+    expect(router.currentRoute.value.query.redirect).toBe('/dashboard/products')
     expect(localStorage.getItem(SUPPLIER_TOKEN_STORAGE_KEY)).toBe('supplier-token')
   })
 })

@@ -32,9 +32,12 @@ export function supplierSessionHooks(
         void router.replace({ name: 'dashboard-suspended', state: { reason } })
       }
     },
-    onTermsRequired: () => {
-      if (router.currentRoute.value.name !== 'dashboard-terms') {
-        void router.push({ name: 'dashboard-terms' })
+    onTermsRequired: (version) => {
+      session.markTermsRequired(version)
+      const current = router.currentRoute.value
+      if (current.name !== 'dashboard-terms') {
+        const back = current.meta.signedIn === 'supplier' ? { redirect: current.fullPath } : {}
+        void router.push({ name: 'dashboard-terms', query: back })
       }
     },
   }

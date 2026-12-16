@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 
 import AlertIcon from '@/assets/icons/alert-circle--stroke-rounded.svg'
 import InfoIcon from '@/assets/icons/information-circle--solid-rounded.svg'
@@ -9,6 +10,7 @@ import LegalDocument from '@/components/public/legal/LegalDocument.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
 import { useDateTime } from '@/composables/useDateTime'
+import { safeSupplierRedirect } from '@/router/authGuard'
 import { ApiError } from '@/services/api/client'
 import {
   acceptSupplierTerms,
@@ -25,13 +27,17 @@ import { useSupplierSessionStore } from '@/stores/supplierSession'
  * version, its date and its blocks as numbered sections with their contents list (as on the public
  * terms page), and whether the supplier accepted it. «صدر إصدار جديد» shows only to a supplier who
  * accepted an older version (`accepted_version`), with when it did. Accepting sends the version
- * shown; a newer one published meanwhile (`409`) is read and shown instead. Read once mounted, as
+ * shown; a newer one published meanwhile (`409`) is read and shown instead. The other dashboard
+ * pages stay closed until then (`supplierTermsRedirect`): a line says so, and accepting opens the
+ * page asked for (`?redirect=`). Read once mounted, as
  * the page is pre-rendered without a session. The blocks follow the UI language (Urdu falls back
  * to the binding Arabic).
  */
 const { t, locale } = useI18n()
 const errorMessage = useApiErrorMessage()
 const { formatDate } = useDateTime()
+const route = useRoute()
+const router = useRouter()
 const session = useSupplierSessionStore()
 
 const terms = ref<SupplierTerms | null>(null)
@@ -71,6 +77,10 @@ async function accept(): Promise<void> {
       accepted_at: new Date().toISOString(),
     }
     session.markTermsAccepted(version)
+    const back = safeSupplierRedirect(route.query.redirect)
+    if (back) {
+      await router.replace(back)
+    }
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) {
       await load()
@@ -122,12 +132,16 @@ async function accept(): Promise<void> {
           </p>
         </div>
         <div v-else class="flex flex-col gap-3 sm:items-end">
-          <div v-if="isNewVersion" class="flex flex-col gap-1 sm:items-end">
+          <div class="flex flex-col gap-1 sm:items-end">
             <p class="flex items-center gap-2 text-body-sm text-orange">
               <InfoIcon class="size-4 shrink-0" aria-hidden="true" />
-              {{ t('dashboard.terms.newVersion') }}
+              {{
+                isNewVersion
+                  ? t('dashboard.terms.newVersion')
+                  : t('dashboard.terms.acceptToContinue')
+              }}
             </p>
-            <p v-if="terms.accepted_at" class="text-body-sm text-secondary">
+            <p v-if="isNewVersion && terms.accepted_at" class="text-body-sm text-secondary">
               {{
                 t('dashboard.terms.acceptedEarlier', {
                   version: terms.accepted_version,

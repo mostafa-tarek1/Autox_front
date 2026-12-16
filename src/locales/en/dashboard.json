@@ -372,6 +372,7 @@
       "version": "Supplier terms · version {version}",
       "publishedOn": "Published on {date}",
       "newVersion": "A new version of the terms was published; please review and accept it",
+      "acceptToContinue": "Accept the terms to use the supplier dashboard",
       "accept": "I accept the terms",
       "accepted": "You accepted this version"
     }

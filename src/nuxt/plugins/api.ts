@@ -1,5 +1,5 @@
 import { defineNuxtPlugin, useRuntimeConfig } from 'nuxt/app'
-import type { Router } from 'vue-router'
+import type { RouteLocationNormalized, Router } from 'vue-router'
 
 import { requestLocale } from '@/plugins/i18n'
 import {
@@ -7,11 +7,11 @@ import {
   approvalRedirect,
   authRedirect,
   supplierAuthRedirect,
+  supplierTermsRedirect,
 } from '@/router/authGuard'
 import { watchAccount } from '@/router/accountWatch'
 import { supplierSessionHooks } from '@/router/supplierSession'
 import { configureApi } from '@/services/api/client'
-import { fetchSupplierMe } from '@/services/api/supplier/account'
 import { readStoredToken, useAuthStore } from '@/stores/auth'
 import { readStoredSupplierToken, useSupplierSessionStore } from '@/stores/supplierSession'
 
@@ -23,9 +23,10 @@ import { readStoredSupplierToken, useSupplierSessionStore } from '@/stores/suppl
  * The guard runs in the browser only. Pages are pre-rendered signed out, so on the first load it
  * waits until the page is hydrated and then redirects; later navigations are checked before they
  * happen. A signed-in trader whose account is not approved (under review, rejected) goes to its
- * status screen before a platform page opens (`approvalRedirect`). A session that is over (a 401
- * past renewal: revoked, or two weeks since the code sign-in) or an account that lost its approval
- * (403) is handled here too, and checked again when the person comes back to the tab
+ * status screen before a platform page opens (`approvalRedirect`), and a supplier who has not
+ * accepted the terms in force to the terms page (`supplierTermsRedirect`). A session that is over
+ * (a 401 past renewal: revoked, or two weeks since the code sign-in) or an account that lost its
+ * approval (403) is handled here too, and checked again when the person comes back to the tab
  * (`watchAccount`): an account suspended while its page stayed open leaves it then.
  */
 export default defineNuxtPlugin((nuxtApp) => {
@@ -64,6 +65,9 @@ export default defineNuxtPlugin((nuxtApp) => {
     return
   }
 
+  const termsRedirect = (to: RouteLocationNormalized) =>
+    supplierTermsRedirect(to, supplier.me?.terms, async () => (await supplier.loadMe()).terms)
+
   router.beforeEach(async (to) => {
     if (nuxtApp.isHydrating) {
       return true
@@ -71,8 +75,14 @@ export default defineNuxtPlugin((nuxtApp) => {
     const signedIn = readStoredToken() !== null
     const redirect =
       authRedirect(to, signedIn) ?? supplierAuthRedirect(to, readStoredSupplierToken() !== null)
-    if (redirect || !signedIn) {
-      return redirect ?? true
+    if (redirect) {
+      return redirect
+    }
+    if (to.meta.signedIn === 'supplier') {
+      return (await termsRedirect(to)) ?? true
+    }
+    if (!signedIn) {
+      return true
     }
     return (
       (await approvalRedirect(to, auth.account?.status, async () => {
@@ -96,7 +106,8 @@ export default defineNuxtPlugin((nuxtApp) => {
         await router.replace(target)
       }
     } else if (page.meta.signedIn === 'supplier' && readStoredSupplierToken()) {
-      await fetchSupplierMe()
+      // Newer terms published meanwhile close the next page, not the form being filled in now.
+      await supplier.loadMe()
     }
   })
 
@@ -108,6 +119,12 @@ export default defineNuxtPlugin((nuxtApp) => {
       authRedirect(current, auth.isSignedIn) ?? supplierAuthRedirect(current, supplier.isSignedIn)
     if (redirect) {
       void router.replace(redirect)
+      return
     }
+    void termsRedirect(current).then((terms) => {
+      if (terms && router.currentRoute.value.fullPath === current.fullPath) {
+        void router.replace(terms)
+      }
+    })
   })
 })

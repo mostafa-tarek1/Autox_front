@@ -1,6 +1,8 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it } from 'vitest'
+import { defineComponent } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { useFakeApi, type FakeReply, type RecordedRequest } from '@/__tests__/support/fakeApi'
 import { i18n } from '@/plugins/i18n'
@@ -35,12 +37,27 @@ function terms(version: number, overrides: Partial<SupplierTerms> = {}): Supplie
   }
 }
 
-async function mountTerms(handler: (request: RecordedRequest) => FakeReply) {
+const Page = defineComponent({ render: () => null })
+
+async function mountTerms(
+  handler: (request: RecordedRequest) => FakeReply,
+  at = '/dashboard/terms',
+) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/dashboard/terms', component: Page },
+      { path: '/dashboard/products', component: Page },
+    ],
+  })
+  await router.push(at)
   const server = useFakeApi(handler, { supplier: { getToken: () => 'supplier-token' } })
-  const wrapper = mount(DashboardTermsView, { global: { plugins: [i18n, createPinia()] } })
+  const wrapper = mount(DashboardTermsView, {
+    global: { plugins: [router, i18n, createPinia()] },
+  })
   mounted.push(wrapper)
   await flushPromises()
-  return { ...server, wrapper }
+  return { ...server, wrapper, router }
 }
 
 function acceptButton(wrapper: VueWrapper) {
@@ -88,7 +105,21 @@ describe('supplier terms', () => {
     }))
 
     expect(wrapper.text()).not.toContain('صدر إصدار جديد')
+    expect(wrapper.text()).toContain('وافق على الشروط والأحكام لتتمكن من استخدام لوحة المورد')
     expect(acceptButton(wrapper)).toBeDefined()
+  })
+
+  it('opens the page the supplier came for once the terms are accepted', async () => {
+    const { wrapper, router } = await mountTerms(
+      (request) => (request.method === 'POST' ? { data: [] } : { data: terms(3) }),
+      '/dashboard/terms?redirect=/dashboard/products',
+    )
+
+    expect(router.currentRoute.value.path).toBe('/dashboard/terms')
+    await acceptButton(wrapper)!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard/products')
   })
 
   it('says when the current version was accepted', async () => {
@@ -103,13 +134,15 @@ describe('supplier terms', () => {
   })
 
   it('accepts the version shown', async () => {
-    const { requests, wrapper } = await mountTerms((request) =>
+    const { requests, wrapper, router } = await mountTerms((request) =>
       request.method === 'POST' ? { data: [] } : { data: terms(3) },
     )
 
     await acceptButton(wrapper)!.trigger('click')
     await flushPromises()
 
+    // Opened from the menu: it stays on the terms.
+    expect(router.currentRoute.value.path).toBe('/dashboard/terms')
     expect(requests[1]!.path).toBe('supplier/terms/accept')
     expect(requests[1]!.body).toEqual({ version: 3 })
     expect(wrapper.text()).toContain('وافقت على هذا الإصدار')
