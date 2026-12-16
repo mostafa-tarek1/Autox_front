@@ -14,7 +14,7 @@ async function mountForm(handler: (request: RecordedRequest) => FakeReply) {
   const wrapper = mount(ContactForm, { global: { plugins: [i18n, createPinia()] } })
   mounted.push(wrapper)
   await wrapper.get('input[autocomplete="name"]').setValue('تاجر تجريبي')
-  await wrapper.get('input[type="email"]').setValue('trader@example.com')
+  await wrapper.get('input[autocomplete="email"]').setValue('trader@example.com')
   return { ...server, wrapper }
 }
 

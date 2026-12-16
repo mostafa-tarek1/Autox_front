@@ -7,6 +7,7 @@ import MailIcon from '@/assets/icons/mail-01--stroke-rounded.svg'
 import SentIcon from '@/assets/icons/sent--stroke-standard.svg'
 import UserIcon from '@/assets/icons/user--stroke-rounded.svg'
 import FileDropzone from '@/components/form/FileDropzone.vue'
+import { isValidEmail } from '@/components/form/email'
 import TextField from '@/components/form/TextField.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useApiErrorMessage } from '@/composables/useApiErrorMessage'
@@ -46,8 +47,6 @@ const sentMessage = ref('')
 const formError = ref('')
 const serverErrors = ref<Partial<Record<Field, string>>>({})
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
 const errors = computed<Partial<Record<Field, string>>>(() => {
   const message = form.message.trim()
   const local = submitted.value
@@ -55,7 +54,7 @@ const errors = computed<Partial<Record<Field, string>>>(() => {
         name: form.name.trim() ? undefined : t('public.contact.errors.required'),
         email: !form.email.trim()
           ? t('public.contact.errors.required')
-          : EMAIL_PATTERN.test(form.email.trim())
+          : isValidEmail(form.email)
             ? undefined
             : t('public.contact.errors.email'),
         subject: form.subject.trim() ? undefined : t('public.contact.errors.required'),

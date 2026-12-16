@@ -11,7 +11,7 @@ import { fetchBanks, type PayoutScope, type SaudiBank } from '@/services/api/ban
 import { BANK_CODES, findBank, ibanBankCode, saudiBanks } from './banks'
 import type { BankAccountValues } from './types'
 import { useFormValidation } from './useFormValidation'
-import { formatIban, minLength, normalizeIban, required, saudiIban } from './validators'
+import { formatIban, ibanInput, minLength, normalizeIban, required, saudiIban } from './validators'
 
 /**
  * Bank name, beneficiary and IBAN (Figma "add new" 675:18374). The banks come from the API, by
@@ -75,11 +75,6 @@ const { values, errors, check } = useFormValidation(
   { bankId: [required], holder: [required, minLength(3)], iban: [required, saudiIban] },
 )
 
-/** Keeps the IBAN readable while typing: upper-case, grouped in fours, 24 characters max. */
-function onIbanInput(value: string): void {
-  values.iban = formatIban(normalizeIban(value).slice(0, 24))
-}
-
 function submit(): void {
   if (!check()) {
     return
@@ -116,7 +111,8 @@ defineExpose({ submit })
         autocomplete="name"
       />
       <TextField
-        :model-value="values.iban"
+        v-model="values.iban"
+        :clean="ibanInput"
         :label="t('account.bank.iban')"
         placeholder="SA00 0000 0000 0000 0000 0000"
         :error="errors.iban ?? serverErrors.iban"
@@ -126,7 +122,6 @@ defineExpose({ submit })
         spellcheck="false"
         class="rtl:text-right placeholder:font-semibold!"
         sample-placeholder
-        @update:model-value="onIbanInput"
       />
     </div>
     <slot name="actions">

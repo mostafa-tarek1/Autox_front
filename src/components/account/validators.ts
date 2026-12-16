@@ -1,3 +1,6 @@
+import { latinDigits } from '@/components/form/digits'
+import { isValidEmail } from '@/components/form/email'
+
 /**
  * Field validators for the account forms. Each returns an i18n key (with optional params)
  * describing the problem, or `null` when the value is valid.
@@ -8,8 +11,6 @@ export interface ValidationError {
 }
 
 export type Validator = (value: string) => ValidationError | null
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 export const required: Validator = (value) =>
   value.trim() ? null : { key: 'account.validation.required' }
@@ -24,7 +25,7 @@ export const saudiMobile: Validator = (value) =>
   /^05\d{8}$/.test(value.replace(/\s/g, '')) ? null : { key: 'account.validation.phone' }
 
 export const email: Validator = (value) =>
-  EMAIL_PATTERN.test(value.trim()) ? null : { key: 'account.validation.email' }
+  isValidEmail(value) ? null : { key: 'account.validation.email' }
 
 export function digits(length: number): Validator {
   return (value) =>
@@ -49,6 +50,18 @@ export function normalizeIban(value: string): string {
 /** Groups an IBAN in blocks of four for display: SA00 0000 0000 ... */
 export function formatIban(value: string): string {
   return normalizeIban(value).replace(/(.{4})(?=.)/g, '$1 ')
+}
+
+/**
+ * What an IBAN field keeps of `value`: Latin letters and digits only (Arabic digits become Latin),
+ * 24 at most, upper-case and grouped in fours so it stays readable while typing.
+ */
+export function ibanInput(value: string): string {
+  return formatIban(
+    latinDigits(value)
+      .replace(/[^a-z0-9]/gi, '')
+      .slice(0, 24),
+  )
 }
 
 /** Saudi IBAN: SA followed by 22 digits (spaces allowed). */

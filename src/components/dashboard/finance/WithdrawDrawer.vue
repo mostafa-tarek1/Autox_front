@@ -10,6 +10,7 @@ import BankAccountPicker from '@/components/account/BankAccountPicker.vue'
 import { BANK_CODES, bankLabel, saudiBanks } from '@/components/account/banks'
 import {
   formatIban,
+  ibanInput,
   normalizeIban,
   required,
   saudiIban,
@@ -458,12 +459,12 @@ const title = computed(() =>
           :error="accountErrors.beneficiary"
         />
         <TextField
-          :model-value="newAccount.iban"
+          v-model="newAccount.iban"
+          :clean="ibanInput"
           :label="t('dashboard.finance.withdraw.iban')"
           placeholder="SA00 0000 0000 0000 0000 0000"
           dir="ltr"
           :error="accountErrors.iban"
-          @update:model-value="newAccount.iban = formatIban($event)"
         />
       </div>
       <BaseButton type="submit" block :loading="isRequestingCode">

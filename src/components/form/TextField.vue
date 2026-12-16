@@ -2,6 +2,7 @@
 import { computed, useId, type Component } from 'vue'
 
 import { onlyDigits } from './digits'
+import { emailCharacters } from './email'
 import FormField from './FormField.vue'
 
 const props = withDefaults(
@@ -27,10 +28,11 @@ const props = withDefaults(
     samplePlaceholder?: boolean
     /**
      * A number field (commercial register, VAT, unified number): only digits are kept, at most
-     * this many, and Arabic digits become Latin ones. The box shows the same as the value, even
-     * when a typed letter leaves the value unchanged.
+     * this many, and Arabic digits become Latin ones.
      */
     digits?: number
+    /** What the field keeps of the text typed or pasted into it (an IBAN's letters and digits). */
+    clean?: (value: string) => string
   }>(),
   { type: 'text', rows: 4 },
 )
@@ -40,10 +42,33 @@ defineOptions({ inheritAttrs: false })
 const value = defineModel<string>({ default: '' })
 const id = useId()
 
-function onDigitsInput(event: Event): void {
+/**
+ * Number, email and `clean` fields drop what they cannot take as it is typed. The email one is a
+ * text box for the browser: an `email` box hands back an Arabic domain rewritten as `xn--…`.
+ */
+const cleaner = computed<((value: string) => string) | undefined>(() => {
+  if (props.digits) {
+    return (text) => onlyDigits(text, props.digits)
+  }
+  return props.type === 'email' ? emailCharacters : props.clean
+})
+const keyboard = computed(() =>
+  props.digits ? 'numeric' : props.type === 'email' ? 'email' : undefined,
+)
+
+/** The box shows the same as the value, even when a dropped letter leaves the value unchanged. */
+function onCleanedInput(event: Event): void {
   const input = event.target as HTMLInputElement
-  value.value = onlyDigits(input.value, props.digits)
-  input.value = value.value
+  const clean = cleaner.value!
+  const typed = input.value
+  const kept = clean(typed)
+  value.value = kept
+  if (kept !== typed) {
+    // The cursor stays after the text it followed, not at the end of the box.
+    const cursor = clean(typed.slice(0, input.selectionStart ?? typed.length)).length
+    input.value = kept
+    input.setSelectionRange(cursor, cursor)
+  }
 }
 
 const placeholderClass = computed(() =>
@@ -81,11 +106,11 @@ const placeholderClass = computed(() =>
         :class="placeholderClass"
       />
       <input
-        v-else-if="digits"
+        v-else-if="cleaner"
         :id="id"
         :value="value"
         type="text"
-        inputmode="numeric"
+        :inputmode="keyboard"
         :placeholder="placeholder"
         :required="required"
         :disabled="disabled"
@@ -96,7 +121,7 @@ const placeholderClass = computed(() =>
         v-bind="$attrs"
         class="min-w-0 flex-1 bg-transparent text-body-md font-normal text-ink outline-none"
         :class="placeholderClass"
-        @input="onDigitsInput"
+        @input="onCleanedInput"
       />
       <input
         v-else
